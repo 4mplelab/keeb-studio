@@ -153,6 +153,9 @@ npm run socket-defaults -- path/to/my_board.keymap src/keyboards/my-board/keyboa
 3. 保存すると、ビルドして公開されます。以降は main に push するたびに公開し直します
 
 Node.js の版は `.node-version` で指定しています。
+
+Google アナリティクスを使うときは、Cloudflare Pages の環境変数に `VITE_GA_MEASUREMENT_ID`（`G-` で始まる測定 ID）を入れます。
+入れたときだけ計測タグが入り、プライバシーポリシーのページ（`/privacy`）とフッターのリンクが出ます。
 共通ライブラリの `keebline/` はサブモジュールなので、`.gitmodules` の URL が公開リポジトリを指している必要があります。
 
 ページの URL は `/<キーボード>/<ページ>`（例：`/lism/keymap`、デモは `/lism/demo/keymap`）です。

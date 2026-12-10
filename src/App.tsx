@@ -16,6 +16,7 @@ import {SaveBar} from './components/SaveBar';
 import {LayerBar} from './components/LayerBar';
 import {ModulePage} from './components/ModulePage';
 import {HelpButton, openHelp} from './components/HelpPage';
+import {PrivacyLink} from './components/PrivacyPage';
 import {Header, UnlockMap, type Notice} from './components/Header';
 import {ModulePanel} from './components/ModulePanel';
 import {ComboPage} from './components/ComboPage';
@@ -796,6 +797,7 @@ function Start({onConnect, onDemo, error, lost, connecting, theme, onTheme}: {
             {t('Chrome・Edge で動作します')}
             {/* The third-party software in this site (made at build time); kept quiet. */}
             <a href={`${import.meta.env.BASE_URL}licenses.txt`} target="_blank" rel="noreferrer" className="hover:text-text hover:underline">Open source licenses</a>
+            <PrivacyLink />
           </span>
         </footer>
       </main>

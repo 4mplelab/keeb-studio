@@ -10,6 +10,7 @@ import {Checkbox} from './ui/checkbox';
 import {Tip} from './ui/tooltip';
 import {Label} from './ui/info';
 import {handoffEnabled, setHandoffEnabled} from '../lib/viewer-handoff';
+import {PrivacyLink} from './PrivacyPage';
 
 interface Props {
   snapshot: Snapshot; hidden: Set<number>; tiles?: Tile[]; outside?: Set<number>; palette?: {case?: [string, string][]; caps?: [string, string][]};
@@ -64,6 +65,7 @@ export function AppearancePage(p: Props) {
       <ViewerHandoff />
       {/* The third-party software in this site (made at build time, keebline/scripts/license-notices.mjs). Kept quiet, at the very end. */}
       <a href={`${import.meta.env.BASE_URL}licenses.txt`} target="_blank" rel="noreferrer" className="self-start text-help text-muted hover:text-text hover:underline">Open source licenses</a>
+      <PrivacyLink className="self-start text-help text-muted" />
     </Page>
   );
 }
