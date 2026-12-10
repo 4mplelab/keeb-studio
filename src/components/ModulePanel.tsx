@@ -1,0 +1,236 @@
+import {useEffect, useState, type ReactNode} from 'react';
+import {Pick} from './ui/select';
+import type {SettingsClient, ZmkBehavior, ZmkBinding} from '@4mplelab/keebline-zmk';
+import type {Slot} from '../lib/definitions';
+import {layerBit, layersOf, pointerSetters} from '../lib/pointer';
+import type {ModuleSettings} from '../lib/use-module-settings';
+import type {Notation} from '../lib/roles';
+import {KeyEditor} from './KeyEditor';
+import {ModuleIcon} from './ModuleIcon';
+import {t} from '../lib/i18n';
+import {Switch} from './ui/switch';
+
+interface Props {
+  slot: Slot; type: string; typeName: string;
+  layer: {index: number; id: number; name: string}; layers: {id: number; name: string}[];
+  behaviors: ZmkBehavior[]; notation: Notation; locked: boolean; demo: boolean;
+  /** Key bindings of the socket keys go through the keymap editor (saved with the keymap). */
+  bindingAt: (position: number) => ZmkBinding | undefined; applyKey: (position: number, b: ZmkBinding) => void; codeOf: (b: ZmkBinding) => string;
+  encoder: SettingsClient | null; pointer: SettingsClient | null;
+  /** Turns and trackball settings: they wait for the header's 「保存」. */
+  ms: ModuleSettings;
+  /** The trackball's size for the drawing (this browser only), as on the module page. */
+  ballSizes: number[]; ballMm: number; onBallSize: (mm: number) => void;
+  onClose: () => void;
+}
+
+type RoleItem = {id: string; icon: string; title: string; desc: string};
+
+/**
+ * 選んだキーの役割 for a module tile (screen design): what each part of the module does on this layer.
+ * Everything here waits for the header's 「保存」 (socket keys with the keymap; turns and trackball in useModuleSettings).
+ */
+export function ModulePanel(p: Props) {
+  const encoder = p.type === 'encoder-v' || p.type === 'encoder-h';
+  const keys = Object.entries(p.slot.uses[p.type] ?? {}).map(([pos, role]) => ({id: `key:${pos}`, icon: '●', title: t(role), desc: t('キーと同じように割り当てます')}));
+  const turns: RoleItem[] = !encoder ? [] : p.type === 'encoder-v'
+    ? [{id: 'cw', icon: '↻', title: t('右に回す'), desc: t('時計回り')}, {id: 'ccw', icon: '↺', title: t('左に回す'), desc: t('反時計回り')}]
+    : [{id: 'cw', icon: '↓', title: t('下に回す'), desc: t('手前に転がす')}, {id: 'ccw', icon: '↑', title: t('上に回す'), desc: t('奥に転がす')}];
+  const roles = [...turns, ...keys];
+  const [role, setRole] = useState(roles[0]?.id ?? '');
+  useEffect(() => setRole(roles[0]?.id ?? ''), [p.slot.id, p.type]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div className="flex flex-col gap-[18px]">
+      <div className="flex flex-wrap items-baseline gap-3.5">
+        <h2 className="text-[17px] font-bold">{t('選んだキーの役割')}</h2>
+        <span className="text-help text-muted">{t(p.slot.label)} ・ {p.typeName}{p.type === 'trackball' ? '' : t` ・ レイヤー ${p.layer.index} ${p.layer.name}`}</span>
+        <button className="ml-auto text-muted hover:text-text" onClick={p.onClose} aria-label={t('閉じる')}>×</button>
+      </div>
+      {p.type === 'trackball' ? <><BallSize {...p} /><PointerSettings {...p} /></> : (
+        <div className="flex flex-wrap items-start gap-6">
+          <div className="flex max-w-80 flex-[1_1_260px] flex-col gap-1">
+            <span className="mb-1 flex items-center gap-2 text-muted"><ModuleIcon type={p.type} size={40} /></span>
+            {roles.map(r => (
+              <button key={r.id} onClick={() => setRole(r.id)}
+                className={`flex items-start gap-3 rounded-md border px-3 py-2.5 text-left ${r.id === role ? 'border-text bg-panel' : 'border-transparent hover:border-line'}`}>
+                <span className="flex size-[26px] flex-none items-center justify-center rounded-md bg-line text-[13px]">{r.icon}</span>
+                <span className="flex flex-col"><span className="text-sm font-medium">{r.title}</span><span className="text-help text-muted">{r.desc}</span></span>
+              </button>
+            ))}
+          </div>
+          <div className="flex min-w-0 flex-[999_1_400px] flex-col gap-3.5 rounded-md border border-line bg-panel px-5 py-4">
+            {role.startsWith('key:') ? <SocketKey {...p} position={Number(role.slice(4))} title={roles.find(r => r.id === role)?.title ?? ''} />
+              : role ? <Turn {...p} direction={role as 'cw' | 'ccw'} title={roles.find(r => r.id === role)?.title ?? ''} /> : null}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SocketKey(p: Props & {position: number; title: string}) {
+  const b = p.bindingAt(p.position);
+  if (!b) return <Muted>{p.demo ? t('デモでは割り当てを変更できません。') : t('割り当てを読み込んでいます…')}</Muted>;
+  return <KeyEditor title={t`${p.title}したとき`} place="" code={p.codeOf(b)} binding={b} behaviors={p.behaviors} layers={p.layers} notation={p.notation} compact
+    onChange={next => p.applyKey(p.position, next)} onClose={p.onClose} />;
+}
+
+/** One turn direction on the current layer (runtime-sensor-rotate). */
+function Turn(p: Props & {direction: 'cw' | 'ccw'; title: string}) {
+  const [error, setError] = useState('');
+  const sensor = p.slot.sensor;
+  const {loadTurns, rotations} = p.ms;
+  useEffect(() => {
+    if (!p.encoder || sensor === undefined || p.locked || rotations.has(sensor)) return;
+    loadTurns(sensor).then(() => setError(''), e => setError((e as Error).message));
+  }, [p.encoder, sensor, p.locked, rotations, loadTurns]);
+  if (p.demo) return <Muted>{t('デモでは変更できません。')}</Muted>;
+  if (!p.encoder || sensor === undefined) return <Muted>{t('この FW では、回したときの動作を変えられません（runtime-sensor-rotate が必要です）。')}</Muted>;
+  if (p.locked) return <Muted>{t('変えるには、キーボード側で Studio のロックを解除してください。')}</Muted>;
+  if (error) return <Muted>{error}</Muted>;
+  if (!rotations.has(sensor)) return <Muted>{t('読み込んでいます…')}</Muted>;
+  const own = p.ms.turnOf(sensor, p.layer.id, p.direction);
+  const inherited = !own || own.behaviorId === 0;
+  const write = (b: ZmkBinding, tapMs = own?.tapMs ?? 0) => p.ms.setTurn(sensor, p.layer.id, p.direction, b, tapMs);
+  const trans = p.behaviors.find(b => b.alias === 'trans');
+  return <>
+    <span className="text-help leading-relaxed text-muted">{t('キーと同じように、文字・マウス・メディアなどから選びます。')}<br />{t('回すたびに 1 回押した扱いになります。')}</span>
+    {inherited && p.layer.index > 0 ? (
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <span>{t('このレイヤーでは、下のレイヤーと同じ動作です。')}</span>
+        <button className="rounded-md border border-line px-3 py-1.5 text-[13px] hover:border-text" onClick={() => { const kp = p.behaviors.find(b => b.alias === 'kp'); if (kp) write({behaviorId: kp.id, param1: 0x700e9, param2: 0}); }}>{t('このレイヤーだけの動作にする')}</button>
+      </div>
+    ) : (
+      <>
+        <KeyEditor title={t`${p.title}したとき`} place="" code={p.codeOf(own ?? {behaviorId: 0, param1: 0, param2: 0})} binding={own ?? {behaviorId: trans?.id ?? 0, param1: 0, param2: 0}}
+          behaviors={p.behaviors} layers={p.layers} notation={p.notation} compact onChange={b => write(b)} onClose={p.onClose} />
+        <label className="flex flex-wrap items-center gap-2 text-[13px]">{t('1 回の押す長さ')}
+          <input type="number" min={0} max={1000} defaultValue={own?.tapMs ?? 0} key={own?.tapMs ?? 0} className="w-[72px] rounded-md border border-line bg-panel px-2 py-1 text-right"
+            onBlur={e => { const v = Math.min(1000, Math.max(0, Math.round(Number(e.target.value) || 0))); if (own && v !== own.tapMs) write(own, v); }} /> ms
+          <span className="text-help text-muted">{t('回すたびにキーを押している時間。0 で FW の値')}</span>
+        </label>
+        {p.layer.index > 0 && <button className="self-start text-xs text-muted underline" onClick={() => write({behaviorId: 0, param1: 0, param2: 0}, 0)}>{t('下のレイヤーと同じにする')}</button>}
+      </>
+    )}
+  </>;
+}
+
+/** The ball's size, for the drawing only: the same buttons as on the module page. */
+function BallSize(p: Props) {
+  if (p.ballSizes.length < 2) return null;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <span className="text-sm font-medium">{t('ボールの大きさ')}</span>
+        {p.ballSizes.map(size => (
+          <button key={size} onClick={() => p.onBallSize(size)}
+            className={`rounded-md border px-3 py-1.5 text-[13px] ${p.ballMm === size ? 'border-text bg-text text-ground' : 'border-line bg-panel hover:border-text'}`}>{size} mm</button>
+        ))}
+      </div>
+      <span className="text-help leading-relaxed text-muted">{t('図の表示に使います。')}<br />{t('FW の設定は変わりません（このブラウザに保存）。')}</span>
+      {p.slot.ballRemoves?.[String(p.ballMm)] !== undefined && <span className="text-xs leading-relaxed text-[#5B4BB7]">{t`${p.ballMm} mm は隣のキー 1 つ分を使います。`}<br />{t('そのキーはキーマップの図からも消えます。')}</span>}
+    </div>
+  );
+}
+
+/** Trackball (runtime-input-processor): pointer, scroll layer and auto mouse layer, as in the screen design. */
+function PointerSettings(p: Props) {
+  const [error, setError] = useState('');
+  const names = p.slot.pointer;
+  const {processors: list, loadPointer} = p.ms;
+  useEffect(() => {
+    if (!p.pointer || p.locked || list) return;
+    loadPointer().then(() => setError(''), e => setError((e as Error).message));
+  }, [p.pointer, p.locked, list, loadPointer]);
+  if (p.demo) return <Muted>{t('デモでは変更できません。')}</Muted>;
+  if (!p.pointer || !names) return <Muted>{t('この FW では、トラックボールの設定を変えられません（runtime-input-processor が必要です）。')}</Muted>;
+  if (p.locked) return <Muted>{t('変えるには、キーボード側で Studio のロックを解除してください。')}</Muted>;
+  if (error) return <Muted>{error}</Muted>;
+  if (!list) return <Muted>{t('読み込んでいます…')}</Muted>;
+  const move = list.find(x => x.name === names.processor), scroll = names.scroll ? list.find(x => x.name === names.scroll) : undefined;
+  if (!move) return <Muted>{t`FW にこのモジュールのポインター（${names.processor}）が見つかりません。`}</Muted>;
+  const send = (requests: Record<string, unknown>[]) => {
+    const before = list.find(x => requests.some(r => (Object.values(r)[0] as {id: number}).id === x.id));
+    if (before) p.ms.setPointer(requests, before).catch(e => setError((e as Error).message));
+  };
+  const percent = (x: {scaleMultiplier: number; scaleDivisor: number}) => Math.round(x.scaleMultiplier * 100 / Math.max(1, x.scaleDivisor));
+  const base = names.scrollDivisor ?? 60;
+  const scrollLayer = scroll ? layersOf(scroll.activeLayers).find(id => p.layers.some(l => l.id === id)) : undefined;
+  return (
+    <div className="flex flex-wrap items-start gap-5">
+      <Group title={t('ポインター')} sub={t('画面の矢印の動き')}>
+        <Row title={t('ポインターの速さ')} sub={t('ボールを転がしたときの矢印の速さ')}>
+          <NumberField value={percent(move)} min={10} max={400} step={10} unit="%" onCommit={v => void send(pointerSetters.speed(move.id, v))} />
+        </Row>
+      </Group>
+      {scroll && (
+        <Group title={t('スクロール')} sub={t('ボールでページを動かすとき')}>
+          <Row title={t('スクロールにするレイヤー')} sub={t('このレイヤーの間は、ボールがスクロールになります')}>
+            <LayerSelect layers={p.layers} value={scrollLayer} none={t('使わない')} onPick={id => void send(pointerSetters.activeLayers(scroll.id, layerBit(id ?? unusedLayer(p.layers))))} />
+          </Row>
+          <Row title={t('スクロールの速さ')} sub={t('100% が出荷時の速さ')}>
+            <NumberField value={Math.round(base * 100 / Math.max(1, scroll.scaleDivisor) * scroll.scaleMultiplier)} min={10} max={400} step={10} unit="%"
+              onCommit={v => void send(pointerSetters.scale(scroll.id, 1, Math.max(1, Math.round(base * 100 / v))))} />
+          </Row>
+          <Row title={t('スクロールを逆向きにする')} sub={t`いまの設定：ボールを下へ → ページが${scroll.yInvert ? t('上') : t('下')}へ`}>
+            <Switch checked={!scroll.yInvert} onCheckedChange={on => void send(pointerSetters.invert(scroll.id, scroll.xInvert, !on))} />
+          </Row>
+          <Row title={t('縦だけにスクロールする')} sub={t('斜めに転がしても、縦にだけ動かします')}>
+            <Switch checked={scroll.axisSnapMode === 2} onCheckedChange={on => void send(pointerSetters.snap(scroll.id, on ? 2 : 0))} />
+          </Row>
+        </Group>
+      )}
+      <Group title={t('オートマウスレイヤー')} sub={t('転がすと、自動でマウスのレイヤーにする')}>
+        <Row title={t('使う')}><Switch checked={move.tempLayerEnabled} onCheckedChange={on => void send(pointerSetters.tempLayer(move.id, on))} /></Row>
+        {move.tempLayerEnabled && <>
+          <Row title={t('切り替えるレイヤー')}><LayerSelect layers={p.layers} value={move.tempLayerLayer} onPick={id => id !== undefined && void send(pointerSetters.tempLayerLayer(move.id, id))} /></Row>
+          <Row title={t('切り替わるまでの時間')} sub={t('転がし始めてから')}><NumberField value={move.tempLayerActivationDelayMs} min={0} max={2000} step={10} unit="ms" onCommit={v => void send(pointerSetters.tempLayerOn(move.id, v))} /></Row>
+          <Row title={t('元に戻るまでの時間')} sub={t('ボールを止めてから')}><NumberField value={move.tempLayerDeactivationDelayMs} min={50} max={5000} step={50} unit="ms" onCommit={v => void send(pointerSetters.tempLayerOff(move.id, v))} /></Row>
+          <p className="py-2 text-[11px] text-muted">{t('キーを押すとすぐ元に戻ります（Shift などの修飾キーでは戻りません）。')}</p>
+        </>}
+      </Group>
+    </div>
+  );
+}
+
+/** A layer id the keymap does not use: the scroll processor is then active on no layer. */
+const unusedLayer = (layers: {id: number}[]) => { for (let i = 0; i < 32; i++) if (!layers.some(l => l.id === i)) return i; return 31; };
+
+function Muted({children}: {children: ReactNode}) { return <p className="text-sm text-muted">{children}</p>; }
+function Group({title, sub, children}: {title: string; sub: string; children: ReactNode}) {
+  return (
+    <div className="min-w-0 flex-[1_1_300px] surface rounded-lg border border-line bg-panel px-[18px] pt-1 pb-2">
+      <div className="flex items-baseline gap-2.5 pt-3.5 pb-1.5"><b className="text-[15px]">{title}</b><span className="text-help text-muted">{sub}</span></div>
+      {children}
+    </div>
+  );
+}
+function Row({title, sub, children}: {title: string; sub?: string; children: ReactNode}) {
+  return (
+    <div className="flex items-center justify-between gap-4 border-t border-line py-2.5">
+      <div className="flex flex-col gap-0.5"><b className="text-[13px] font-medium">{title}</b>{sub && <span className="text-[11px] text-muted">{sub}</span>}</div>
+      {children}
+    </div>
+  );
+}
+/** A number committed on blur or Enter, kept within min–max. */
+function NumberField({value, min, max, step, unit, label, onCommit}: {value: number; min: number; max: number; step: number; unit: string; label?: string; onCommit: (v: number) => void}) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  const commit = () => { const v = Math.round(Number(text)); if (!Number.isFinite(v)) { setText(String(value)); return; } const c = Math.min(max, Math.max(min, v)); setText(String(c)); if (c !== value) onCommit(c); };
+  return (
+    <label className="flex items-center gap-1.5 text-[13px]" title={label}>
+      <input type="number" inputMode="numeric" min={min} max={max} step={step} value={text} onChange={e => setText(e.target.value)} onBlur={commit}
+        onKeyDown={e => { if (e.key === 'Enter') commit(); }} className="w-[72px] rounded-md border border-line bg-panel px-2 py-1 text-right" />
+      {unit}
+    </label>
+  );
+}
+function LayerSelect({layers, value, none, onPick}: {layers: {id: number; name: string}[]; value: number | undefined; none?: string; onPick: (id: number | undefined) => void}) {
+  return (
+    // -1 stands for "none" (layer ids are 0 and up).
+    <Pick label={none ?? t('レイヤー')} value={value ?? -1} onPick={v => onPick(v < 0 ? undefined : v)}
+      options={[...(none ? [[-1, none] as const] : []), ...layers.map((l, i) => [l.id, `${i} ${l.name}`] as const)]} />
+  );
+}

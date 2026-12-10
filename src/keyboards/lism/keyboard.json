@@ -1,0 +1,1015 @@
+{
+ "schemaVersion": 1,
+ "id": "lism",
+ "name": "LisM",
+ "path": "lism",
+ "card": {
+  "catch": "親指の1Uを自分らしく。",
+  "note": "1U モジュール式の分割キーボード",
+  "labels": {"0": "Q"}
+ },
+ "match": {
+  "studioDeviceName": [
+   "LisM"
+  ]
+ },
+ "halves": [
+  {
+   "id": "right",
+   "role": "central",
+   "label": "右手"
+  },
+  {
+   "id": "left",
+   "role": "peripheral",
+   "label": "左手"
+  }
+ ],
+ "unlock": {
+  "hold": [
+   30
+  ],
+  "press": 36
+ },
+ "layout": [
+  {
+   "position": 0,
+   "x": 0,
+   "y": 0,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 1,
+   "x": 100,
+   "y": 0,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 2,
+   "x": 200,
+   "y": 0,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 3,
+   "x": 300,
+   "y": 0,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 4,
+   "x": 400,
+   "y": 0,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 5,
+   "x": 800,
+   "y": 0,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 6,
+   "x": 900,
+   "y": 0,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 7,
+   "x": 1000,
+   "y": 0,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 8,
+   "x": 1100,
+   "y": 0,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 9,
+   "x": 1200,
+   "y": 0,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 10,
+   "x": 0,
+   "y": 100,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 11,
+   "x": 100,
+   "y": 100,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 12,
+   "x": 200,
+   "y": 100,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 13,
+   "x": 300,
+   "y": 100,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 14,
+   "x": 400,
+   "y": 100,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 15,
+   "x": 800,
+   "y": 100,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 16,
+   "x": 900,
+   "y": 100,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 17,
+   "x": 1000,
+   "y": 100,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 18,
+   "x": 1100,
+   "y": 100,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 19,
+   "x": 1200,
+   "y": 100,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 20,
+   "x": 0,
+   "y": 200,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 21,
+   "x": 100,
+   "y": 200,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 22,
+   "x": 200,
+   "y": 200,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 23,
+   "x": 300,
+   "y": 200,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 24,
+   "x": 400,
+   "y": 200,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 25,
+   "x": 800,
+   "y": 200,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 26,
+   "x": 900,
+   "y": 200,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 27,
+   "x": 1000,
+   "y": 200,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 28,
+   "x": 1100,
+   "y": 200,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 29,
+   "x": 1200,
+   "y": 200,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 30,
+   "x": 0,
+   "y": 300,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 31,
+   "x": 100,
+   "y": 300,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 32,
+   "x": 200,
+   "y": 300,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 33,
+   "x": 310,
+   "y": 310,
+   "width": 80,
+   "height": 80,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 34,
+   "x": 400,
+   "y": 300,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 35,
+   "x": 500,
+   "y": 300,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 36,
+   "x": 700,
+   "y": 300,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 37,
+   "x": 800,
+   "y": 300,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 38,
+   "x": 910,
+   "y": 310,
+   "width": 80,
+   "height": 80,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 39,
+   "x": 1000,
+   "y": 300,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 40,
+   "x": 1100,
+   "y": 300,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 41,
+   "x": 1200,
+   "y": 300,
+   "width": 100,
+   "height": 100,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 42,
+   "x": 220,
+   "y": 400,
+   "width": 80,
+   "height": 50,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 43,
+   "x": 310,
+   "y": 400,
+   "width": 80,
+   "height": 50,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 44,
+   "x": 400,
+   "y": 400,
+   "width": 80,
+   "height": 50,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 45,
+   "x": 820,
+   "y": 400,
+   "width": 80,
+   "height": 50,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 46,
+   "x": 910,
+   "y": 400,
+   "width": 80,
+   "height": 50,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  },
+  {
+   "position": 47,
+   "x": 1000,
+   "y": 400,
+   "width": 80,
+   "height": 50,
+   "r": 0,
+   "rx": 0,
+   "ry": 0
+  }
+ ],
+ "slots": [
+  {
+   "id": "left-socket",
+   "half": "left",
+   "label": "左側のモジュール",
+   "position": 33,
+   "positions": [
+    33,
+    42,
+    43,
+    44
+   ],
+   "orientation": 0,
+   "zeroshift": {
+    "slot": 0
+   },
+   "uses": {
+    "none": {},
+    "switch": {
+     "33": "押す"
+    },
+    "encoder-v": {
+     "33": "押し込み"
+    },
+    "encoder-h": {
+     "33": "押し込み"
+    },
+    "stick4": {
+     "33": "上",
+     "42": "左",
+     "43": "下",
+     "44": "右"
+    },
+    "trackball": {}
+   },
+   "defaults": {
+    "0": {
+     "33": {
+      "alias": "msc",
+      "param1": 200,
+      "param2": 0
+     },
+     "42": {
+      "alias": "msc",
+      "param1": 4281860096,
+      "param2": 0
+     },
+     "43": {
+      "alias": "msc",
+      "param1": 65336,
+      "param2": 0
+     },
+     "44": {
+      "alias": "msc",
+      "param1": 13107200,
+      "param2": 0
+     }
+    },
+    "1": {
+     "33": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "42": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "43": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "44": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     }
+    },
+    "2": {
+     "33": {
+      "alias": "kp",
+      "param1": 458834,
+      "param2": 0
+     },
+     "42": {
+      "alias": "kp",
+      "param1": 458832,
+      "param2": 0
+     },
+     "43": {
+      "alias": "kp",
+      "param1": 458833,
+      "param2": 0
+     },
+     "44": {
+      "alias": "kp",
+      "param1": 458831,
+      "param2": 0
+     }
+    },
+    "3": {
+     "33": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "42": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "43": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "44": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     }
+    },
+    "4": {
+     "33": {
+      "alias": "none",
+      "param1": 0,
+      "param2": 0
+     },
+     "42": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "43": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "44": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     }
+    },
+    "5": {
+     "33": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "42": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "43": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "44": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     }
+    },
+    "6": {
+     "33": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "42": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "43": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "44": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     }
+    },
+    "7": {
+     "33": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "42": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "43": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "44": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     }
+    }
+   },
+   "ballRemoves": {
+    "19": 32
+   },
+   "sensor": 0,
+   "pointer": {
+    "processor": "periph",
+    "scroll": "scrl_p",
+    "scrollDivisor": 60
+   }
+  },
+  {
+   "id": "right-socket",
+   "half": "right",
+   "label": "右側のモジュール",
+   "position": 38,
+   "positions": [
+    38,
+    45,
+    46,
+    47
+   ],
+   "orientation": 0,
+   "zeroshift": {
+    "slot": 0
+   },
+   "uses": {
+    "none": {},
+    "switch": {
+     "38": "押す"
+    },
+    "encoder-v": {
+     "38": "押し込み"
+    },
+    "encoder-h": {
+     "38": "押し込み"
+    },
+    "stick4": {
+     "38": "上",
+     "45": "左",
+     "46": "下",
+     "47": "右"
+    },
+    "trackball": {}
+   },
+   "defaults": {
+    "0": {
+     "38": {
+      "alias": "msc",
+      "param1": 200,
+      "param2": 0
+     },
+     "45": {
+      "alias": "msc",
+      "param1": 4281860096,
+      "param2": 0
+     },
+     "46": {
+      "alias": "msc",
+      "param1": 65336,
+      "param2": 0
+     },
+     "47": {
+      "alias": "msc",
+      "param1": 13107200,
+      "param2": 0
+     }
+    },
+    "1": {
+     "38": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "45": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "46": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "47": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     }
+    },
+    "2": {
+     "38": {
+      "alias": "kp",
+      "param1": 458834,
+      "param2": 0
+     },
+     "45": {
+      "alias": "kp",
+      "param1": 458832,
+      "param2": 0
+     },
+     "46": {
+      "alias": "kp",
+      "param1": 458833,
+      "param2": 0
+     },
+     "47": {
+      "alias": "kp",
+      "param1": 458831,
+      "param2": 0
+     }
+    },
+    "3": {
+     "38": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "45": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "46": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "47": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     }
+    },
+    "4": {
+     "38": {
+      "alias": "none",
+      "param1": 0,
+      "param2": 0
+     },
+     "45": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "46": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "47": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     }
+    },
+    "5": {
+     "38": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "45": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "46": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "47": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     }
+    },
+    "6": {
+     "38": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "45": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "46": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "47": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     }
+    },
+    "7": {
+     "38": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "45": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "46": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     },
+     "47": {
+      "alias": "trans",
+      "param1": 0,
+      "param2": 0
+     }
+    }
+   },
+   "ballRemoves": {
+    "19": 39
+   },
+   "sensor": 1,
+   "pointer": {
+    "processor": "central",
+    "scroll": "scrl_c",
+    "scrollDivisor": 60
+   }
+  }
+ ],
+ "links": {
+  "product": "https://shop.4mple-lab.com/",
+  "guide": "https://4mplelab.github.io/LisM/how2/",
+  "moduleSwap": "https://4mplelab.github.io/LisM/how2/#モジュール付け替え"
+ },
+ "modules": [
+  {
+   "type": "none",
+   "name": "なし",
+   "zeroshiftMode": 0
+  },
+  {
+   "type": "switch",
+   "name": "キースイッチ",
+   "zeroshiftMode": 1
+  },
+  {
+   "type": "encoder-v",
+   "name": "垂直ロータリーエンコーダー",
+   "zeroshiftMode": 2
+  },
+  {
+   "type": "encoder-h",
+   "name": "水平ロータリーエンコーダー",
+   "zeroshiftMode": 3
+  },
+  {
+   "type": "stick4",
+   "name": "4wayスティック",
+   "zeroshiftMode": 4
+  },
+  {
+   "type": "trackball",
+   "name": "トラックボール",
+   "zeroshiftMode": 5,
+   "ballSizes": [
+    10,
+    12,
+    14,
+    19
+   ],
+   "defaultBallSize": 14
+  }
+ ],
+ "firmware": {
+  "repo": "4mplelab/zmk-config-LisM",
+  "tags": "^v([2-9]|[1-9][0-9])\\.[0-9]+\\.[0-9]+$|-dya",
+  "steps": [
+   "リリースのページから lism-<版>.zip を保存して開く（右手用・左手用・設定リセット用の .uf2 と、どれをどちらに書き込むかの README.txt が入っています）",
+   "右手を USB でパソコンにつなぎ、リセットボタンを 2 回すばやく押す。「XIAO-SENSE」というドライブが出ます",
+   "右手用のファイルをそのドライブにコピーする。終わると自動で再起動します。左手も同じようにします"
+  ]
+ }
+}

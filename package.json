@@ -1,0 +1,42 @@
+{
+  "name": "4mple-keeb-studio",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "workspaces": [
+    "keebline/packages/*"
+  ],
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run trackpad-ui && tsc -p . && vite build",
+    "trackpad-ui": "node scripts/trackpad-ui.mjs",
+    "preview": "vite preview",
+    "typecheck": "tsc -p .",
+    "test": "node --test test/*.test.ts",
+    "socket-defaults": "node scripts/socket-defaults.mjs"
+  },
+  "dependencies": {
+    "@mdi/js": "^7.4.47",
+    "@zmkfirmware/zmk-studio-ts-client": "file:keebline/vendor/zmkfirmware-zmk-studio-ts-client-0.0.18.tgz",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "protobufjs": "^7.6.6",
+    "radix-ui": "^1.6.7",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tailwind-merge": "^3.6.0",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@types/w3c-web-serial": "^1.0.9",
+    "@types/web-bluetooth": "^0.0.22",
+    "@vitejs/plugin-react": "^5.2.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8"
+  }
+}

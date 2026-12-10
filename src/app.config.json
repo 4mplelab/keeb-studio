@@ -1,0 +1,21 @@
+{
+ "name": "4mple Keeb Studio",
+ "catch": "ブラウザから、キーボードを自分好みに。",
+ "lead": "4mple Lab のキーボードのキーマップ・コンボ・モジュールなどを、ファームウェアを書き換えずに変えられます。",
+ "base": "/",
+ "url": "https://4mple-keeb-studio.pages.dev/",
+ "links": [
+  {
+   "label": "キーボード本体の使い方",
+   "url": "https://4mplelab.github.io/"
+  },
+  {
+   "label": "製品ページ",
+   "url": "https://shop.4mple-lab.com/"
+  },
+  {
+   "label": "押したキーを表示するなら Chirakey",
+   "url": "https://github.com/4mplelab/chirakey"
+  }
+ ]
+}

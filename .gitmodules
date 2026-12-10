@@ -1,0 +1,7 @@
+[submodule "keebline"]
+	path = keebline
+	url = https://github.com/4mplelab/keebline.git
+[submodule "vendor/iqs9151-settings"]
+	path = vendor/iqs9151-settings
+	url = https://github.com/4mplelab/zmk-feature-iqs9151-settings.git
+	branch = codex/init-iqs9151-settings

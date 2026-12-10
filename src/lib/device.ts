@@ -1,0 +1,83 @@
+import type {SettingsClient} from '@4mplelab/keebline-zmk';
+import type {KeyboardDefinition} from './definitions';
+import {t} from './i18n.ts';
+
+export interface BuildInfo {zmkConfigVersion: string; zmkConfigDirty: boolean; buildTimestamp: string; board: string; zmkVersion: string}
+export const readBuild = async (c: SettingsClient): Promise<BuildInfo> => (await c.call({getDeviceInfo: {}})).value.build;
+
+export interface Release {tag: string; published: string; url: string; commit: string}
+const cacheKey = (repo: string) => `release:${repo}`;
+
+/**
+ * The newest firmware release of the keyboard (GitHub, no sign-in: 60 requests an hour per IP, so the
+ * answer is kept in this browser for an hour). `tag` filters releases by a part of the tag (e.g. "-dya").
+ */
+export async function latestRelease(fw: NonNullable<KeyboardDefinition['firmware']>): Promise<Release | null> {
+  try { const c = JSON.parse(localStorage.getItem(cacheKey(fw.repo)) ?? 'null'); if (c && Date.now() - c.at < 3600_000) return c.release; } catch { /* none */ }
+  const r = await fetch(`https://api.github.com/repos/${fw.repo}/releases?per_page=20`, {headers: {Accept: 'application/vnd.github+json'}});
+  if (!r.ok) throw Error(t`GitHub から最新の版を確かめられませんでした（${r.status}）`);
+  const list = (await r.json()) as {tag_name: string; published_at: string; html_url: string; draft: boolean; prerelease: boolean}[];
+  const match = fw.tags ? new RegExp(fw.tags) : null;
+  const hit = list.find(x => !x.draft && !x.prerelease && (match ? match.test(x.tag_name) : !fw.tag || x.tag_name.includes(fw.tag)));
+  let release: Release | null = null;
+  if (hit) {
+    const c = await fetch(`https://api.github.com/repos/${fw.repo}/commits/${encodeURIComponent(hit.tag_name)}`, {headers: {Accept: 'application/vnd.github+json'}});
+    release = {tag: hit.tag_name, published: hit.published_at, url: hit.html_url, commit: c.ok ? (await c.json()).sha : ''};
+  }
+  try { localStorage.setItem(cacheKey(fw.repo), JSON.stringify({at: Date.now(), release})); } catch { /* full */ }
+  return release;
+}
+
+/** Is the keyboard's firmware older than the release? Same commit → no; else compare build time with the release date. */
+export function isOutdated(build: BuildInfo, release: Release): boolean {
+  const hash = build.zmkConfigVersion.replace(/-dirty$/, '');
+  if (hash && release.commit.startsWith(hash)) return false;
+  const built = Date.parse(build.buildTimestamp);
+  return Number.isFinite(built) ? built < Date.parse(release.published) : true;
+}
+
+// ---- power saving (zmk-module-settings-rpc) ----
+export interface Activity {idleMs: number; sleepMs: number}
+/**
+ * The current idle / sleep times. settings-rpc (78f86df) answers GetActivitySettings without the values
+ * (has_settings is not set), so when they are missing, ask for the notification that carries them.
+ */
+export async function readActivity(c: SettingsClient): Promise<Activity> {
+  const direct = (await c.call({getActivitySettings: {}})).value?.settings;
+  if (direct) return direct;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { off(); reject(Error('省電力の設定を読めませんでした')); }, 3000);
+    const off = c.subscribe(n => {
+      const s = n.type === 'activitySettings' ? n.value?.settings : undefined;
+      if (s && (s.source ?? 0) === 0) { clearTimeout(timer); off(); resolve(s); }
+    });
+    c.call({getAllActivitySettings: {}}).catch(e => { clearTimeout(timer); off(); reject(e); });
+  });
+}
+export async function writeActivity(c: SettingsClient, a: Activity) {
+  const r = await c.call({setActivitySettings: {settings: {idleMs: a.idleMs, sleepMs: a.sleepMs, source: 0}}});
+  if (!r.value?.success) throw Error(t('省電力の設定を保存できませんでした'));
+}
+
+// ---- Bluetooth (zmk-module-ble-management) ----
+export interface Profile {index: number; name: string; address: string; connected: boolean; open: boolean; active: boolean}
+export async function readProfiles(c: SettingsClient): Promise<{profiles: Profile[]; max: number}> {
+  const v = (await c.call({getProfiles: {}})).value;
+  return {max: v.maxProfiles, profiles: (v.profiles ?? []).map((p: Record<string, unknown>) => ({index: p.index, name: p.name, address: p.address, connected: p.isConnected, open: p.isOpen, active: p.isActive}))};
+}
+const check = (r: {value?: {success?: boolean}}, what: string) => { if (!r.value?.success) throw Error(t`${what}できませんでした`); };
+export const nameProfile = async (c: SettingsClient, index: number, name: string) => check(await c.call({setProfileName: {index, name}}), t('名前を変更'));
+export const switchProfile = async (c: SettingsClient, index: number) => check(await c.call({switchProfile: {index}}), t('切り替え'));
+export const unpairProfile = async (c: SettingsClient, index: number) => check(await c.call({unpairProfile: {index}}), t('登録を解除'));
+export const readSplit = async (c: SettingsClient) => (await c.call({getSplitInfo: {}})).value.info as {isSplit: boolean; isCentral: boolean; peripheralConnected: boolean};
+export const forgetSplit = async (c: SettingsClient) => check(await c.call({forgetSplitBond: {}}), t('左右の組み合わせを解除'));
+export const readPriority = async (c: SettingsClient) => (await c.call({getOutputPriority: {}})).value.priority as number;
+export const writePriority = async (c: SettingsClient, priority: number) => check(await c.call({setOutputPriority: {priority}}), t('切り替え'));
+
+// ---- battery (zmk-module-battery-history): the newest entry of each half ----
+/** Source 0 is the half connected to the computer (central); others are the other half. */
+export function watchBattery(c: SettingsClient, onLevel: (source: number, level: number) => void): () => void {
+  const off = c.subscribe(n => { if (n.type === 'batteryHistory' && n.value?.entry) onLevel(n.value.sourceId, n.value.entry.batteryLevel); });
+  void c.call({getHistory: {}}).catch(() => {});
+  return off;
+}

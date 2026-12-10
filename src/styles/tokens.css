@@ -1,0 +1,129 @@
+@import "tailwindcss";
+
+/* 4mple Lab palette */
+:root {
+  --ground: #F0F0F0; --panel: #FAFAFA; --text: #222222; --muted: #6B6B6B;
+  --line: #DADADA; --accent: #9A0000; --accent-text: #9A0000;
+  --key-fill: #FFFFFF; --key-stroke: #C8C8C8;
+  /* The hold label's colour on keys (設定 → 長押しの文字). --hold-text picks one; blue by default. */
+  --hold-blue: #1F6FB2; --hold-red: #9A0000; --hold-green: #2E7D32; --hold-orange: #B45309;
+  --hold-text: var(--hold-blue);
+  /* Depth: a faint light at the top of the page; cards with a thin top highlight and soft layered shadows. */
+  --ground-hi: #F8F8F8;
+  --surface-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(0, 0, 0, 0.05), 0 10px 28px -14px rgba(0, 0, 0, 0.16);
+  color-scheme: light;
+}
+/* Dark: follows the OS unless the app is set to light (外見 → テーマ), or set to dark. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground: #181818; --panel: #222222; --text: #E8E8E8; --muted: #9A9A9A;
+    --line: #383838; --accent: #9A0000; --accent-text: #E87979;
+    --key-fill: #2C2C2C; --key-stroke: #4A4A4A;
+    --hold-blue: #8ECFFF; --hold-red: #E87979; --hold-green: #8FD694; --hold-orange: #FFC880;
+    --ground-hi: #222222;
+    --surface-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px -16px rgba(0, 0, 0, 0.6);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --ground: #181818; --panel: #222222; --text: #E8E8E8; --muted: #9A9A9A;
+  --line: #383838; --accent: #9A0000; --accent-text: #E87979;
+  --key-fill: #2C2C2C; --key-stroke: #4A4A4A;
+  --hold-blue: #8ECFFF; --hold-red: #E87979; --hold-green: #8FD694; --hold-orange: #FFC880;
+  --ground-hi: #222222;
+  --surface-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px -16px rgba(0, 0, 0, 0.6);
+  color-scheme: dark;
+}
+@theme inline {
+  --color-ground: var(--ground); --color-panel: var(--panel); --color-text: var(--text);
+  --color-muted: var(--muted); --color-line: var(--line); --color-accent: var(--accent);
+  --color-accent-text: var(--accent-text);
+  --font-sans: Roboto, "Zen Kaku Gothic New", system-ui, sans-serif;
+  /* Supplementary text (descriptions, notes, hints, legends): small and quiet, for contrast with the labels. */
+  --text-help: 11px; --text-help--line-height: 1.6;
+}
+html, body, #root { height: 100%; }
+body {
+  margin: 0; color: var(--text); font-family: var(--font-sans);
+  background: radial-gradient(1400px 700px at 30% -10%, var(--ground-hi), transparent 70%) fixed, var(--ground);
+  /* Digits all the same width, so numbers (ms, %, counts) line up and do not jump as they change. */
+  font-variant-numeric: tabular-nums;
+}
+/* Cards and panels: a thin highlight on the top edge and soft layered shadows. */
+.surface { box-shadow: var(--surface-shadow); }
+/* Controls change state smoothly; keyboard focus gets one quiet ring everywhere. */
+button, select, input, textarea, a { transition: background-color 0.15s, border-color 0.15s, color 0.15s, opacity 0.15s, box-shadow 0.15s; }
+/* (Not on items of a list or menu: the highlighted item shows itself with its background.) */
+:focus-visible:not([role="option"]):not([role^="menuitem"]) { outline: 2px solid color-mix(in srgb, var(--text) 45%, transparent); outline-offset: 2px; }
+
+/*
+ * Motion: quiet but noticeable (0.24–0.45 s), only where something appears or changes. People who asked their OS for
+ * less motion get none of it.
+ */
+@theme {
+  --animate-page-in: page-in 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
+  --animate-pop-in: pop-in 0.24s cubic-bezier(0.2, 0.7, 0.2, 1);
+  --animate-fade-in: fade-in 0.24s ease-out;
+}
+@keyframes page-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.93); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } }
+/* The selected key's ring grows into place. */
+@keyframes sel-ring { from { stroke-width: 0; stroke-opacity: 0; } }
+.sel-ring { animation: sel-ring 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); }
+/* A check mark drawn in (保存しました). */
+@keyframes check-draw { from { stroke-dashoffset: 14; } to { stroke-dashoffset: 0; } }
+.check-draw { stroke-dasharray: 14; animation: check-draw 0.45s ease-out 0.1s both; }
+/* Less motion: what the OS asks for (Mac: 視差効果を減らす), unless 設定 → 動き says otherwise (<html data-motion>). */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) *, :root:not([data-motion="full"]) *::before, :root:not([data-motion="full"]) *::after {
+    animation-duration: 1ms !important; animation-delay: 0s !important; transition-duration: 1ms !important;
+  }
+}
+:root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after {
+  animation-duration: 1ms !important; animation-delay: 0s !important; transition-duration: 1ms !important;
+}
+
+/* Sliders: a thin track and a round knob with a soft shadow, in the app's colours (not the browser's). */
+input[type="range"] { appearance: none; -webkit-appearance: none; height: 20px; background: transparent; cursor: pointer; }
+input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--line); }
+input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line); }
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%;
+  background: var(--panel); border: 2px solid var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: transform 0.15s;
+}
+input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--panel); border: 2px solid var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
+input[type="range"]:hover::-webkit-slider-thumb, input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.12); }
+
+/*
+ * Chips (状態の札: 新しい版, デモ, 起動中…): a tint of their colour with a thin edge and a soft glow around,
+ * mixed from the theme's colours so they light up the same in light and dark.
+ */
+.chip {
+  display: inline-flex; align-items: center; gap: 0.375rem; white-space: nowrap;
+  border-radius: 9999px; padding: 2px 10px; font-size: 12px; line-height: 1.6;
+}
+/* The same light on other shapes (保存しました on the save button): .glow with a tone class. */
+.chip, .glow {
+  border: 1px solid color-mix(in srgb, var(--chip) 35%, transparent);
+  background: color-mix(in srgb, var(--chip) 9%, var(--panel));
+  color: color-mix(in srgb, var(--chip) 72%, var(--text));
+  box-shadow: 0 0 6px -2px color-mix(in srgb, var(--chip) 30%, transparent), inset 0 1px 0 color-mix(in srgb, white 14%, transparent);
+}
+.chip-accent, .glow-accent { --chip: #E0453F; }
+.chip-ok, .glow-ok { --chip: #2FA35A; }
+.chip-warn, .glow-warn { --chip: #D49A12; }
+.chip-muted { --chip: var(--muted); box-shadow: none; }
+
+/* Combos of keys apart (KeymapView): a tinted tag with a dashed edge; all of a combo's tags (and a label between keys) filled and its keys
+ * framed while one is pointed at. */
+.combo-tag rect { fill: color-mix(in srgb, #5B4BB7 16%, var(--panel)); stroke: #5B4BB7; stroke-width: 1.5; stroke-dasharray: 4 2.5; transition: fill .15s; }
+.combo-tag text { fill: #5B4BB7; transition: fill .15s; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .combo-tag text { fill: #A89BF0; } }
+:root[data-theme="dark"] .combo-tag text { fill: #A89BF0; }
+:root .combo-tag.combo-hot rect { fill: #5B4BB7; stroke-dasharray: none; }
+:root:root .combo-tag.combo-hot text { fill: #fff; }
+:root .combo-mark.combo-hot rect { fill: #5B4BB7; }
+:root:root .combo-mark.combo-hot text { fill: #fff; }
+.combo-ring { fill: none; stroke: #5B4BB7; stroke-width: 3.5; opacity: 0; transition: opacity .15s; }
+.combo-ring.combo-hot { opacity: 1; }
