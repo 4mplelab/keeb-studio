@@ -13,7 +13,7 @@
     "trackpad-ui": "node scripts/trackpad-ui.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -p .",
-    "test": "node --test test/*.test.ts",
+    "test": "node --import ./test/lang-ja.ts --test test/*.test.ts",
     "socket-defaults": "node scripts/socket-defaults.mjs"
   },
   "dependencies": {
