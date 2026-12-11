@@ -37,7 +37,7 @@ export function PrivacyPage() {
         <li>{t('ブラウザ・OS・端末の種類、画面の大きさ')}</li>
         <li>{t('このサイトに来る前に見ていたページ')}</li>
       </ul>
-      <p>{t('名前やメールアドレスなど、個人を特定する情報は集めません。')}<br />{t('集めた情報は Google が処理します。')}</p>
+      <p>{t('名前やメールアドレスなど、個人を特定する情報は集めません。')}<br />{t('集めた情報は Google LLC が処理します。')}</p>
       <p><External href="https://policies.google.com/technologies/partner-sites?hl=ja">{t('Google によるデータの使用について')}</External></p>
     </>},
     {title: t('止める方法'), body: <>

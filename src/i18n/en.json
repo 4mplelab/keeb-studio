@@ -1097,7 +1097,7 @@
  "ブラウザ・OS・端末の種類、画面の大きさ": "Your browser, OS, type of device and screen size",
  "このサイトに来る前に見ていたページ": "The page you came from",
  "名前やメールアドレスなど、個人を特定する情報は集めません。": "It does not collect anything that identifies you, such as your name or email address.",
- "集めた情報は Google が処理します。": "The data is processed by Google.",
+ "集めた情報は Google LLC が処理します。": "The data is processed by Google LLC.",
  "Google によるデータの使用について": "How Google uses this data",
  "止める方法": "Opting out",
  "ブラウザで Cookie を無効にするか、Google のアドオンを入れると、Google アナリティクスに送られなくなります。": "To stop sending data to Google Analytics, turn off cookies in your browser or install Google's add-on.",
