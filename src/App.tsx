@@ -78,7 +78,7 @@ export function App() {
   /** The panel floats beside the key only on wide screens (its choice is hidden on narrower ones). */
   // Narrow screens: below the keyboard or a (full-screen) dialog; the floating window needs room.
   const panelDock = wide ? dock : dock === 'dialog' ? 'dialog' : 'bottom';
-  const [advance, setAdvance] = useState(() => stored('advance', 'on', ['on', 'off']) === 'on');
+  const [advance, setAdvance] = useState(() => stored('advance', 'off', ['on', 'off']) === 'on');
   const [page, setPageState] = useState<Page>(() => readRoute().page);
   /** Each page has its own URL (/lism/keymap…), so links and the back button work. */
   const routeKeyboard = useRef<string | null>(null);
