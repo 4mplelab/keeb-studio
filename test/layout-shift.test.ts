@@ -32,3 +32,13 @@ test('the firmware layout shift keys are recognised by their display names', () 
   assert.equal(isLayoutShiftInternal(bh(5, 'Toggle Layout Shift On')), true);
   assert.equal(isLayoutShiftInternal(bh(1, 'Key Press')), false);
 });
+
+test('typing assigns the character typed, as the US key that types it (for a firmware that converts to JIS)', async () => {
+  const {usKeyOfChar} = await import('../src/lib/us-chars.ts');
+  assert.deepEqual(usKeyOfChar('@'), ['N2', true]);    // on a JIS keyboard the key is US [: the character wins
+  assert.deepEqual(usKeyOfChar('['), ['LBKT', false]);
+  assert.deepEqual(usKeyOfChar('"'), ['SQT', true]);
+  assert.deepEqual(usKeyOfChar('a'), ['A', false]);
+  assert.deepEqual(usKeyOfChar('A'), ['A', true]);
+  assert.equal(usKeyOfChar('Enter'), null);
+});

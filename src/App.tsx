@@ -40,13 +40,15 @@ import {customKeyLabel, easyLabel, friendlyLabel, roleOfBehavior, setCustomBehav
 import {keyLabel} from './lib/key-categories';
 import {jisLabel} from './lib/jis';
 import {keyPlace, nextPosition} from './lib/key-place';
-import {usageFromCode} from './lib/pc-keys';
+import {usageFromChar, usageFromCode} from './lib/pc-keys';
 import type {ZmkBinding} from '@4mplelab/keebline-zmk';
 import {lang, setLang, t} from './lib/i18n';
 import {detectOs, fromDetected, redoKeys, setCurrentOs, undoKeys, type Os} from './lib/os';
 import {Tip} from './components/ui/tooltip';
 import {HeaderTools} from './components/HeaderTools';
-import {LayoutShiftStatus} from './components/LayoutShiftStatus';
+import {LayoutShiftStatus, layoutMismatchText} from './components/LayoutShiftStatus';
+import {useHostLayout} from './lib/host-layout';
+import {JIS_MAP, has as hasMap, type LayoutShiftState} from './lib/layout-shift';
 import {history} from './lib/history';
 import {useModuleSettings} from './lib/use-module-settings';
 import {useModuleChanges} from './lib/use-module-changes';
@@ -208,6 +210,11 @@ export function App() {
   const hasLayoutShift = useMemo(() => !!clientOf('layoutShift'), [clientOf]);
   const jisLabels = appearance.look.layout === 'jis' && !hasLayoutShift;
   const layoutShift = useMemo(() => (status?.state === 'ready' ? clientOf('layoutShift') : null), [clientOf, status?.state]);
+  // This computer's own layout, and what the keyboard converts for now (from the header): the keymap says whether the
+  // drawing is what comes out.
+  const hostLayout = useHostLayout();
+  const [shiftNow, setShiftNow] = useState<LayoutShiftState | null>(null);
+  const jisNow = shiftNow ? hasMap(shiftNow, shiftNow.current, JIS_MAP) : null;
   useEffect(() => {
     const os = clientOf('osDetection');
     if (!os || appearance.look.os !== 'auto') { setConnectedOs(null); return; }
@@ -306,17 +313,20 @@ export function App() {
       if (selected === null || !canEdit || !binding) return;
       if (e.key === 'Escape') { setSelected(null); return; }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const usage = usageFromCode(e.code);
+      // A firmware that converts US -> JIS itself: its keymap is in US keys, so the character typed is assigned
+      // (on a JIS keyboard the @ key is US [, which would type [). Otherwise the physical key, as before.
+      const typed = hasLayoutShift ? usageFromChar(e.key) : null;
+      const usage = typed ?? usageFromCode(e.code);
       if (usage === null) return;
       e.preventDefault();
       const alias = edit.behaviors.find(b => b.id === binding.behaviorId)?.alias;
-      const withShift = e.shiftKey ? (usage | 1 << 1 << 24) >>> 0 : usage;
+      const withShift = typed !== null ? typed : e.shiftKey ? (usage | 1 << 1 << 24) >>> 0 : usage;
       if (alias === 'mt' || alias === 'lt') change({...binding, param2: usage}, true);
       else { const kp = edit.behaviors.find(b => b.alias === 'kp'); if (kp) change({behaviorId: kp.id, param1: withShift, param2: 0}, true); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [snapshot, selected, canEdit, binding, edit, change]);
+  }, [snapshot, selected, canEdit, binding, edit, change, hasLayoutShift]);
 
   useEffect(() => { if (edit.ready) timing.log({phase: 'app', message: t('編集の準備完了')}); }, [edit.ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -419,7 +429,7 @@ export function App() {
         unlock={(() => { const u = unlockKeys(edit.layers, edit.behaviors); return u.press === null ? null : {keys: snapshot.keys, ...u}; })()}
         onMenu={() => setMenuOpen(true)} notices={[...notices, ...moduleChanges.failed.map(m => ({id: `module-${m.slot.id}`, title: t`${m.slot.half === 'left' ? t('左側') : t('右側')}のモジュールを起動できませんでした`,
           body: t`保存されている「${moduleName(definition, m.savedType)}」が応答しません。付けているモジュールと設定が違うかもしれません。`, link: {label: t('モジュールのページを開く'), onClick: () => void setPage('module')}}))]} onReconnect={transport === 'mock' ? undefined : () => void reconnect()} onLeave={() => void leave()} onHome={() => void leave()} 
-        tools={<><LayoutShiftStatus client={layoutShift} locked={hasLayoutShift && !snapshot.demo && status?.state === 'locked'} os={osUsed} onConnection={() => void setPage('connection')} />
+        tools={<><LayoutShiftStatus client={layoutShift} host={hostLayout} onState={setShiftNow} locked={hasLayoutShift && !snapshot.demo && status?.state === 'locked'} os={osUsed} onConnection={() => void setPage('connection')} />
           <HeaderTools zmk={notation === 'zmk'} onZmk={on => { const n = on ? 'zmk' : 'easy'; setNotation(n); store('notation', n); }}
           os={appearance.look.os} onOs={os => appearance.update({os})} /></>}
         save={saveBar ? <SaveBar changes={edit.changes} layerChanges={[...edit.layerChanges, ...runtime.dirty.map(k => t`${{combo: t('コンボ'), macro: t('マクロ'), tapdance: t('タップダンス'), holdTap: t('長押しの判定時間'), statusLed: 'LED'}[k]}の変更`),
@@ -509,6 +519,11 @@ export function App() {
               tiles={tiles} selectedTile={moduleOpen} onTile={openModule} colors={appearance.colors} outside={outside}
               kinds={kinds} combos={comboList.filter(c => c.enabled && (!c.layerMask || (c.layerMask >>> layerId) & 1)).map(c => ({keys: c.keys, label: keyLabelOf(c.binding), full: `${c.keys.map(keyText).join(' ＋ ')} → ${label(c.binding)}`}))} />
           </div>
+          {/* A firmware that converts US -> JIS: the drawing stays US (it is what comes out); say so, and warn when this
+              computer's layout does not match what the keyboard converts for. */}
+          {jisNow !== null && (hostLayout && (hostLayout === 'jis') !== jisNow
+            ? <p className="rounded-md border border-dashed border-[#D9930D] px-3 py-2 text-[13px] leading-relaxed">{layoutMismatchText(hostLayout, jisNow)}</p>
+            : jisNow && <p className="text-help text-muted"><span className="font-medium text-state-on">JIS</span>{t('：JIS 設定の PC 向けに変換して送っています。図の文字のとおりに入力されます。')}</p>)}
           {/* Legend and the trial input, on one line. */}
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-line pt-2.5 text-help text-muted">
             <span className="flex flex-wrap items-center gap-x-4 gap-y-1">

@@ -1,4 +1,5 @@
 import {keycodes} from './keycodes';
+import {usKeyOfChar} from './us-chars';
 
 /**
  * KeyboardEvent.code is the physical key, like a HID usage, so the result does not depend on the
@@ -16,4 +17,16 @@ const names: Record<string, string> = {
 export function usageFromCode(code: string): number | null {
   const name = /^Key([A-Z])$/.exec(code)?.[1] ?? (/^Digit(\d)$/.exec(code) ? `N${code.slice(5)}` : /^F([1-9]|1[0-2])$/.test(code) ? code : names[code]);
   return name ? keycodes.find(k => k.names.includes(name))?.value ?? null : null;
+}
+
+/**
+ * KeyboardEvent.key → the US key that types it, with Shift when needed (`@` → Shift + 2). For a firmware that
+ * converts US → JIS itself (zmk-layout-shift): its keymap is written in US keys, so what was typed is what to
+ * assign, whatever the layout of the computer's own keyboard. Null for keys that are not one printable character.
+ */
+export function usageFromChar(key: string): number | null {
+  const hit = usKeyOfChar(key);
+  if (!hit) return null;
+  const usage = keycodes.find(k => k.names.includes(hit[0]))?.value;
+  return usage === undefined ? null : hit[1] ? (usage | 1 << 1 << 24) >>> 0 : usage;
 }

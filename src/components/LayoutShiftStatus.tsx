@@ -2,6 +2,7 @@ import {useCallback, useEffect, useState} from 'react';
 import type {SettingsClient} from '@4mplelab/keebline-zmk';
 import {JIS_MAP, SWAP_MAP, has, readLayoutShift, savedNow, setCurrentLayoutShift, swapLabel, withMap, type LayoutShiftState} from '../lib/layout-shift';
 import type {Os} from '../lib/os';
+import type {HostLayout} from '../lib/host-layout';
 import {t} from '../lib/i18n';
 import {Popover, PopoverContent, PopoverTrigger} from './ui/popover';
 import {Switch} from './ui/switch';
@@ -14,8 +15,11 @@ const detectedOf = (os: Os) => (os === 'mac' ? 3 : os === 'windows' ? 2 : 4);
  * Nothing shows when the firmware has no zmk-feature-endpoint-layout-shift; while Studio is locked (it cannot be
  * read), a disabled chip shows that it is there.
  */
-export function LayoutShiftStatus({client, locked, os, onConnection}: {client: SettingsClient | null; locked: boolean; os: Os; onConnection: () => void}) {
+export function LayoutShiftStatus({client, locked, os, host, onState, onConnection}: {client: SettingsClient | null; locked: boolean; os: Os;
+  /** This computer's own layout, when the browser can tell: a warning when the keyboard converts for the other one. */
+  host: HostLayout | null; onState?: (state: LayoutShiftState | null) => void; onConnection: () => void}) {
   const [state, setState] = useState<LayoutShiftState | null>(null);
+  useEffect(() => onState?.(state), [state, onState]);
   const read = useCallback(() => { if (client) readLayoutShift(client).then(setState, () => setState(null)); }, [client]);
   useEffect(() => {
     if (!client) { setState(null); return; }
@@ -35,7 +39,8 @@ export function LayoutShiftStatus({client, locked, os, onConnection}: {client: S
   const jis = has(state, state.current, JIS_MAP), temporary = state.current !== savedNow(state);
   const change = (map: string, on: boolean) => setCurrentLayoutShift(client, withMap(state, state.current, map, on)).then(setState, () => read());
   const label = (jis ? 'JIS' : 'US') + (temporary ? t('（一時）') : '');
-  const dot = temporary ? 'bg-[#C9A227]' : jis ? 'bg-state-on shadow-[0_0_6px_var(--state-on)]' : 'bg-muted';
+  const mismatch = !!host && (host === 'jis') !== jis;
+  const dot = mismatch ? 'bg-[#D9930D]' : temporary ? 'bg-[#C9A227]' : jis ? 'bg-state-on shadow-[0_0_6px_var(--state-on)]' : 'bg-muted';
   return (
     <Popover onOpenChange={open => open && read()}>
       <PopoverTrigger aria-label={t`いまの配列：${label}`}
@@ -59,6 +64,7 @@ export function LayoutShiftStatus({client, locked, os, onConnection}: {client: S
             {swapLabel(detectedOf(os))}
           </label>
         )}
+        {mismatch && <p className="rounded-md border border-dashed border-[#D9930D] px-2.5 py-2 text-help leading-relaxed">{layoutMismatchText(host!, jis)}</p>}
         <p className="text-help leading-relaxed text-muted">{t('ここでの変更は一時的です。')}<br />{t('接続先を切り替えると、元に戻ります。')}</p>
         <div className="flex flex-col gap-1 border-t border-line pt-3">
           <span className="text-help text-muted">{t('いつもこの設定で使うなら')}</span>
@@ -68,3 +74,8 @@ export function LayoutShiftStatus({client, locked, os, onConnection}: {client: S
     </Popover>
   );
 }
+
+/** This computer's layout differs from what the keyboard converts for: symbols come out unlike the drawing. */
+export const layoutMismatchText = (host: HostLayout, jis: boolean) => host === 'us' && jis
+  ? t('この PC の入力は US 配列なのに、キーボードは JIS に変換しています。記号が図と違う文字で出ます（@ が [ になるなど）。PC を JIS にするか、US に戻してください。')
+  : t('この PC の入力は JIS 配列なのに、キーボードは US のまま送っています。記号が図と違う文字で出ます（@ が " になるなど）。JIS にするか、PC を US にしてください。');
