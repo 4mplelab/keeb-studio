@@ -52,3 +52,14 @@ test('a deleted combo stays on the keyboard as a disabled slot, and is not liste
   const all = (await k.combo!.call({listCombos: {}})).value.combos;
   assert.equal(all.find((x: {index: number}) => x.index === 1).enabled, false);
 });
+
+test('restoring hands the trackball settings to the app (kept until saved) instead of writing them at once', async () => {
+  const from = keyboard();
+  await from.pointer!.call({setScaleMultiplier: {id: 0, value: 150}});
+  const backup = parse(JSON.stringify(await collect(from, new Set(['modules']))));
+  const to = keyboard(), handed: unknown[] = [];
+  await restore(backup, to, {applyMany: async () => true, renameLayer: async () => {}, mark: () => {}, pointer: async r => { handed.push(...r); }, turn: async () => {}});
+  assert.ok(handed.some(r => JSON.stringify(r).includes('150')));
+  // Nothing written to the keyboard yet.
+  assert.notEqual((await to.pointer!.call({getInputProcessor: {id: 0}})).value.processor.scaleMultiplier, 150);
+});

@@ -85,6 +85,24 @@ export function useModuleSettings(pointer: SettingsClient | null, encoder: Setti
     history.record({undo: async () => putTurn(sensor, layer, direction, old), redo: async () => putTurn(sensor, layer, direction, next)});
   }, [turnOf, putTurn]);
 
+  /** From a backup: trackball settings in memory (the saved ones are read first, so 「保存」 knows there are changes). */
+  const applyPointer = useCallback(async (requests: Record<string, unknown>[]) => {
+    if (!saved.current) await loadPointer();
+    await send(requests);
+  }, [send, loadPointer]);
+  /** From a backup: an encoder turn, kept until 「保存」 (compared with what the keyboard has). */
+  const applyTurn = useCallback(async (sensor: number, layer: number, direction: 'cw' | 'ccw', binding: ZmkBinding, tapMs: number) => {
+    const list = rotations.get(sensor) ?? await readRotations(encoder!, sensor);
+    if (!rotations.has(sensor)) setRotations(m => new Map(m).set(sensor, list));
+    const after = {behaviorId: binding.behaviorId, param1: binding.param1, param2: binding.param2, tapMs};
+    const kept = list.find(r => r.layer === layer)?.[direction] ?? {behaviorId: 0, param1: 0, param2: 0, tapMs: 0};
+    setPending(all => {
+      const same = (x: Pending) => x.sensor === sensor && x.layer === layer && x.direction === direction;
+      const before = all.find(same)?.before ?? kept, rest = all.filter(x => !same(x));
+      return sameTurn(before, after) ? rest : [...rest, {sensor, layer, direction, before, after}];
+    });
+  }, [rotations, encoder]);
+
   const pointerUnsaved = !!processors && !!saved.current && pointerKey(processors) !== saved.current;
   const labels = [
     ...(pointerUnsaved ? [t('トラックボールの設定')] : []),
@@ -110,6 +128,6 @@ export function useModuleSettings(pointer: SettingsClient | null, encoder: Setti
     history.clear();
   }, [pointer, loadPointer]);
 
-  return {processors, loadPointer, setPointer, rotations, loadTurns, turnOf, setTurn, unsaved: labels.length > 0, labels, busy, save, discard};
+  return {processors, loadPointer, setPointer, applyPointer, applyTurn, rotations, loadTurns, turnOf, setTurn, unsaved: labels.length > 0, labels, busy, save, discard};
 }
 export type ModuleSettings = ReturnType<typeof useModuleSettings>;

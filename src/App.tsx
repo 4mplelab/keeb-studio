@@ -406,7 +406,8 @@ export function App() {
   const backupSources = live && status?.state === 'ready' && edit.ready ? {deviceName: snapshot.deviceName, definitionId: definition?.id, layers: edit.layers, behaviors: edit.behaviors,
     combo: runtime.clients.combo, macro: runtime.clients.macro, tapdance: runtime.clients.tapdance, pointer: pointerClient, encoder: encoderClient,
     sensors: [...new Set((definition?.slots ?? []).flatMap(x => (x.sensor === undefined ? [] : [x.sensor])))], appearance: {look: appearance.look, colors: appearance.colors}} : null;
-  const backupApply = {applyMany: edit.applyMany, renameLayer: edit.renameLayer, mark: runtime.mark};
+  const backupApply = {applyMany: edit.applyMany, renameLayer: edit.renameLayer, mark: runtime.mark,
+    pointer: pointerClient ? moduleSettings.applyPointer : undefined, turn: encoderClient ? moduleSettings.applyTurn : undefined};
   const applyAppearance = (a: unknown) => { const x = a as {look?: Parameters<typeof appearance.update>[0]; colors?: Parameters<typeof appearance.paint>[0]}; if (x.look) appearance.update(x.look); if (x.colors) appearance.paint(x.colors); };
   // Wide screens, editor below the keyboard: the page is one window tall and only the editor scrolls, so the
   // keyboard stays where it is while keys are picked and edited.

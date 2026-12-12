@@ -85,13 +85,21 @@ export function preview(b: Backup, s: Sources): {lines: string[]; missing: strin
   if (b.macros) lines.push(t`マクロ：${b.macros.length} 個（同じ名前のものは上書き）`);
   if (b.tapdances) lines.push(t`タップダンス：${b.tapdances.length} 個（同じ名前のものは上書き）`);
   if (b.timing) lines.push(t('判定時間'));
-  if (b.pointer || b.encoders) lines.push(t('モジュールとポインターの設定（すぐキーボードに保存されます）'));
+  if (b.pointer || b.encoders) lines.push(t('モジュールとポインターの設定'));
   return {lines, missing: [...missing]};
 }
 
-export interface Apply {applyMany: (w: {layerId: number; position: number; binding: ZmkBinding}[]) => Promise<boolean>; renameLayer: (id: number, name: string) => Promise<unknown>; mark: (k: 'combo' | 'macro' | 'tapdance') => void}
+export interface Apply {applyMany: (w: {layerId: number; position: number; binding: ZmkBinding}[]) => Promise<boolean>; renameLayer: (id: number, name: string) => Promise<unknown>; mark: (k: 'combo' | 'macro' | 'tapdance') => void;
+  /** The trackball's settings, tried at once and kept until 「キーボードに保存」 (useModuleSettings). */
+  pointer?: (requests: Record<string, unknown>[]) => Promise<void>;
+  /** An encoder turn, kept until 「キーボードに保存」 (useModuleSettings). */
+  turn?: (sensor: number, layer: number, direction: 'cw' | 'ccw', binding: ZmkBinding, tapMs: number) => Promise<void>;
+}
 
-/** Writes the backup to the keyboard. Keymap and runtime parts wait for the save bar; module settings are saved at once. */
+/**
+ * Writes the backup to the keyboard. Everything waits for 「キーボードに保存」 (the module settings too, through
+ * `a.pointer` / `a.turn`; without them, as for a preset applied elsewhere, they are saved at once).
+ */
 export async function restore(b: Backup, s: Sources, a: Apply) {
   let i = into(s.behaviors);
   if (b.macros && s.macro) {
@@ -144,12 +152,15 @@ export async function restore(b: Backup, s: Sources, a: Apply) {
       const t = live.find(x => x.name === p.name); if (!t) continue;
       for (const r of [...pointerSetters.scale(t.id, p.scaleMultiplier, p.scaleDivisor), ...pointerSetters.activeLayers(t.id, p.activeLayers), ...pointerSetters.invert(t.id, p.xInvert, p.yInvert),
         ...pointerSetters.snap(t.id, p.axisSnapMode), ...pointerSetters.tempLayer(t.id, p.tempLayerEnabled), ...pointerSetters.tempLayerLayer(t.id, p.tempLayerLayer),
-        ...pointerSetters.tempLayerOn(t.id, p.tempLayerActivationDelayMs), ...pointerSetters.tempLayerOff(t.id, p.tempLayerDeactivationDelayMs)]) await s.pointer.call(r);
+        ...pointerSetters.tempLayerOn(t.id, p.tempLayerActivationDelayMs), ...pointerSetters.tempLayerOff(t.id, p.tempLayerDeactivationDelayMs)]) {
+        if (a.pointer) await a.pointer([r]); else await s.pointer.call(r);
+      }
     }
   }
   if (b.encoders && s.encoder) {
     for (const e of b.encoders) for (const l of e.layers) for (const dir of ['cw', 'ccw'] as const) {
-      const y = i(l[dir]); if (y) await writeRotation(s.encoder, e.sensor, l.layer, dir, y, l[dir].tapMs);
+      const y = i(l[dir]); if (!y) continue;
+      if (a.turn) await a.turn(e.sensor, l.layer, dir, y, l[dir].tapMs); else await writeRotation(s.encoder, e.sensor, l.layer, dir, y, l[dir].tapMs);
     }
   }
 }

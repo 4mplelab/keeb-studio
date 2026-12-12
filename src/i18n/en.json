@@ -456,7 +456,6 @@
  "ベージュ": "Beige",
  "ファイルを読めません（JSON ではありません）": "Can't read the file (not JSON)",
  "4mple Keeb Studio のバックアップのファイルではありません": "Not a 4mple Keeb Studio backup file",
- "モジュールとポインターの設定（すぐキーボードに保存されます）": "Module and pointer settings (saved to the keyboard at once)",
  "キーマップ：{0} か所が変わります": "Keymap: {0} keys change",
  "（ファイルのレイヤー {0} 個のうち、キーボードにある {1} 個まで）": " (the first {1} of the file's {0} layers, as many as the keyboard has)",
  "コンボ：{0} 個（いまのコンボは置き換えます）": "Combos: {0} (replacing the current ones)",
