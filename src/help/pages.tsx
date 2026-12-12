@@ -76,6 +76,7 @@ export function helpPages(): HelpPageDef[] {
           <Item name={t('長押しでレイヤー')}>{t('短く押すと文字、長押ししている間はそのレイヤーになります。')}</Item>,
           <Item name={t('マウスのボタン・移動')}>{t('クリック、ポインターの移動、スクロールです。')}</Item>,
           <Item name={t('マクロ・タップダンス')}>{<>{t('作ったものを選びます。作り方：')}<To page="combo">{t('コンボ・マクロ')}</To></>}</Item>,
+          <Item name={t('配列・OS')}>{<>{t('US と JIS の切り替えと、Ctrl の入れ替えです（対応した FW のとき）。')}<To page="connection#layout">{t('くわしく')}</To></>}</Item>,
           <Item name={t('下のレイヤーと同じ')}>{t('このレイヤーでは決めず、下のレイヤーの割り当てを使います。')}</Item>,
           <Item name={t('何もしない')}>{t('押しても何も起きません。')}</Item>,
           <Item name={t('そのほかの動作')}>{t('BLE の接続先の切り替え、USB と BLE の出力先、Studio 解除、再起動、LED の表示など、FW にある動作すべてです。')}</Item>,
@@ -203,6 +204,20 @@ export function helpPages(): HelpPageDef[] {
         ]} />
         <Note>{t('レイヤーは番号で覚えます。レイヤーの順番を変えたら、ここも選び直してください。')}</Note>
       </>},
+      {id: 'layout', title: t('JIS 設定の PC で使う（US/JIS と Ctrl の入れ替え）'), body: <>
+        <p>{t('キーボードは US 配列のキーとして送ります。PC の入力の設定が JIS だと記号がずれるので（Shift + 2 で @ ではなく " が出る、など）、その接続先の「配列」を JIS にします。キーマップは US のままで、記号が正しく入力できます。')}</p>
+        <Points items={[
+          <Item name={t('配列')}>{t('JIS 設定の PC につなぐ接続先は「JIS」にします。キーマップは US のままで、記号がずれずに入力できます（対応した FW のとき）。')}</Item>,
+          <Item name={t('Ctrl の入れ替え')}>{t('Ctrl と Cmd（Windows では Win）を入れ替えます。入れ替わるキーは (i) で確かめられます。')}</Item>,
+        ]} />
+        <Shot name="connection" alt={t('接続の画面（配列と Ctrl の入れ替え）')} />
+        <Points items={[
+          <Item name={t('ヘッダーの JIS / US')}>{t('いまの配列です。押すと一時的に切り替えられます。接続先を切り替えると元に戻ります。')}</Item>,
+        ]} />
+        <Shot name="layout-status" alt={t('ヘッダーの JIS / US を押したところ')} />
+        <p>{t('キーでも切り替えられます。キーマップでキーを選び、役割の「配列・OS」から選びます。キーでの切り替えも一時的です。')}</p>
+        <Shot name="keymap-layout" alt={t('キーの役割「配列・OS」')} />
+      </>},
       {id: 'output', title: t('USB と BLE の両方につながっているとき'), body: <>
         <p>{t('キーを送る先を選びます。充電しながら別の機器を BLE で使うときは「BLE を優先」にします。')}</p>
       </>},
@@ -325,6 +340,7 @@ export function helpPages(): HelpPageDef[] {
       {id: 'change', title: t('変えられない・残らない'), body: <>
         <Points items={[
           <Item name={t('設定を変えられない')}>{t('「ロック中」です。キーボードの「Studio 解除」のキーを押してください。')}</Item>,
+          <Item name={t('記号がずれて入力される')}>{<>{t('PC の入力の設定が JIS のときに起きます。「接続」で、その接続先の「配列」を JIS にします。')}<To page="connection#layout">{t('くわしく')}</To></>}</Item>,
           <Item name={t('電源を切ると元に戻る')}>{t('「キーボードに保存」を押していないと、元に戻ります。')}</Item>,
           <Item name={t('「この FW では変えられません」と出る')}>{t('その機能のない古い FW です。「本体」の「更新のしかた」で FW を更新してください。')}</Item>,
         ]} />
