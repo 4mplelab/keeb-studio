@@ -46,7 +46,8 @@ export async function readActivity(c: SettingsClient): Promise<Activity> {
   const direct = (await c.call({getActivitySettings: {}})).value?.settings;
   if (direct) return direct;
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { off(); reject(Error('省電力の設定を読めませんでした')); }, 3000);
+    // Over BLE, with the page's other reads queued before it, the answer can take several seconds.
+    const timer = setTimeout(() => { off(); reject(Error(t('省電力の設定を読めませんでした'))); }, 10000);
     const off = c.subscribe(n => {
       const s = n.type === 'activitySettings' ? n.value?.settings : undefined;
       if (s && (s.source ?? 0) === 0) { clearTimeout(timer); off(); resolve(s); }

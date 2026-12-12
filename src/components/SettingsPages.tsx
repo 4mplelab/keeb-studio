@@ -47,12 +47,30 @@ function useConnectionExtras(layer: SettingsClient | null, os: SettingsClient | 
   return {
     layers, oses, shifts, error,
     // US/JIS and the Ctrl swap of a connection: saved, and applied at once when it is the one in use.
-    setShift: (e: LayoutShiftEndpoint, map: string, on: boolean) => shift && setEndpointLayoutShift(shift, e.index, withMap(shifts!, e.mask, map, on)).then(v => { setShifts(v); setError(''); layoutShiftChanged(); }, fail),
-    setEndpoint: (index: number, value: number) => layer?.call({setEndpointLayer: {endpointIndex: index, value}}).then(r => { takeLayers(r.value); setError(''); }, fail),
-    setOsLayer: (o: number, value: number) => layer?.call({setOsLayer: {os: o, value}}).then(r => { takeLayers(r.value); setError(''); }, fail),
+    // Each change is shown at once and saved on the keyboard in the background (over BLE that takes a second or
+    // more); the keyboard's answer then replaces it, or a failure reads the state again.
+    setShift: (e: LayoutShiftEndpoint, map: string, on: boolean) => {
+      if (!shift || !shifts) return;
+      const mask = withMap(shifts, e.mask, map, on);
+      setShifts({...shifts, endpoints: shifts.endpoints.map(x => (x.index === e.index ? {...x, mask} : x))});
+      return setEndpointLayoutShift(shift, e.index, mask).then(v => { setShifts(v); setError(''); layoutShiftChanged(); },
+        err => { fail(err); readLayoutShift(shift).then(setShifts, () => {}); });
+    },
+    setEndpoint: (index: number, value: number) => {
+      setLayers(l => l && {...l, endpoints: l.endpoints.map(x => (x.index === index ? {...x, value} : x))});
+      return layer?.call({setEndpointLayer: {endpointIndex: index, value}}).then(r => { takeLayers(r.value); setError(''); },
+        err => { fail(err); layer.call({getState: {}}).then(r => takeLayers(r.value), () => {}); });
+    },
+    setOsLayer: (o: number, value: number) => {
+      setLayers(l => l && {...l, osLayers: l.osLayers.map((x: {os: number; value: number}) => (x.os === o ? {...x, value} : x))});
+      return layer?.call({setOsLayer: {os: o, value}}).then(r => { takeLayers(r.value); setError(''); }, fail);
+    },
     // A profile's OS by hand (0: detect it); the layer that follows the OS changes too, so both are read again.
-    setOverride: (profile: number, value: number) => os?.call({setBleOverride: {profileIndex: profile, os: value}})
-      .then(() => Promise.all([os.call({getState: {}}).then(r => takeOses(r.value)), layer?.call({getState: {}}).then(r => takeLayers(r.value))]), fail),
+    setOverride: (profile: number, value: number) => {
+      setOses(o => o && {...o, profiles: o.profiles.map(x => (x.index === profile ? {...x, override: value} : x))});
+      return os?.call({setBleOverride: {profileIndex: profile, os: value}})
+        .then(() => Promise.all([os.call({getState: {}}).then(r => takeOses(r.value)), layer?.call({getState: {}}).then(r => takeLayers(r.value))]), fail);
+    },
     /**
      * A BLE profile back to the defaults (layer: 切り替えない, OS: detect, US, no Ctrl swap), when it is unpaired: the
      * next device registered there starts fresh. The keyboard keeps them per profile number, not per device.
@@ -249,7 +267,7 @@ export function DevicePage(p: Common & {info: SettingsClient | null; activity: S
   }, [p.definition]);
   useEffect(() => {
     if (p.demo || p.locked || !p.activity) return;
-    readActivity(p.activity).then(setActivity).catch(e => setError((e as Error).message));
+    readActivity(p.activity).then(a => { setActivity(a); setError(e => (e === t('省電力の設定を読めませんでした') ? '' : e)); }).catch(e => setError((e as Error).message));
   }, [p.activity, p.demo, p.locked]);
   const outdated = build && release ? isOutdated(build, release) : false;
   const save = async (next: Activity) => {
