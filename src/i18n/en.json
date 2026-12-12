@@ -385,7 +385,6 @@
  "保存していない変更（{0} 件）": "Unsaved changes ({0})",
  "デモでは使えません。キーボードにつなぐと表示します。": "Not available in the demo. Shown when a keyboard is connected.",
  "この FW では接続の設定を変えられません（ble-management が必要です）。": "This firmware can't change connection settings (ble-management is needed).",
- "名前はキーボードに保存されます": "Names are saved on the keyboard",
  "空き": "Empty",
  "使用中・接続中": "In use · connected",
  "使用中・待機中": "In use · waiting",
@@ -681,7 +680,6 @@
  "キーの役割": "Key role",
  "ドラッグして動かす": "Drag to move",
  "相手の名前": "Device name",
- "キーボードに保存されます。": "Saved on the keyboard.",
  "相手側でもキーボードを削除してから登録し直してください。": "Also remove the keyboard on that device, then pair again.",
  "左右の組み合わせを解除しますか？": "Unpair the two halves?",
  "解除したあと、もう片方もリセットして組み合わせ直す必要があります。": "Afterwards, reset the other half too and pair them again.",
@@ -1155,6 +1153,8 @@
  "この PC の入力は US 配列です。キーボードは JIS に変換しているので、記号が図と違う文字で出ます（@ が [ になるなど）。US に戻すか、PC を JIS にしてください。": "This computer types with a US layout. The keyboard converts for JIS, so symbols come out unlike the drawing (@ becomes [, and so on). Switch back to US, or set the computer to JIS.",
  "この PC の入力は JIS 配列です。キーボードは US のまま送っているので、記号が図と違う文字で出ます（@ が \" になるなど）。JIS にするか、PC を US にしてください。": "This computer types with a JIS layout. The keyboard sends US, so symbols come out unlike the drawing (@ becomes \", and so on). Switch to JIS, or set the computer to US.",
  "接続の設定": "connection settings",
- "設定は「キーボードに保存」で保存します。登録・解除・名前の変更は、すぐキーボードに反映されます。": "Settings are kept with “Save to keyboard”. Pairing, unpairing and renaming take effect on the keyboard at once.",
- "変更は「キーボードに保存」で保存します。": "Changes are kept with “Save to keyboard”."
+ "変更は「キーボードに保存」で保存します。": "Changes are kept with “Save to keyboard”.",
+ "設定と名前は「キーボードに保存」で保存します。登録と解除は、すぐキーボードに反映されます。": "Settings and names are kept with “Save to keyboard”. Pairing and unpairing take effect on the keyboard at once.",
+ "「キーボードに保存」で保存します。": "Kept with “Save to keyboard”.",
+ "名前もキーボードに保存されます": "Names are saved on the keyboard too"
 }
