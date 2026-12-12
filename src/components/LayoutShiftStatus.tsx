@@ -11,9 +11,10 @@ const detectedOf = (os: Os) => (os === 'mac' ? 3 : os === 'windows' ? 2 : 4);
 /**
  * In the header (screen design: いまの状態): the layout the keyboard converts to now (JIS / US), and a popover to
  * change it until the next connection switch. Kept settings are per connection, on the 接続 page.
- * Nothing shows when the firmware has no zmk-feature-endpoint-layout-shift or it cannot be read (Studio locked).
+ * Nothing shows when the firmware has no zmk-feature-endpoint-layout-shift; while Studio is locked (it cannot be
+ * read), a disabled chip shows that it is there.
  */
-export function LayoutShiftStatus({client, os, onConnection}: {client: SettingsClient | null; os: Os; onConnection: () => void}) {
+export function LayoutShiftStatus({client, locked, os, onConnection}: {client: SettingsClient | null; locked: boolean; os: Os; onConnection: () => void}) {
   const [state, setState] = useState<LayoutShiftState | null>(null);
   const read = useCallback(() => { if (client) readLayoutShift(client).then(setState, () => setState(null)); }, [client]);
   useEffect(() => {
@@ -24,6 +25,12 @@ export function LayoutShiftStatus({client, os, onConnection}: {client: SettingsC
     addEventListener('focus', read);
     return () => { clearInterval(id); removeEventListener('focus', read); };
   }, [client, read]);
+  if (locked) return (
+    <span aria-disabled="true" title={t('Studio のロックを解除すると、いまの配列を見たり変えたりできます。')}
+      className="mr-1 flex h-8 cursor-not-allowed items-center gap-1.5 rounded-md border border-line px-2.5 text-xs text-muted opacity-60">
+      <span className="size-1.5 rounded-full bg-muted" />US/JIS
+    </span>
+  );
   if (!client || !state || !state.maps.length) return null;
   const jis = has(state, state.current, JIS_MAP), temporary = state.current !== savedNow(state);
   const change = (map: string, on: boolean) => setCurrentLayoutShift(client, withMap(state, state.current, map, on)).then(setState, () => read());

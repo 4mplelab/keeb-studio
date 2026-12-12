@@ -1142,5 +1142,6 @@
  "JIS 設定の PC につなぐ接続先は「JIS」にします。キーマップは US のままで、記号がずれずに入力できます（対応した FW のとき）。": "Set connections to PCs that use the Japanese (JIS) layout to \"JIS\". The keymap stays US and symbols type correctly (with a firmware that supports it).",
  "Ctrl と Cmd（Windows では Win）を入れ替えます。入れ替わるキーは (i) で確かめられます。": "Swaps Ctrl and Cmd (Win on Windows). The (i) shows which keys swap.",
  "ヘッダーの JIS / US": "JIS / US in the header",
- "いまの配列です。押すと一時的に切り替えられます。接続先を切り替えると元に戻ります。": "The layout in use now. Click to switch it temporarily; switching connections undoes it."
+ "いまの配列です。押すと一時的に切り替えられます。接続先を切り替えると元に戻ります。": "The layout in use now. Click to switch it temporarily; switching connections undoes it.",
+ "Studio のロックを解除すると、いまの配列を見たり変えたりできます。": "Unlock Studio to see or change the current layout."
 }

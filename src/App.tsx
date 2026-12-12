@@ -419,7 +419,7 @@ export function App() {
         unlock={(() => { const u = unlockKeys(edit.layers, edit.behaviors); return u.press === null ? null : {keys: snapshot.keys, ...u}; })()}
         onMenu={() => setMenuOpen(true)} notices={[...notices, ...moduleChanges.failed.map(m => ({id: `module-${m.slot.id}`, title: t`${m.slot.half === 'left' ? t('左側') : t('右側')}のモジュールを起動できませんでした`,
           body: t`保存されている「${moduleName(definition, m.savedType)}」が応答しません。付けているモジュールと設定が違うかもしれません。`, link: {label: t('モジュールのページを開く'), onClick: () => void setPage('module')}}))]} onReconnect={transport === 'mock' ? undefined : () => void reconnect()} onLeave={() => void leave()} onHome={() => void leave()} 
-        tools={<><LayoutShiftStatus client={layoutShift} os={osUsed} onConnection={() => void setPage('connection')} />
+        tools={<><LayoutShiftStatus client={layoutShift} locked={hasLayoutShift && !snapshot.demo && status?.state === 'locked'} os={osUsed} onConnection={() => void setPage('connection')} />
           <HeaderTools zmk={notation === 'zmk'} onZmk={on => { const n = on ? 'zmk' : 'easy'; setNotation(n); store('notation', n); }}
           os={appearance.look.os} onOs={os => appearance.update({os})} /></>}
         save={saveBar ? <SaveBar changes={edit.changes} layerChanges={[...edit.layerChanges, ...runtime.dirty.map(k => t`${{combo: t('コンボ'), macro: t('マクロ'), tapdance: t('タップダンス'), holdTap: t('長押しの判定時間'), statusLed: 'LED'}[k]}の変更`),
