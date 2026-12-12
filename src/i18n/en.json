@@ -1278,7 +1278,6 @@
  "キーでも切り替えられます。キーマップでキーを選び、役割の「配列・OS」から選びます。キーでの切り替えも一時的です。": "You can also switch with a key: select a key on the Keymap page and pick it under “Layout / OS”. Switching with a key is temporary too.",
  "キーの役割「配列・OS」": "The “Layout / OS” key role",
  "JIS 設定の PC で使う（US/JIS と Ctrl の入れ替え）": "Using a PC set to JIS (US/JIS and the Ctrl swap)",
- "キーボードは US 配列のキーとして送ります。PC の入力の設定が JIS だと記号がずれるので（Shift + 2 で @ ではなく \" が出る、など）、その接続先の「配列」を JIS にします。キーマップは US のままで、記号が正しく入力できます。": "The keyboard sends keys as a US layout. On a PC whose input is set to JIS, symbols come out wrong (Shift + 2 gives \" instead of @, and so on), so set that connection's “Layout” to JIS. The keymap stays US and symbols type correctly.",
  "US と JIS の切り替えと、Ctrl の入れ替えです（対応した FW のとき）。": "Switches between US and JIS, and swaps Ctrl (with a firmware that has it).",
  "記号がずれて入力される": "Symbols come out wrong",
  "PC の入力の設定が JIS のときに起きます。「接続」で、その接続先の「配列」を JIS にします。": "This happens when the PC's input is set to JIS. On Connection, set that connection's “Layout” to JIS.",
