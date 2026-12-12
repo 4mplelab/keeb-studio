@@ -57,3 +57,7 @@ const lower = (s: string) => s.toLowerCase();
 export const layoutKeyOf = (b: ZmkBehavior | undefined) => b ? LAYOUT_KEYS.find(k => lower(k.name) === lower(b.name)) : undefined;
 /** zmk-layout-shift's own behaviors, left out of そのほかの動作. */
 export const isLayoutShiftInternal = (b: ZmkBehavior) => /^(key press|mod-tap) with layout shift$|^toggle layout shift( on| off)?$/i.test(b.name);
+
+/** Sent on window when this app changed the layout shift (the 接続 page): the header reads it again at once. */
+export const LAYOUT_SHIFT_CHANGED = 'keeb:layout-shift-changed';
+export const layoutShiftChanged = () => dispatchEvent(new Event(LAYOUT_SHIFT_CHANGED));

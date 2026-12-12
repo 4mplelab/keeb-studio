@@ -10,7 +10,7 @@ import {t} from '../lib/i18n';
 import {useAsk} from './Dialog';
 import {Info} from './ui/info';
 import {Switch} from './ui/switch';
-import {JIS_MAP, SWAP_MAP, has, readLayoutShift, setEndpointLayoutShift, swapLabel, swapPairs, withMap, type LayoutShiftEndpoint, type LayoutShiftState} from '../lib/layout-shift';
+import {JIS_MAP, SWAP_MAP, has, layoutShiftChanged, readLayoutShift, setEndpointLayoutShift, swapLabel, swapPairs, withMap, type LayoutShiftEndpoint, type LayoutShiftState} from '../lib/layout-shift';
 import {WatchdogCard} from './WatchdogCard';
 
 interface Common {demo: boolean; locked: boolean}
@@ -47,7 +47,7 @@ function useConnectionExtras(layer: SettingsClient | null, os: SettingsClient | 
   return {
     layers, oses, shifts, error,
     // US/JIS and the Ctrl swap of a connection: saved, and applied at once when it is the one in use.
-    setShift: (e: LayoutShiftEndpoint, map: string, on: boolean) => shift && setEndpointLayoutShift(shift, e.index, withMap(shifts!, e.mask, map, on)).then(v => { setShifts(v); setError(''); }, fail),
+    setShift: (e: LayoutShiftEndpoint, map: string, on: boolean) => shift && setEndpointLayoutShift(shift, e.index, withMap(shifts!, e.mask, map, on)).then(v => { setShifts(v); setError(''); layoutShiftChanged(); }, fail),
     setEndpoint: (index: number, value: number) => layer?.call({setEndpointLayer: {endpointIndex: index, value}}).then(r => { takeLayers(r.value); setError(''); }, fail),
     setOsLayer: (o: number, value: number) => layer?.call({setOsLayer: {os: o, value}}).then(r => { takeLayers(r.value); setError(''); }, fail),
     // A profile's OS by hand (0: detect it); the layer that follows the OS changes too, so both are read again.
@@ -64,7 +64,7 @@ function useConnectionExtras(layer: SettingsClient | null, os: SettingsClient | 
       try {
         if (layer && endpoint && endpoint.value !== -1) takeLayers((await layer.call({setEndpointLayer: {endpointIndex: endpoint.index, value: -1}})).value);
         if (os && osProfile?.override) await os.call({setBleOverride: {profileIndex: profile, os: 0}});
-        if (shift && shiftEndpoint?.mask) setShifts(await setEndpointLayoutShift(shift, shiftEndpoint.index, 0));
+        if (shift && shiftEndpoint?.mask) { setShifts(await setEndpointLayoutShift(shift, shiftEndpoint.index, 0)); layoutShiftChanged(); }
         if (os) takeOses((await os.call({getState: {}})).value);
         if (layer) takeLayers((await layer.call({getState: {}})).value);
         setError('');

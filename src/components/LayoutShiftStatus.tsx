@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useState} from 'react';
 import type {SettingsClient} from '@4mplelab/keebline-zmk';
-import {JIS_MAP, SWAP_MAP, has, readLayoutShift, savedNow, setCurrentLayoutShift, swapLabel, withMap, type LayoutShiftState} from '../lib/layout-shift';
+import {JIS_MAP, LAYOUT_SHIFT_CHANGED, SWAP_MAP, has, readLayoutShift, savedNow, setCurrentLayoutShift, swapLabel, withMap, type LayoutShiftState} from '../lib/layout-shift';
 import type {Os} from '../lib/os';
 import type {HostLayout} from '../lib/host-layout';
 import {t} from '../lib/i18n';
@@ -27,7 +27,8 @@ export function LayoutShiftStatus({client, locked, os, host, onState, onConnecti
     // A toggle key or a connection switch changes it on the keyboard: read again now and then.
     const id = setInterval(read, 20000);
     addEventListener('focus', read);
-    return () => { clearInterval(id); removeEventListener('focus', read); };
+    addEventListener(LAYOUT_SHIFT_CHANGED, read); // changed on the 接続 page
+    return () => { clearInterval(id); removeEventListener('focus', read); removeEventListener(LAYOUT_SHIFT_CHANGED, read); };
   }, [client, read]);
   if (locked) return (
     <span aria-disabled="true" title={t('Studio のロックを解除すると、いまの配列を見たり変えたりできます。')}
