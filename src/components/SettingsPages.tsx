@@ -53,6 +53,23 @@ function useConnectionExtras(layer: SettingsClient | null, os: SettingsClient | 
     // A profile's OS by hand (0: detect it); the layer that follows the OS changes too, so both are read again.
     setOverride: (profile: number, value: number) => os?.call({setBleOverride: {profileIndex: profile, os: value}})
       .then(() => Promise.all([os.call({getState: {}}).then(r => takeOses(r.value)), layer?.call({getState: {}}).then(r => takeLayers(r.value))]), fail),
+    /**
+     * A BLE profile back to the defaults (layer: 切り替えない, OS: detect, US, no Ctrl swap), when it is unpaired: the
+     * next device registered there starts fresh. The keyboard keeps them per profile number, not per device.
+     */
+    resetProfile: async (profile: number) => {
+      const endpoint = layers?.endpoints.find(e => !e.isUsb && e.bleProfileIndex === profile);
+      const shiftEndpoint = shifts?.endpoints.find(e => !e.isUsb && e.bleProfileIndex === profile);
+      const osProfile = oses?.profiles.find((o: {index: number}) => o.index === profile) as {override?: number} | undefined;
+      try {
+        if (layer && endpoint && endpoint.value !== -1) takeLayers((await layer.call({setEndpointLayer: {endpointIndex: endpoint.index, value: -1}})).value);
+        if (os && osProfile?.override) await os.call({setBleOverride: {profileIndex: profile, os: 0}});
+        if (shift && shiftEndpoint?.mask) setShifts(await setEndpointLayoutShift(shift, shiftEndpoint.index, 0));
+        if (os) takeOses((await os.call({getState: {}})).value);
+        if (layer) takeLayers((await layer.call({getState: {}})).value);
+        setError('');
+      } catch (e) { fail(e); }
+    },
   };
 }
 
@@ -177,7 +194,7 @@ export function ConnectionPage(p: Common & {ble: SettingsClient | null; halves: 
                 {/* Only to register a new device here: switching to a registered one from the app is rarely of use (keys go to the other device). */}
                 {!x.active && x.open && <Btn disabled={busy} onClick={() => void run(() => switchProfile(p.ble!, x.index))}>{t('ここで新しい相手を登録する')}</Btn>}
                 {!x.open && <Btn disabled={busy} onClick={async () => { const n = await ask.prompt({title: t('相手の名前'), body: t('キーボードに保存されます。'), value: x.name, maxLength: 32, ok: t('名前を変える')}); if (n !== null) void run(() => nameProfile(p.ble!, x.index, n)); }}>{t('名前を変える')}</Btn>}
-                {!x.open && <Btn danger disabled={busy} onClick={async () => { if (await ask.confirm({title: t`相手 ${x.index + 1}（${x.name || x.address}）の登録を解除しますか？`, body: t('相手側でもキーボードを削除してから登録し直してください。'), ok: t('登録を解除'), danger: true})) void run(() => unpairProfile(p.ble!, x.index)); }}>{t('登録を解除')}</Btn>}
+                {!x.open && <Btn danger disabled={busy} onClick={async () => { if (await ask.confirm({title: t`相手 ${x.index + 1}（${x.name || x.address}）の登録を解除しますか？`, body: <>{t('相手側でもキーボードを削除してから登録し直してください。')}{hasExtras && <><br />{t('この番号のレイヤー・OS・配列の設定も、初期の状態に戻します。')}</>}</>, ok: t('登録を解除'), danger: true})) void run(async () => { await unpairProfile(p.ble!, x.index); await extras.resetProfile(x.index); }); }}>{t('登録を解除')}</Btn>}
               </>}
               extras={hasExtras && !x.open ? <ConnectionExtras x={extras} endpoint={bleEndpoint(x.index)} profile={oses?.profiles.find(o => o.index === x.index)} layers={layers} names={p.layers} shift={bleShift(x.index)} /> : undefined} />
           ))}
