@@ -41,3 +41,14 @@ test('files that are not backups are refused', () => {
   assert.throws(() => parse('{"a":1}'), /バックアップのファイルではありません/);
   assert.throws(() => parse('not json'), /JSON/);
 });
+
+test('a deleted combo stays on the keyboard as a disabled slot, and is not listed again', async () => {
+  const k = keyboard();
+  assert.equal((await readCombos(k.combo!, 16)).length, 3);
+  await k.combo!.call({deleteCombo: {index: 1, persist: false}});
+  const list = await readCombos(k.combo!, 16);
+  assert.deepEqual(list.map(c => c.index), [0, 2]);
+  // The firmware still has it, disabled (so a keymap default stays off).
+  const all = (await k.combo!.call({listCombos: {}})).value.combos;
+  assert.equal(all.find((x: {index: number}) => x.index === 1).enabled, false);
+});

@@ -79,7 +79,8 @@ export function mockSettings(): Record<string, Handler> {
       if (kind === 'getCombo') { const c = combos.find(x => x.index === r.index); return {type: kind, value: {combo: c ?? {index: r.index, source: 0, keyPositions: []}}}; }
       if (kind === 'setCombo') { const c = {...(combos.find(x => x.index === r.index) ?? {name: ''}), ...r, behavior: r.behavior, source: 3}; delete c.persist; combos = [...combos.filter(x => x.index !== r.index), c]; return ok(); }
       if (kind === 'setComboName') { const c = combos.find(x => x.index === r.index); if (c) c.name = r.name; return ok(); }
-      if (kind === 'deleteCombo') { combos = combos.filter(x => x.index !== r.index); return ok(); }
+      // As runtime-combo does: a deleted combo stays as a disabled override (it keeps a keymap default off).
+      if (kind === 'deleteCombo') { combos = combos.map(x => (x.index === r.index ? {...x, enabled: false, source: 2} : x)); return ok(); }
       if (kind === 'save') { savedCombos = structuredClone(combos); return ok(); }
       if (kind === 'discard') { combos = structuredClone(savedCombos); return ok(); }
       return ok();
