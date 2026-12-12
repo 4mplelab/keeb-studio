@@ -1236,7 +1236,6 @@
  "「キーボードに保存」を押していないと、元に戻ります。": "They revert unless you clicked “Save to keyboard”.",
  "「設定」の「Chirakey との連携」をオンにすると、つなぐときに Chirakey から接続を譲ってもらい、切断したら Chirakey に戻します。": "Turn on Chirakey in Settings: Chirakey hands over the connection when you connect, and gets it back when you disconnect.",
  "「キーボードに保存」の横の ▾ →「変更を見る・破棄」で、変更の一覧を見たり、保存してある状態に戻したりできます。保存しないまま電源を切っても、元に戻ります。": "▾ next to “Save to keyboard” → “Review or discard changes” lists the changes and can go back to what is saved. Turning the keyboard off without saving also goes back.",
- "マクロの削除はキーボードからすぐ消え、「破棄」では戻せません。割り当てたキーは何もしなくなります。": "Deleting a macro removes it from the keyboard at once; Discard cannot bring it back. Keys it was assigned to do nothing.",
  "配列": "Layout",
  "押すたびに切り替わります。接続先を変えると、その接続先の設定に戻ります。": "Switches each time it is pressed. Switching connections goes back to that connection's setting.",
  "Ctrl の入れ替え": "Ctrl swap",
@@ -1309,8 +1308,9 @@
  "設定と名前は「キーボードに保存」で保存します。登録と解除は、すぐキーボードに反映されます。": "Settings and names are kept with “Save to keyboard”. Pairing and unpairing take effect on the keyboard at once.",
  "「キーボードに保存」で保存します。": "Kept with “Save to keyboard”.",
  "名前もキーボードに保存されます": "Names are saved on the keyboard too",
- "接続先の登録と解除、マクロ・タップダンスの削除は、すぐキーボードに反映されます。そのほかの変更は、「キーボードに保存」でまとめて保存します。": "Pairing and unpairing connections, and deleting macros and tap dances, take effect on the keyboard at once. Everything else is kept together with “Save to keyboard”.",
  "つなぐ相手（USB・BLE）ごとの設定と、左右のつながりです。設定と名前は「キーボードに保存」で保存します。登録と解除は、すぐキーボードに反映されます。": "Settings for each host (USB, BLE) and the link between the halves. Settings and names are kept with “Save to keyboard”; pairing and unpairing take effect at once.",
  "「名前を変える」で、接続先に分かりやすい名前を付けます（「キーボードに保存」で保存します）。": "“Rename” gives a connection a name you will recognize (kept with “Save to keyboard”).",
- "「キーボードに保存」でキーボードから消えます（それまでは「破棄」で戻せます）。割り当てたキーは何もしなくなります。": "It is removed from the keyboard with “Save to keyboard” (until then, Discard brings it back). Keys it was assigned to will do nothing."
+ "「キーボードに保存」でキーボードから消えます（それまでは「破棄」で戻せます）。割り当てたキーは何もしなくなります。": "It is removed from the keyboard with “Save to keyboard” (until then, Discard brings it back). Keys it was assigned to will do nothing.",
+ "接続先の登録と解除だけは、すぐキーボードに反映されます。そのほかの変更（削除も）は、「キーボードに保存」でまとめて保存します。": "Only pairing and unpairing connections take effect on the keyboard at once. Every other change, deletions included, is kept together with “Save to keyboard”.",
+ "マクロの削除も「キーボードに保存」で確定します。それまでは「破棄」で戻せます。保存すると、割り当てたキーは何もしなくなります。": "Deleting a macro is also kept with “Save to keyboard”; until then, Discard brings it back. Once saved, keys it was assigned to do nothing."
 }
