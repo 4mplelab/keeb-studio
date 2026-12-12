@@ -195,6 +195,7 @@ export function zmkCode(b: ZmkBinding, behaviors: ZmkBehavior[], layerNo: (id: n
   if (['mo', 'tog', 'to', 'sl'].includes(alias)) return `&${alias} ${layerNo(b.param1)}`;
   if (alias === 'trans' || alias === 'none') return `&${alias}`;
   const params = [b.param1, b.param2].filter((v, i) => v || (i === 0 && bh?.metadata.some(s => s.param1.length))).join(' ');
+  if (b.behaviorId === -1) return t('不明な動作（この FW にない動作）');
   return `${alias ? '&' + alias : bh?.name ?? `behavior ${b.behaviorId}`}${params ? ' ' + params : ''}`;
 }
 

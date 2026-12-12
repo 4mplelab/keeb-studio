@@ -1147,5 +1147,6 @@
  "接続の画面（配列と Ctrl の入れ替え）": "The Connection page (layout and Ctrl swap)",
  "ヘッダーの JIS / US を押したところ": "The JIS / US button in the header, opened",
  "キーでも切り替えられます。キーマップでキーを選び、役割の「配列・OS」から選びます。キーでの切り替えも一時的です。": "You can also switch with a key: select a key on the Keymap page and pick it under “Layout / OS”. Switching with a key is temporary too.",
- "キーの役割「配列・OS」": "The “Layout / OS” key role"
+ "キーの役割「配列・OS」": "The “Layout / OS” key role",
+ "不明な動作（この FW にない動作）": "Unknown behavior (not in this firmware)"
 }
