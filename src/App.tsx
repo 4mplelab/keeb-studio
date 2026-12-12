@@ -432,7 +432,7 @@ export function App() {
         tools={<><LayoutShiftStatus client={layoutShift} host={hostLayout} onState={setShiftNow} locked={hasLayoutShift && !snapshot.demo && status?.state === 'locked'} os={osUsed} onConnection={() => void setPage('connection')} />
           <HeaderTools zmk={notation === 'zmk'} onZmk={on => { const n = on ? 'zmk' : 'easy'; setNotation(n); store('notation', n); }}
           os={appearance.look.os} onOs={os => appearance.update({os})} /></>}
-        save={saveBar ? <SaveBar changes={edit.changes} layerChanges={[...edit.layerChanges, ...runtime.dirty.map(k => t`${{combo: t('コンボ'), macro: t('マクロ'), tapdance: t('タップダンス'), holdTap: t('長押しの判定時間'), statusLed: 'LED'}[k]}の変更`),
+        save={saveBar ? <SaveBar changes={edit.changes} layerChanges={[...edit.layerChanges, ...runtime.dirty.map(k => t`${{combo: t('コンボ'), macro: t('マクロ'), tapdance: t('タップダンス'), holdTap: t('長押しの判定時間'), statusLed: 'LED', connection: t('接続の設定'), power: t('省電力')}[k]}の変更`),
                 ...(padChanges.count > 0 ? [t`トラックパッドの設定（${padChanges.count} 項目）`] : []), ...moduleChanges.labels, ...moduleSettings.labels]}
               unsaved={unsavedAny} busy={busyAny} justSaved={justSaved && !unsavedAny}
               onSave={async () => { try {
@@ -468,11 +468,11 @@ export function App() {
       ) : page === 'connection' ? (
         <main className="flex min-w-0 flex-[999_1_640px] flex-col gap-5 px-4 pt-5 pb-8 sm:px-8 sm:pt-7">
           <ConnectionPage ble={clientOf('ble')} halves={definition?.halves} demo={!!snapshot.demo} locked={status?.state === 'locked'}
-            defaultLayer={clientOf('defaultLayer')} osDetection={clientOf('osDetection')} layoutShift={layoutShift} layers={snapshot.layers} />
+            defaultLayer={clientOf('defaultLayer')} osDetection={clientOf('osDetection')} layoutShift={layoutShift} layers={snapshot.layers} runtime={runtime} />
         </main>
       ) : page === 'device' ? (
         <main className="flex min-w-0 flex-[999_1_640px] flex-col gap-5 px-4 pt-5 pb-8 sm:px-8 sm:pt-7">
-          <DevicePage info={clientOf('deviceInfo')} activity={clientOf('activity')} watchdog={clientOf('watchdog')} definition={definition} onBackup={() => setPage('backup')} demo={!!snapshot.demo} locked={status?.state === 'locked'} />
+          <DevicePage info={clientOf('deviceInfo')} activity={clientOf('activity')} watchdog={clientOf('watchdog')} definition={definition} onBackup={() => setPage('backup')} demo={!!snapshot.demo} locked={status?.state === 'locked'} runtime={runtime} />
         </main>
       ) : page === 'led' ? (
         <main className="flex min-w-0 flex-[999_1_640px] flex-col gap-5 px-4 pt-5 pb-8 sm:px-8 sm:pt-7">

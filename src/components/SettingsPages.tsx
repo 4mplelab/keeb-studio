@@ -9,6 +9,7 @@ import {
 import {t} from '../lib/i18n';
 import {useAsk} from './Dialog';
 import {Info} from './ui/info';
+import type {Runtime} from '../lib/use-runtime';
 import {Switch} from './ui/switch';
 import {JIS_MAP, SWAP_MAP, has, layoutShiftChanged, readLayoutShift, setEndpointLayoutShift, swapLabel, swapPairs, withMap, type LayoutShiftEndpoint, type LayoutShiftState} from '../lib/layout-shift';
 import {WatchdogCard} from './WatchdogCard';
@@ -30,46 +31,53 @@ type OsState = {usb: {connected: boolean; detected: number}; profiles: OsProfile
 const LAYER_OSES: [number, string][] = [[1, 'Windows'], [2, 'macOS'], [3, 'Linux'], [4, 'iOS'], [5, 'Android'], [0, '']];
 const detectedName = (n: number) => ['', t('不明'), 'Windows', 'macOS', 'Linux', 'iOS', 'Android'][n] ?? '';
 
-function useConnectionExtras(layer: SettingsClient | null, os: SettingsClient | null, shift: SettingsClient | null, off: boolean) {
+/**
+ * The per-connection settings (layer, OS, US/JIS and the Ctrl swap) and the layer of each OS. A change is shown at
+ * once and kept by the app (runtime.stage) until 「キーボードに保存」 writes it, like every other setting.
+ */
+function useConnectionExtras(layer: SettingsClient | null, os: SettingsClient | null, shift: SettingsClient | null, off: boolean, runtime: Runtime) {
   const [layers, setLayers] = useState<LayerState | null>(null);
   const [shifts, setShifts] = useState<LayoutShiftState | null>(null);
   const [oses, setOses] = useState<OsState | null>(null);
   const [error, setError] = useState('');
-  const takeLayers = (v: any) => setLayers({endpoints: v.endpoints ?? [], osLayers: v.osLayers ?? [], active: v.activeEndpointIndex, count: v.layerCount, byOs: !!v.osDetectionAvailable});
-  const takeOses = (v: any) => setOses({usb: {connected: !!v.usb?.connected, detected: v.usb?.detected ?? 0}, profiles: v.bleProfiles ?? []});
+  const pend = (key: string) => runtime.pending('connection', key) as number | undefined;
+  // What the keyboard has, with the changes not saved yet on top.
+  const takeLayers = (v: any) => setLayers({endpoints: (v.endpoints ?? []).map((e: Endpoint) => ({...e, value: pend(`layer:${e.index}`) ?? e.value})),
+    osLayers: (v.osLayers ?? []).map((o: {os: number; value: number}) => ({...o, value: pend(`oslayer:${o.os}`) ?? o.value})), active: v.activeEndpointIndex, count: v.layerCount, byOs: !!v.osDetectionAvailable});
+  const takeOses = (v: any) => setOses({usb: {connected: !!v.usb?.connected, detected: v.usb?.detected ?? 0},
+    profiles: (v.bleProfiles ?? []).map((o: OsProfile) => ({...o, override: pend(`os:${o.index}`) ?? o.override}))});
+  const takeShifts = (v: LayoutShiftState) => setShifts({...v, endpoints: v.endpoints.map(e => ({...e, mask: pend(`shift:${e.index}`) ?? e.mask}))});
   const fail = (e: unknown) => setError((e as Error).message);
   useEffect(() => {
     if (off) return;
     if (layer) layer.call({getState: {}}).then(r => takeLayers(r.value), fail);
     if (os) os.call({getState: {}}).then(r => takeOses(r.value), fail);
-    if (shift) readLayoutShift(shift).then(setShifts, fail);
-  }, [layer, os, shift, off]);
+    if (shift) readLayoutShift(shift).then(takeShifts, fail);
+  }, [layer, os, shift, off, runtime.version]); // eslint-disable-line react-hooks/exhaustive-deps
   return {
     layers, oses, shifts, error,
-    // US/JIS and the Ctrl swap of a connection: saved, and applied at once when it is the one in use.
-    // Each change is shown at once and saved on the keyboard in the background (over BLE that takes a second or
-    // more); the keyboard's answer then replaces it, or a failure reads the state again.
+    // US/JIS and the Ctrl swap of a connection (applied at once by the keyboard when it is the one in use, on save).
     setShift: (e: LayoutShiftEndpoint, map: string, on: boolean) => {
       if (!shift || !shifts) return;
       const mask = withMap(shifts, e.mask, map, on);
       setShifts({...shifts, endpoints: shifts.endpoints.map(x => (x.index === e.index ? {...x, mask} : x))});
-      return setEndpointLayoutShift(shift, e.index, mask).then(v => { setShifts(v); setError(''); layoutShiftChanged(); },
-        err => { fail(err); readLayoutShift(shift).then(setShifts, () => {}); });
+      runtime.stage('connection', `shift:${e.index}`, e.mask, mask, () => setEndpointLayoutShift(shift, e.index, mask).then(layoutShiftChanged));
     },
     setEndpoint: (index: number, value: number) => {
+      const before = layers?.endpoints.find(x => x.index === index)?.value;
       setLayers(l => l && {...l, endpoints: l.endpoints.map(x => (x.index === index ? {...x, value} : x))});
-      return layer?.call({setEndpointLayer: {endpointIndex: index, value}}).then(r => { takeLayers(r.value); setError(''); },
-        err => { fail(err); layer.call({getState: {}}).then(r => takeLayers(r.value), () => {}); });
+      runtime.stage('connection', `layer:${index}`, before, value, () => layer!.call({setEndpointLayer: {endpointIndex: index, value}}));
     },
     setOsLayer: (o: number, value: number) => {
+      const before = layers?.osLayers.find((x: {os: number; value: number}) => x.os === o)?.value;
       setLayers(l => l && {...l, osLayers: l.osLayers.map((x: {os: number; value: number}) => (x.os === o ? {...x, value} : x))});
-      return layer?.call({setOsLayer: {os: o, value}}).then(r => { takeLayers(r.value); setError(''); }, fail);
+      runtime.stage('connection', `oslayer:${o}`, before, value, () => layer!.call({setOsLayer: {os: o, value}}));
     },
-    // A profile's OS by hand (0: detect it); the layer that follows the OS changes too, so both are read again.
+    // A profile's OS by hand (0: detect it).
     setOverride: (profile: number, value: number) => {
+      const before = oses?.profiles.find(x => x.index === profile)?.override ?? 0;
       setOses(o => o && {...o, profiles: o.profiles.map(x => (x.index === profile ? {...x, override: value} : x))});
-      return os?.call({setBleOverride: {profileIndex: profile, os: value}})
-        .then(() => Promise.all([os.call({getState: {}}).then(r => takeOses(r.value)), layer?.call({getState: {}}).then(r => takeLayers(r.value))]), fail);
+      runtime.stage('connection', `os:${profile}`, before, value, () => os!.call({setBleOverride: {profileIndex: profile, os: value}}));
     },
     /**
      * A BLE profile back to the defaults (layer: 切り替えない, OS: detect, US, no Ctrl swap), when it is unpaired: the
@@ -78,11 +86,14 @@ function useConnectionExtras(layer: SettingsClient | null, os: SettingsClient | 
     resetProfile: async (profile: number) => {
       const endpoint = layers?.endpoints.find(e => !e.isUsb && e.bleProfileIndex === profile);
       const shiftEndpoint = shifts?.endpoints.find(e => !e.isUsb && e.bleProfileIndex === profile);
-      const osProfile = oses?.profiles.find((o: {index: number}) => o.index === profile) as {override?: number} | undefined;
+      // Changes not saved yet for this number are of the device just unpaired: dropped, not written later.
+      if (endpoint) runtime.unstage('connection', `layer:${endpoint.index}`);
+      if (shiftEndpoint) runtime.unstage('connection', `shift:${shiftEndpoint.index}`);
+      runtime.unstage('connection', `os:${profile}`);
       try {
-        if (layer && endpoint && endpoint.value !== -1) takeLayers((await layer.call({setEndpointLayer: {endpointIndex: endpoint.index, value: -1}})).value);
-        if (os && osProfile?.override) await os.call({setBleOverride: {profileIndex: profile, os: 0}});
-        if (shift && shiftEndpoint?.mask) { setShifts(await setEndpointLayoutShift(shift, shiftEndpoint.index, 0)); layoutShiftChanged(); }
+        if (layer && endpoint) await layer.call({setEndpointLayer: {endpointIndex: endpoint.index, value: -1}});
+        if (os) await os.call({setBleOverride: {profileIndex: profile, os: 0}});
+        if (shift && shiftEndpoint) { takeShifts(await setEndpointLayoutShift(shift, shiftEndpoint.index, 0)); layoutShiftChanged(); }
         if (os) takeOses((await os.call({getState: {}})).value);
         if (layer) takeLayers((await layer.call({getState: {}})).value);
         setError('');
@@ -162,22 +173,24 @@ export function ConnectionPage(p: Common & {ble: SettingsClient | null; halves: 
   /** zmk-feature-default-layer and -os-detection, and the layers in order (layer values are order numbers). */
   defaultLayer: SettingsClient | null; osDetection: SettingsClient | null; layers: {name: string}[];
   /** zmk-feature-endpoint-layout-shift: US/JIS and the Ctrl swap of each connection. */
-  layoutShift: SettingsClient | null}) {
+  layoutShift: SettingsClient | null;
+  /** Keeps the setting changes until 「キーボードに保存」. */
+  runtime: Runtime}) {
   const ask = useAsk();
   const [state, setState] = useState<{profiles: Profile[]; max: number; priority: number; split: {isSplit: boolean; peripheralConnected: boolean} | null} | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const extras = useConnectionExtras(p.defaultLayer, p.osDetection, p.layoutShift, p.locked);
+  const extras = useConnectionExtras(p.defaultLayer, p.osDetection, p.layoutShift, p.locked, p.runtime);
   const load = useCallback(async () => {
     if (!p.ble || p.demo || p.locked) return;
     try {
       const {profiles, max} = await readProfiles(p.ble);
-      const priority = await readPriority(p.ble).catch(() => 0);
+      const priority = (p.runtime.pending('connection', 'priority') as number | undefined) ?? await readPriority(p.ble).catch(() => 0);
       const split = await readSplit(p.ble).catch(() => null);
       setState({profiles, max, priority, split}); setError('');
     } catch (e) { setError((e as Error).message); }
-  }, [p.ble, p.demo, p.locked]);
-  useEffect(() => { void load(); }, [load]);
+  }, [p.ble, p.demo, p.locked]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void load(); }, [load, p.runtime.version]);
   const run = async (f: () => Promise<void>) => { setBusy(true); try { await f(); await load(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } };
   const central = p.halves?.find(h => h.role === 'central'), peripheral = p.halves?.find(h => h.role === 'peripheral');
   const blocked = blockedText(p);
@@ -186,7 +199,7 @@ export function ConnectionPage(p: Common & {ble: SettingsClient | null; halves: 
   const usbEndpoint = layers?.endpoints.find(e => e.isUsb), bleEndpoint = (i: number) => layers?.endpoints.find(e => !e.isUsb && e.bleProfileIndex === i);
   const hasExtras = !!(layers || oses || shifts);
   return (
-    <Page title={t('接続')} lead={<>{t('つなぐ相手（USB・BLE）ごとの設定と、左右のつながりを確認します。')}<br />{t('ここでの操作はすぐキーボードに反映されます。')}</>}>
+    <Page title={t('接続')} lead={<>{t('つなぐ相手（USB・BLE）ごとの設定と、左右のつながりを確認します。')}<br />{t('設定は「キーボードに保存」で保存します。登録・解除・名前の変更は、すぐキーボードに反映されます。')}</>}>
       {blocked ? <Muted>{blocked}</Muted> : !p.ble ? <Muted>{t('この FW では接続の設定を変えられません（ble-management が必要です）。')}</Muted> : !state ? <Muted>{error || t('読み込んでいます…')}</Muted> : <>
         {(error || extras.error) && <p className="text-sm text-accent-text">{error || extras.error}</p>}
         <Card title={t('接続先')} aside={t('名前はキーボードに保存されます')} info={(layers || oses) && <div className="flex flex-col gap-2">
@@ -234,7 +247,7 @@ export function ConnectionPage(p: Common & {ble: SettingsClient | null; halves: 
         )}
         <div className="flex flex-wrap gap-5">
           <Card title={t('USB と BLE の両方につながっているとき')} grow>
-            <Seg value={state.priority} options={[[0, t('USB を優先')], [1, t('BLE を優先')]]} onPick={v => void run(() => writePriority(p.ble!, v))} />
+            <Seg value={state.priority} options={[[0, t('USB を優先')], [1, t('BLE を優先')]]} onPick={v => { const before = state.priority; setState(s => s && {...s, priority: v}); p.runtime.stage('connection', 'priority', before, v, () => writePriority(p.ble!, v)); }} />
             <Muted>{t('キーを送る先です。充電しながら別の機器を BLE で使うときは「BLE を優先」にします。')}</Muted>
           </Card>
           {state.split?.isSplit && (
@@ -252,7 +265,9 @@ export function ConnectionPage(p: Common & {ble: SettingsClient | null; halves: 
 }
 
 /** 本体 (screen design): firmware version and how to update it, power saving. */
-export function DevicePage(p: Common & {info: SettingsClient | null; activity: SettingsClient | null; watchdog: SettingsClient | null; definition: KeyboardDefinition | undefined; onBackup?: () => void}) {
+export function DevicePage(p: Common & {info: SettingsClient | null; activity: SettingsClient | null; watchdog: SettingsClient | null; definition: KeyboardDefinition | undefined; onBackup?: () => void;
+  /** Keeps the power saving change until 「キーボードに保存」. */
+  runtime: Runtime}) {
   const [build, setBuild] = useState<BuildInfo | null>(null);
   const [release, setRelease] = useState<Release | null | undefined>(undefined);
   const [activity, setActivity] = useState<Activity | null>(null);
@@ -267,12 +282,17 @@ export function DevicePage(p: Common & {info: SettingsClient | null; activity: S
   }, [p.definition]);
   useEffect(() => {
     if (p.demo || p.locked || !p.activity) return;
-    readActivity(p.activity).then(a => { setActivity(a); setError(e => (e === t('省電力の設定を読めませんでした') ? '' : e)); }).catch(e => setError((e as Error).message));
-  }, [p.activity, p.demo, p.locked]);
+    readActivity(p.activity).then(a => {
+      setActivity((p.runtime.pending('power', 'activity') as Activity | undefined) ?? a);
+      setError(e => (e === t('省電力の設定を読めませんでした') ? '' : e));
+    }).catch(e => setError((e as Error).message));
+  }, [p.activity, p.demo, p.locked, p.runtime.version]); // eslint-disable-line react-hooks/exhaustive-deps
   const outdated = build && release ? isOutdated(build, release) : false;
   const save = async (next: Activity) => {
     if (next.sleepMs && next.idleMs >= next.sleepMs) { setError(t('眠るまでの時間は、省電力にするまでの時間より長くしてください')); return; }
-    try { await writeActivity(p.activity!, next); setActivity(next); setError(''); } catch (e) { setError((e as Error).message); }
+    // Shown at once; written on 「キーボードに保存」.
+    p.runtime.stage('power', 'activity', activity, next, () => writeActivity(p.activity!, next));
+    setActivity(next); setError('');
   };
   return (
     <Page title={t('本体')}>
@@ -301,7 +321,7 @@ export function DevicePage(p: Common & {info: SettingsClient | null; activity: S
             <span className="text-help text-muted">{t('光る部品やトラックボールを止めます')}</span></label>
           <label className="flex flex-wrap items-center gap-2.5 text-sm">{t('操作しないで')} <Num value={Math.round(activity.sleepMs / 60000)} min={0} max={1440} onCommit={v => void save({...activity, sleepMs: v * 60000})} /> {t('分たつと、眠る')}
             <span className="text-help text-muted">{t('0 で眠らない。キーを押すと起きます（少し時間がかかります）')}</span></label>
-          <Muted>{t('短くすると電池が長持ちします。')}<br />{t('変更はすぐ反映され、キーボードに保存されます。')}</Muted>
+          <Muted>{t('短くすると電池が長持ちします。')}<br />{t('変更は「キーボードに保存」で保存します。')}</Muted>
         </>}
       </Card>
       <WatchdogCard client={p.watchdog} halves={p.definition?.halves} locked={!!p.locked} />

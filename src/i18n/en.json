@@ -384,7 +384,6 @@
  "まだ保存していない変更 {0} 件": "{0} unsaved changes",
  "保存していない変更（{0} 件）": "Unsaved changes ({0})",
  "デモでは使えません。キーボードにつなぐと表示します。": "Not available in the demo. Shown when a keyboard is connected.",
- "ここでの操作はすぐキーボードに反映されます。": "Changes here apply to the keyboard at once.",
  "この FW では接続の設定を変えられません（ble-management が必要です）。": "This firmware can't change connection settings (ble-management is needed).",
  "名前はキーボードに保存されます": "Names are saved on the keyboard",
  "空き": "Empty",
@@ -422,7 +421,6 @@
  "分たつと、眠る": "minutes without use, sleep",
  "0 で眠らない。キーを押すと起きます（少し時間がかかります）": "0 never sleeps. A key press wakes it (takes a moment)",
  "短くすると電池が長持ちします。": "Shorter times make the battery last longer.",
- "変更はすぐ反映され、キーボードに保存されます。": "Changes apply at once and are saved on the keyboard.",
  "相手 {0}": "Host {0}",
  "相手 {0}（{1}）の登録を解除しますか？\n相手側でもキーボードを削除してから登録し直してください。": "Unpair host {0} ({1})?\nAlso remove the keyboard on the host before pairing again.",
  "{0}（親機）と{1}がつながっています": "{0} (central) and {1} are linked",
@@ -1155,5 +1153,8 @@
  "：JIS 設定の PC 向けに変換して送っています。PC の入力が JIS の設定なら、図の文字のとおりに入力されます。PC が US の設定だと、@ が [ になるなど、記号が図と違う文字で出ます。": ": converted for a computer set to JIS. If the computer's input is set to JIS, what you type is what the drawing shows; if it is set to US, symbols come out unlike the drawing (@ becomes [, and so on).",
  "PC の入力が US の設定だと、JIS では記号が図と違う文字で出ます（@ が [ になるなど）。": "If the computer's input is set to US, JIS makes symbols come out unlike the drawing (@ becomes [, and so on).",
  "この PC の入力は US 配列です。キーボードは JIS に変換しているので、記号が図と違う文字で出ます（@ が [ になるなど）。US に戻すか、PC を JIS にしてください。": "This computer types with a US layout. The keyboard converts for JIS, so symbols come out unlike the drawing (@ becomes [, and so on). Switch back to US, or set the computer to JIS.",
- "この PC の入力は JIS 配列です。キーボードは US のまま送っているので、記号が図と違う文字で出ます（@ が \" になるなど）。JIS にするか、PC を US にしてください。": "This computer types with a JIS layout. The keyboard sends US, so symbols come out unlike the drawing (@ becomes \", and so on). Switch to JIS, or set the computer to US."
+ "この PC の入力は JIS 配列です。キーボードは US のまま送っているので、記号が図と違う文字で出ます（@ が \" になるなど）。JIS にするか、PC を US にしてください。": "This computer types with a JIS layout. The keyboard sends US, so symbols come out unlike the drawing (@ becomes \", and so on). Switch to JIS, or set the computer to US.",
+ "接続の設定": "connection settings",
+ "設定は「キーボードに保存」で保存します。登録・解除・名前の変更は、すぐキーボードに反映されます。": "Settings are kept with “Save to keyboard”. Pairing, unpairing and renaming take effect on the keyboard at once.",
+ "変更は「キーボードに保存」で保存します。": "Changes are kept with “Save to keyboard”."
 }
