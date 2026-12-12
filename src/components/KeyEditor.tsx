@@ -10,6 +10,8 @@ import {LAYOUT_KEYS, layoutKeyOf} from '../lib/layout-shift';
 export interface KeyEditorProps {
   title: string; place: string; code: string; binding: ZmkBinding; behaviors: ZmkBehavior[];
   layers: {id: number; name: string}[]; notation: Notation; compact?: boolean;
+  /** Fill the parent's height (under the keymap): the role list and the detail each scroll down to its bottom. */
+  fill?: boolean;
   /** The macros / tap dances made on the keyboard (number → name), for the マクロ / タップダンス roles. */
   entries?: {macro: Map<number, string>; tapdance: Map<number, string>};
   /** `advance`: the tap key was chosen, so the selection may move to the next key. */
@@ -57,7 +59,7 @@ export function KeyEditor(p: KeyEditorProps) {
   };
   const easy = p.notation === 'easy';
   return (
-    <div className="flex flex-col gap-4">
+    <div className={`flex flex-col gap-4 ${p.fill ? 'sm:h-full sm:min-h-0' : ''}`}>
       <div className="flex flex-wrap items-baseline gap-3">
         <h2 className={`m-0 font-bold ${p.compact ? 'text-sm' : 'text-[17px]'}`}><GlyphText text={p.title} /></h2>
         {!p.compact && <span className="hidden text-sm text-muted sm:inline">{p.place}</span>}
@@ -78,8 +80,9 @@ export function KeyEditor(p: KeyEditorProps) {
           ))}
         </div>
       )}
-      {/* Wide screens: the role list and the detail scroll separately, so a long list does not push the detail away. */}
-      <div className={`flex flex-wrap gap-6 ${p.compact ? '' : 'sm:max-h-[min(60vh,560px)] sm:flex-nowrap'}`}>
+      {/* Wide screens: the role list and the detail scroll separately, so a long list does not push the detail away.
+          Under the keymap (fill), both reach down to the bottom of the window. */}
+      <div className={`flex flex-wrap gap-6 ${p.compact ? '' : p.fill ? 'sm:min-h-0 sm:flex-1 sm:flex-nowrap' : 'sm:max-h-[min(60vh,560px)] sm:flex-nowrap'}`}>
         {!p.compact && (
           <div className="hidden max-w-80 flex-[1_1_260px] flex-col gap-1 sm:flex sm:min-h-0 sm:overflow-y-auto sm:overscroll-contain sm:pr-1">
             {list.map(r => (
@@ -92,7 +95,7 @@ export function KeyEditor(p: KeyEditorProps) {
             ))}
           </div>
         )}
-        <div className={`flex min-w-0 flex-col gap-4 ${p.compact ? 'w-full' : 'w-full flex-[999_1_400px] rounded-md border border-line bg-panel px-4 py-4 sm:max-h-[min(60vh,560px)] sm:min-h-0 sm:w-auto sm:self-start sm:overflow-y-auto sm:overscroll-contain sm:px-5'}`}>
+        <div className={`flex min-w-0 flex-col gap-4 ${p.compact ? 'w-full' : 'w-full flex-[999_1_400px] rounded-md border border-line bg-panel px-4 py-4 sm:min-h-0 sm:w-auto sm:overflow-y-auto sm:overscroll-contain sm:px-5'} ${p.fill || p.compact ? '' : 'sm:max-h-[min(60vh,560px)] sm:self-start'}`}>
           <Detail {...p} role={role} />
         </div>
       </div>

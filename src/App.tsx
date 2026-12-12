@@ -535,8 +535,9 @@ export function App() {
             </section>
           )}
           {panelDock === 'bottom' && selected !== null && (
-            <section className="flex flex-col gap-4 surface rounded-lg border border-line bg-panel px-4 py-5 sm:px-7 sm:py-6">
-              {editorProps && canEdit ? <KeyEditor key={`${layer}-${selected}`} {...editorProps} dock={dockSwitch} />
+            // One window high (below the header), so the role list and the detail each reach the bottom of the window.
+            <section className={`flex flex-col gap-4 surface rounded-lg border border-line bg-panel px-4 py-5 sm:px-7 sm:py-6 ${editorProps && canEdit ? 'sm:h-[calc(100dvh-6rem)] sm:min-h-[360px]' : ''}`}>
+              {editorProps && canEdit ? <KeyEditor key={`${layer}-${selected}`} {...editorProps} dock={dockSwitch} fill />
                 : <Notice text={notice ?? ''} onClose={() => setSelected(null)} />}
             </section>
           )}
