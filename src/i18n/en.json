@@ -1150,10 +1150,10 @@
  "キーの役割「配列・OS」": "The “Layout / OS” key role",
  "不明な動作（この FW にない動作）": "Unknown behavior (not in this firmware)",
  "このキーに保存されている動作は、いまの FW にありません（押しても何も起きません）。下で割り当て直して、「キーボードに保存」を押してください。": "The behavior saved on this key is not in this firmware (pressing it does nothing). Choose a new one below, then click “Save to keyboard”.",
- "この PC の入力は US 配列なのに、キーボードは JIS に変換しています。記号が図と違う文字で出ます（@ が [ になるなど）。PC を JIS にするか、US に戻してください。": "This computer types with a US layout, but the keyboard converts for JIS: symbols come out unlike the drawing (@ becomes [, and so on). Set the computer to JIS, or switch back to US.",
- "この PC の入力は JIS 配列なのに、キーボードは US のまま送っています。記号が図と違う文字で出ます（@ が \" になるなど）。JIS にするか、PC を US にしてください。": "This computer types with a JIS layout, but the keyboard sends US: symbols come out unlike the drawing (@ becomes \", and so on). Switch to JIS, or set the computer to US.",
  "：JIS 設定の PC 向けに変換して送っています。図の文字のとおりに入力されます。": ": converted for a computer set to JIS. What you type is what the drawing shows.",
  "この番号のレイヤー・OS・配列の設定も、初期の状態に戻します。": "This number's layer, OS and layout settings go back to the defaults too.",
  "：JIS 設定の PC 向けに変換して送っています。PC の入力が JIS の設定なら、図の文字のとおりに入力されます。PC が US の設定だと、@ が [ になるなど、記号が図と違う文字で出ます。": ": converted for a computer set to JIS. If the computer's input is set to JIS, what you type is what the drawing shows; if it is set to US, symbols come out unlike the drawing (@ becomes [, and so on).",
- "PC の入力が US の設定だと、JIS では記号が図と違う文字で出ます（@ が [ になるなど）。": "If the computer's input is set to US, JIS makes symbols come out unlike the drawing (@ becomes [, and so on)."
+ "PC の入力が US の設定だと、JIS では記号が図と違う文字で出ます（@ が [ になるなど）。": "If the computer's input is set to US, JIS makes symbols come out unlike the drawing (@ becomes [, and so on).",
+ "この PC の入力は US 配列です。キーボードは JIS に変換しているので、記号が図と違う文字で出ます（@ が [ になるなど）。US に戻すか、PC を JIS にしてください。": "This computer types with a US layout. The keyboard converts for JIS, so symbols come out unlike the drawing (@ becomes [, and so on). Switch back to US, or set the computer to JIS.",
+ "この PC の入力は JIS 配列です。キーボードは US のまま送っているので、記号が図と違う文字で出ます（@ が \" になるなど）。JIS にするか、PC を US にしてください。": "This computer types with a JIS layout. The keyboard sends US, so symbols come out unlike the drawing (@ becomes \", and so on). Switch to JIS, or set the computer to US."
 }

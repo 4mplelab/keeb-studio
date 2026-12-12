@@ -79,5 +79,5 @@ export function LayoutShiftStatus({client, locked, os, host, onState, onConnecti
 
 /** This computer's layout differs from what the keyboard converts for: symbols come out unlike the drawing. */
 export const layoutMismatchText = (host: HostLayout, jis: boolean) => host === 'us' && jis
-  ? t('この PC の入力は US 配列なのに、キーボードは JIS に変換しています。記号が図と違う文字で出ます（@ が [ になるなど）。PC を JIS にするか、US に戻してください。')
-  : t('この PC の入力は JIS 配列なのに、キーボードは US のまま送っています。記号が図と違う文字で出ます（@ が " になるなど）。JIS にするか、PC を US にしてください。');
+  ? t('この PC の入力は US 配列です。キーボードは JIS に変換しているので、記号が図と違う文字で出ます（@ が [ になるなど）。US に戻すか、PC を JIS にしてください。')
+  : t('この PC の入力は JIS 配列です。キーボードは US のまま送っているので、記号が図と違う文字で出ます（@ が " になるなど）。JIS にするか、PC を US にしてください。');
