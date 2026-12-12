@@ -69,9 +69,9 @@ export function KeyEditor(p: KeyEditorProps) {
           <button className="text-muted hover:text-text" onClick={p.onClose} aria-label={t('閉じる')}>×</button>
         </span>
       </div>
-      {/* The roles as small chips: always when compact, and on narrow screens instead of the long list. */}
+      {/* The roles as small chips: always when compact (in the floating window, a line under them sets them apart from the detail), and on narrow screens instead of the long list. */}
       {(
-        <div className={`flex flex-wrap gap-1.5 ${p.compact ? '' : 'sm:hidden'}`}>
+        <div className={`flex flex-wrap gap-1.5 ${p.compact ? (p.dock ? 'border-b border-line pb-4' : '') : 'sm:hidden'}`}>
           {list.map(r => (
             <button key={r.id} onClick={() => pick(r.id)}
               className={`rounded-full border px-2.5 py-1 text-xs ${r.id === role ? 'border-text bg-text text-ground' : 'border-line hover:border-text'}`}>
@@ -84,7 +84,7 @@ export function KeyEditor(p: KeyEditorProps) {
           Under the keymap (fill), both reach down to the bottom of the window. */}
       <div className={`flex flex-wrap gap-6 ${p.compact ? '' : p.fill ? 'sm:min-h-0 sm:flex-1 sm:flex-nowrap' : 'sm:max-h-[min(60vh,560px)] sm:flex-nowrap'}`}>
         {!p.compact && (
-          <div className="hidden max-w-80 flex-[1_1_260px] flex-col gap-1 rounded-md border border-line bg-ground p-1.5 sm:flex sm:min-h-0 sm:overflow-y-auto sm:overscroll-contain">
+          <div className="hidden max-w-80 flex-[1_1_260px] flex-col gap-1 sm:flex sm:min-h-0 sm:overflow-y-auto sm:overscroll-contain sm:pr-1">
             {list.map(r => (
               <button key={r.id} onClick={() => pick(r.id)}
                 className={`flex items-start gap-3 rounded-md border px-3 py-2.5 text-left ${r.id === role ? 'border-text bg-panel' : 'border-transparent hover:border-line'}`}>
