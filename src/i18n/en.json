@@ -673,7 +673,6 @@
  "作成": "Create",
  "上書きする": "Overwrite",
  "このコンボを削除しますか？": "Delete this combo?",
- "キーボードからすぐ消え、破棄では戻せません。割り当てたキーは何もしなくなります。": "It is removed from the keyboard at once and Discard cannot bring it back. Keys assigned to it will do nothing.",
  "{0}\n保存するまでは「破棄」で戻せます。": "{0}\nUntil you save, Discard brings it back.",
  "マクロ「{0}」を削除しますか？": "Delete the macro \"{0}\"?",
  "タップダンス「{0}」を削除しますか？": "Delete the tap dance \"{0}\"?",
@@ -1156,5 +1155,6 @@
  "変更は「キーボードに保存」で保存します。": "Changes are kept with “Save to keyboard”.",
  "設定と名前は「キーボードに保存」で保存します。登録と解除は、すぐキーボードに反映されます。": "Settings and names are kept with “Save to keyboard”. Pairing and unpairing take effect on the keyboard at once.",
  "「キーボードに保存」で保存します。": "Kept with “Save to keyboard”.",
- "名前もキーボードに保存されます": "Names are saved on the keyboard too"
+ "名前もキーボードに保存されます": "Names are saved on the keyboard too",
+ "「キーボードに保存」でキーボードから消えます（それまでは「破棄」で戻せます）。割り当てたキーは何もしなくなります。": "It is removed from the keyboard with “Save to keyboard” (until then, Discard brings it back). Keys it was assigned to will do nothing."
 }

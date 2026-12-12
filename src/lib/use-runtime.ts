@@ -58,23 +58,24 @@ export function useRuntime(settings: ((kind: SettingsKind) => SettingsClient | n
   }, [invalidate]);
   // A new array only when the kinds change: pages re-read when it changes (effects depend on it).
   // Staged writes (StagedKind): key → the value to show and the write that saves it.
-  const staged = useRef(new Map<string, {kind: StagedKind; value: unknown; write: () => Promise<unknown>}>());
+  const staged = useRef(new Map<string, {kind: RuntimeKind; value: unknown; write: () => Promise<unknown>}>());
   /**
-   * Keep a change of a staged kind until 「キーボードに保存」: `before` is the value on the keyboard, `after` the
+   * Keep a change until 「キーボードに保存」 (a StagedKind; or a deletion the module can only do at once, like a
+   * macro's): `before` is the value on the keyboard, `after` the
    * one to show and write. Changing it back drops the write.
    */
-  const stage = useCallback((kind: StagedKind, key: string, before: unknown, after: unknown, write: () => Promise<unknown>) => {
+  const stage = useCallback((kind: RuntimeKind, key: string, before: unknown, after: unknown, write: () => Promise<unknown>) => {
     const id = `${kind}:${key}`, was = values.current.get(id);
     values.current.set(id, {kind, saved: was?.saved ?? stable(before), now: stable(after)});
     if (values.current.get(id)!.saved === stable(after)) staged.current.delete(id); else staged.current.set(id, {kind, value: after, write});
     setTick(n => n + 1);
   }, []);
   /** Drop a staged change (the keyboard was changed another way, e.g. unpairing resets the profile). */
-  const unstage = useCallback((kind: StagedKind, key: string) => {
+  const unstage = useCallback((kind: RuntimeKind, key: string) => {
     values.current.delete(`${kind}:${key}`); staged.current.delete(`${kind}:${key}`); setTick(n => n + 1);
   }, []);
   /** The staged (unsaved) value of `key`, to show over what was read from the keyboard; undefined when none. */
-  const pending = useCallback((kind: StagedKind, key: string) => staged.current.get(`${kind}:${key}`)?.value, []);
+  const pending = useCallback((kind: RuntimeKind, key: string) => staged.current.get(`${kind}:${key}`)?.value, []);
   const kinds = (['combo', 'macro', 'tapdance', 'holdTap', 'statusLed', 'connection', 'power'] as const).filter(kind =>
     forced.includes(kind) || [...values.current.values()].some(v => v.kind === kind && v.saved !== v.now)).join();
   const dirty = useMemo(() => (kinds ? kinds.split(',') as RuntimeKind[] : []), [kinds]);

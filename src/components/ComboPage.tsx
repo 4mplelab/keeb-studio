@@ -212,7 +212,8 @@ function Macros(p: Props & {onCount: (n: number) => void}) {
   const [error, setError] = useState('');
   const load = useCallback(async () => {
     if (!client) return;
-    try { setState(await p.runtime.cached('macro:list', () => readMacros(client))); setError(''); } catch (e) { setError((e as Error).message); }
+    // Macros deleted but not saved yet are not shown (the keyboard deletes them on 「キーボードに保存」).
+    try { const read = await p.runtime.cached('macro:list', () => readMacros(client)); setState({...read, macros: read.macros.filter(m => !p.runtime.pending('macro', `delete:${m.name}`))}); setError(''); } catch (e) { setError((e as Error).message); }
   }, [client]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load, p.runtime.version]);
   useEffect(() => { if (state) p.onCount(state.macros.length); }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -289,7 +290,7 @@ function Macros(p: Props & {onCount: (n: number) => void}) {
               <span className="text-help text-muted">{t('「押して離す」と「文字をまとめて入力」で、キーを押している時間。すべてのマクロで共通です')}</span>
             </label>
             <div className="flex flex-wrap gap-2.5">
-              <Button danger onClick={async () => { if (!(await ask.confirm({title: t`マクロ「${current.name}」を削除しますか？`, body: t('キーボードからすぐ消え、破棄では戻せません。割り当てたキーは何もしなくなります。'), ok: t('削除する'), danger: true}))) return; try { await deleteMacro(client, current.name); p.runtime.invalidate('macro'); setPick(null); await load(); } catch (e) { setError((e as Error).message); } }}>{t('このマクロを削除')}</Button>
+              <Button danger onClick={async () => { if (!(await ask.confirm({title: t`マクロ「${current.name}」を削除しますか？`, body: t('「キーボードに保存」でキーボードから消えます（それまでは「破棄」で戻せます）。割り当てたキーは何もしなくなります。'), ok: t('削除する'), danger: true}))) return; const name = current.name; p.runtime.stage('macro', `delete:${name}`, false, true, () => deleteMacro(client, name)); setPick(null); setState(s => s && {...s, macros: s.macros.filter(m => m.name !== name)}); }}>{t('このマクロを削除')}</Button>
             </div>
             <Assign {...p} assign={assign} behavior={rmacro} what={t('マクロ')} />
           </>}
@@ -347,7 +348,7 @@ function TapDances(p: Props & {onCount: (n: number) => void}) {
   const [error, setError] = useState('');
   const load = useCallback(async () => {
     if (!client) return;
-    try { setState(await p.runtime.cached('tapdance:list', () => readTapDances(client))); setError(''); } catch (e) { setError((e as Error).message); }
+    try { const read = await p.runtime.cached('tapdance:list', () => readTapDances(client)); setState({...read, list: read.list.filter(x => !p.runtime.pending('tapdance', `delete:${x.index}`))}); setError(''); } catch (e) { setError((e as Error).message); }
   }, [client]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load, p.runtime.version]);
   useEffect(() => { if (state) p.onCount(state.list.length); }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -407,7 +408,7 @@ function TapDances(p: Props & {onCount: (n: number) => void}) {
             </div>
             <span className="text-help leading-relaxed text-muted">{t('続けて押したとみなす間隔は、全体の設定を使います。')}<br />{t('（判定時間：')}{state.limits.intervalMs} ms）</span>
             <div className="flex flex-wrap gap-2.5">
-              <Button danger onClick={async () => { if (!(await ask.confirm({title: t`タップダンス「${current.name}」を削除しますか？`, body: t('キーボードからすぐ消え、破棄では戻せません。割り当てたキーは何もしなくなります。'), ok: t('削除する'), danger: true}))) return; try { await deleteTapDance(client, current.index); p.runtime.invalidate('tapdance'); setPick(null); await load(); } catch (e) { setError((e as Error).message); } }}>{t('このタップダンスを削除')}</Button>
+              <Button danger onClick={async () => { if (!(await ask.confirm({title: t`タップダンス「${current.name}」を削除しますか？`, body: t('「キーボードに保存」でキーボードから消えます（それまでは「破棄」で戻せます）。割り当てたキーは何もしなくなります。'), ok: t('削除する'), danger: true}))) return; const index = current.index; p.runtime.stage('tapdance', `delete:${index}`, false, true, () => deleteTapDance(client, index)); setPick(null); setState(s => s && {...s, list: s.list.filter(x => x.index !== index)}); }}>{t('このタップダンスを削除')}</Button>
             </div>
             <Assign {...p} assign={assign} behavior={rtd} what={t('タップダンス')} />
           </>}
