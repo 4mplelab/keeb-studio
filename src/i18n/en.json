@@ -1153,5 +1153,7 @@
  "この PC の入力は US 配列なのに、キーボードは JIS に変換しています。記号が図と違う文字で出ます（@ が [ になるなど）。PC を JIS にするか、US に戻してください。": "This computer types with a US layout, but the keyboard converts for JIS: symbols come out unlike the drawing (@ becomes [, and so on). Set the computer to JIS, or switch back to US.",
  "この PC の入力は JIS 配列なのに、キーボードは US のまま送っています。記号が図と違う文字で出ます（@ が \" になるなど）。JIS にするか、PC を US にしてください。": "This computer types with a JIS layout, but the keyboard sends US: symbols come out unlike the drawing (@ becomes \", and so on). Switch to JIS, or set the computer to US.",
  "：JIS 設定の PC 向けに変換して送っています。図の文字のとおりに入力されます。": ": converted for a computer set to JIS. What you type is what the drawing shows.",
- "この番号のレイヤー・OS・配列の設定も、初期の状態に戻します。": "This number's layer, OS and layout settings go back to the defaults too."
+ "この番号のレイヤー・OS・配列の設定も、初期の状態に戻します。": "This number's layer, OS and layout settings go back to the defaults too.",
+ "：JIS 設定の PC 向けに変換して送っています。PC の入力が JIS の設定なら、図の文字のとおりに入力されます。PC が US の設定だと、@ が [ になるなど、記号が図と違う文字で出ます。": ": converted for a computer set to JIS. If the computer's input is set to JIS, what you type is what the drawing shows; if it is set to US, symbols come out unlike the drawing (@ becomes [, and so on).",
+ "PC の入力が US の設定だと、JIS では記号が図と違う文字で出ます（@ が [ になるなど）。": "If the computer's input is set to US, JIS makes symbols come out unlike the drawing (@ becomes [, and so on)."
 }

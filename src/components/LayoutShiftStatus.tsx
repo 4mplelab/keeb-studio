@@ -66,6 +66,7 @@ export function LayoutShiftStatus({client, locked, os, host, onState, onConnecti
           </label>
         )}
         {mismatch && <p className="rounded-md border border-dashed border-[#D9930D] px-2.5 py-2 text-help leading-relaxed">{layoutMismatchText(host!, jis)}</p>}
+        {!host && jis && <p className="text-help leading-relaxed text-muted">{t('PC の入力が US の設定だと、JIS では記号が図と違う文字で出ます（@ が [ になるなど）。')}</p>}
         <p className="text-help leading-relaxed text-muted">{t('ここでの変更は一時的です。')}<br />{t('接続先を切り替えると、元に戻ります。')}</p>
         <div className="flex flex-col gap-1 border-t border-line pt-3">
           <span className="text-help text-muted">{t('いつもこの設定で使うなら')}</span>

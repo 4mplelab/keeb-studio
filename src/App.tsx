@@ -523,7 +523,10 @@ export function App() {
               computer's layout does not match what the keyboard converts for. */}
           {jisNow !== null && (hostLayout && (hostLayout === 'jis') !== jisNow
             ? <p className="rounded-md border border-dashed border-[#D9930D] px-3 py-2 text-[13px] leading-relaxed">{layoutMismatchText(hostLayout, jisNow)}</p>
-            : jisNow && <p className="text-help text-muted"><span className="font-medium text-state-on">JIS</span>{t('：JIS 設定の PC 向けに変換して送っています。図の文字のとおりに入力されます。')}</p>)}
+            : jisNow && <p className="text-help text-muted"><span className="font-medium text-state-on">JIS</span>{hostLayout
+              ? t('：JIS 設定の PC 向けに変換して送っています。図の文字のとおりに入力されます。')
+              // The browser cannot tell this computer's layout (Brave and others hide it): say what to check.
+              : t('：JIS 設定の PC 向けに変換して送っています。PC の入力が JIS の設定なら、図の文字のとおりに入力されます。PC が US の設定だと、@ が [ になるなど、記号が図と違う文字で出ます。')}</p>)}
           {/* Legend and the trial input, on one line. */}
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-line pt-2.5 text-help text-muted">
             <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
