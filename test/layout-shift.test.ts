@@ -25,8 +25,8 @@ test('the Ctrl swap names the keys as on the host', () => {
 const bh = (id: number, name: string) => ({id, name, alias: '', metadata: []});
 
 test('the firmware layout shift keys are recognised by their display names', () => {
-  assert.equal(layoutKeyOf(bh(2, 'JIS Layout Toggle'))?.key, 'US/JIS');
-  assert.equal(layoutKeyOf(bh(3, 'Ctrl/Cmd Swap On'))?.group, 'swap');
+  assert.equal(layoutKeyOf(bh(2, 'US/JIS'))?.key, 'US/JIS');
+  assert.equal(layoutKeyOf(bh(3, 'Swap On'))?.group, 'swap');
   assert.equal(layoutKeyOf(bh(1, 'Key Press')), undefined);
   assert.equal(isLayoutShiftInternal(bh(4, 'Key Press with Layout Shift')), true); // &kpls: left out of そのほかの動作
   assert.equal(isLayoutShiftInternal(bh(5, 'Toggle Layout Shift On')), true);

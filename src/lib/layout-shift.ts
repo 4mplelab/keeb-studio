@@ -46,12 +46,12 @@ export function swapPairs(detected: number | undefined): [string, string][] {
  * 「配列・OS」 role; zmk-layout-shift's own &kpls / &mtls / &tog_ls are not offered (&kp already converts).
  */
 export const LAYOUT_KEYS = [
-  {name: 'JIS Layout Toggle', group: 'layout', easy: 'US と JIS を切り替える', key: 'US/JIS'},
-  {name: 'JIS Layout On', group: 'layout', easy: 'JIS にする', key: 'JIS'},
-  {name: 'JIS Layout Off', group: 'layout', easy: 'US にする', key: 'US'},
-  {name: 'Ctrl/Cmd Swap Toggle', group: 'swap', easy: '入れ替えを切り替える', key: 'Ctrl 入替'},
-  {name: 'Ctrl/Cmd Swap On', group: 'swap', easy: '入れ替える', key: 'Ctrl 入替 オン'},
-  {name: 'Ctrl/Cmd Swap Off', group: 'swap', easy: '戻す', key: 'Ctrl 入替 オフ'},
+  {name: 'US/JIS', group: 'layout', easy: 'US と JIS を切り替える', key: 'US/JIS'},
+  {name: 'JIS', group: 'layout', easy: 'JIS にする', key: 'JIS'},
+  {name: 'US', group: 'layout', easy: 'US にする', key: 'US'},
+  {name: 'Swap', group: 'swap', easy: '入れ替えを切り替える', key: 'Ctrl 入替'},
+  {name: 'Swap On', group: 'swap', easy: '入れ替える', key: 'Ctrl 入替 オン'},
+  {name: 'Swap Off', group: 'swap', easy: '戻す', key: 'Ctrl 入替 オフ'},
 ] as const;
 const lower = (s: string) => s.toLowerCase();
 export const layoutKeyOf = (b: ZmkBehavior | undefined) => b ? LAYOUT_KEYS.find(k => lower(k.name) === lower(b.name)) : undefined;

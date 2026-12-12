@@ -81,7 +81,7 @@ export function KeyEditor(p: KeyEditorProps) {
       {/* Wide screens: the role list and the detail scroll separately, so a long list does not push the detail away. */}
       <div className={`flex flex-wrap gap-6 ${p.compact ? '' : 'sm:max-h-[min(60vh,560px)] sm:flex-nowrap'}`}>
         {!p.compact && (
-          <div className="hidden max-w-80 flex-[1_1_260px] flex-col gap-1 sm:flex sm:min-h-0 sm:overflow-y-auto sm:pr-1">
+          <div className="hidden max-w-80 flex-[1_1_260px] flex-col gap-1 sm:flex sm:min-h-0 sm:overflow-y-auto sm:overscroll-contain sm:pr-1">
             {list.map(r => (
               <button key={r.id} onClick={() => pick(r.id)}
                 className={`flex items-start gap-3 rounded-md border px-3 py-2.5 text-left ${r.id === role ? 'border-text bg-panel' : 'border-transparent hover:border-line'}`}>
@@ -92,7 +92,7 @@ export function KeyEditor(p: KeyEditorProps) {
             ))}
           </div>
         )}
-        <div className={`flex min-w-0 flex-col gap-4 ${p.compact ? 'w-full' : 'w-full flex-[999_1_400px] rounded-md border border-line bg-panel px-4 py-4 sm:min-h-0 sm:w-auto sm:overflow-y-auto sm:px-5'}`}>
+        <div className={`flex min-w-0 flex-col gap-4 ${p.compact ? 'w-full' : 'w-full flex-[999_1_400px] rounded-md border border-line bg-panel px-4 py-4 sm:max-h-[min(60vh,560px)] sm:min-h-0 sm:w-auto sm:self-start sm:overflow-y-auto sm:overscroll-contain sm:px-5'}`}>
           <Detail {...p} role={role} />
         </div>
       </div>
