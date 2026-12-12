@@ -31,12 +31,14 @@ export async function readCombos(c: SettingsClient, max: number): Promise<Combo[
   const from = (x: Record<string, any>): Combo => ({index: x.index, name: x.name, keys: x.keyPositions, binding: b(x.behavior), layerMask: x.layerMask, enabled: x.enabled,
     timeoutMs: x.timeoutMs, requirePriorIdleMs: x.requirePriorIdleMs, slowRelease: x.slowReleaseOverride, source: x.source});
   // Up to 16 combos fit in ListCombos' reply, so one call is enough (and safe) then.
-  if (max <= 16) return ((await c.call({listCombos: {}})).value?.combos ?? []).filter((x: {source: number}) => x.source !== 0).map(from);
+  // A deleted combo stays on the keyboard as a disabled slot (so a default combo of the keymap stays off), not
+  // as an empty one: it is not listed, and its slot is free for a new combo.
+  if (max <= 16) return ((await c.call({listCombos: {}})).value?.combos ?? []).filter((x: {source: number; enabled: boolean}) => x.source !== 0 && x.enabled).map(from);
   for (let index = 0; index < max; index++) {
     let r;
     try { r = await c.call({getCombo: {index}}); } catch (e) { if ((e as {unlockRequired?: boolean}).unlockRequired) throw e; continue; }
     const x = r.value?.combo;
-    if (!x || x.source === 0) continue;
+    if (!x || x.source === 0 || !x.enabled) continue;
     list.push({index: x.index, name: x.name, keys: x.keyPositions, binding: b(x.behavior), layerMask: x.layerMask, enabled: x.enabled,
       timeoutMs: x.timeoutMs, requirePriorIdleMs: x.requirePriorIdleMs, slowRelease: x.slowReleaseOverride, source: x.source});
   }
