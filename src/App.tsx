@@ -46,6 +46,7 @@ import {lang, setLang, t} from './lib/i18n';
 import {detectOs, fromDetected, redoKeys, setCurrentOs, undoKeys, type Os} from './lib/os';
 import {Tip} from './components/ui/tooltip';
 import {HeaderTools} from './components/HeaderTools';
+import {LayoutShiftStatus} from './components/LayoutShiftStatus';
 import {history} from './lib/history';
 import {useModuleSettings} from './lib/use-module-settings';
 import {useModuleChanges} from './lib/use-module-changes';
@@ -202,6 +203,11 @@ export function App() {
   const settingsOf = useMemo(() => (live ? (kind: Parameters<ReturnType<typeof createKeyboard>['settings']>[0]) => { try { return keyboard.current!.settings(kind); } catch { return null; } } : null), [live]);
   const runtime = useRuntime(settingsOf, generation);
   const clientOf = useCallback((kind: Parameters<NonNullable<typeof settingsOf>>[0]) => settingsOf?.(kind) ?? null, [settingsOf]);
+  // US/JIS (zmk-feature-endpoint-layout-shift): one client while connected and unlocked, for the header and the pages.
+  // A firmware that converts US -> JIS itself (the keymap stays US): the keys are drawn with US characters.
+  const hasLayoutShift = useMemo(() => !!clientOf('layoutShift'), [clientOf]);
+  const jisLabels = appearance.look.layout === 'jis' && !hasLayoutShift;
+  const layoutShift = useMemo(() => (status?.state === 'ready' ? clientOf('layoutShift') : null), [clientOf, status?.state]);
   useEffect(() => {
     const os = clientOf('osDetection');
     if (!os || appearance.look.os !== 'auto') { setConnectedOs(null); return; }
@@ -274,7 +280,7 @@ export function App() {
   const studio = useCallback(() => { try { return keyboard.current?.studio() ?? null; } catch { return null; } }, []);
   /** The name of the tap dance / macro a binding runs, or null for other bindings. */
   const entryName = useCallback((b: ZmkBinding) => { const kind = runtimeEntryKind(edit.behaviors.find(x => x.id === b.behaviorId)); const name = kind && entryNames[kind].get(b.param1); return kind && name ? {kind, name} : null; }, [entryNames, edit.behaviors]);
-  const labelled = useMemo(() => snapshot && inNotation(snapshot, edit.layers, edit.behaviors, notation, drawer.rules, appearance.look.layout === 'jis', entryName), [snapshot, edit.layers, edit.behaviors, notation, drawer, appearance.look.layout, osUsed, entryName]);
+  const labelled = useMemo(() => snapshot && inNotation(snapshot, edit.layers, edit.behaviors, notation, drawer.rules, jisLabels, entryName), [snapshot, edit.layers, edit.behaviors, notation, drawer, jisLabels, osUsed, entryName]);
   /** What the pages draw: the labels in the chosen notation, and a key switch module's key at full 1U size. */
   const shown = useMemo(() => {
     const grow = sockets?.grow;
@@ -360,7 +366,7 @@ export function App() {
   const openSocket = moduleOpen ? mods.sockets.find(s => s.slot.id === moduleOpen && s.type && s.type !== 'none') : undefined;
   const easy = notation === 'easy';
   const place = selected !== null ? keyPlace(snapshot.keys, selected) : null;
-  const keyName = (u: number) => (appearance.look.layout === 'jis' && jisLabel(u)) || keyLabel(u); // what the computer types
+  const keyName = (u: number) => (jisLabels && jisLabel(u)) || keyLabel(u); // what the computer types
   /** Keys of this layer that run a runtime macro or tap dance (marked on the drawing, named in the legend). */
   const kinds = new Map<number, 'macro' | 'tapdance'>();
   if (edit.ready) for (const k of snapshot.keys) {
@@ -413,8 +419,9 @@ export function App() {
         unlock={(() => { const u = unlockKeys(edit.layers, edit.behaviors); return u.press === null ? null : {keys: snapshot.keys, ...u}; })()}
         onMenu={() => setMenuOpen(true)} notices={[...notices, ...moduleChanges.failed.map(m => ({id: `module-${m.slot.id}`, title: t`${m.slot.half === 'left' ? t('左側') : t('右側')}のモジュールを起動できませんでした`,
           body: t`保存されている「${moduleName(definition, m.savedType)}」が応答しません。付けているモジュールと設定が違うかもしれません。`, link: {label: t('モジュールのページを開く'), onClick: () => void setPage('module')}}))]} onReconnect={transport === 'mock' ? undefined : () => void reconnect()} onLeave={() => void leave()} onHome={() => void leave()} 
-        tools={<HeaderTools zmk={notation === 'zmk'} onZmk={on => { const n = on ? 'zmk' : 'easy'; setNotation(n); store('notation', n); }}
-          os={appearance.look.os} onOs={os => appearance.update({os})} />}
+        tools={<><LayoutShiftStatus client={layoutShift} os={osUsed} onConnection={() => void setPage('connection')} />
+          <HeaderTools zmk={notation === 'zmk'} onZmk={on => { const n = on ? 'zmk' : 'easy'; setNotation(n); store('notation', n); }}
+          os={appearance.look.os} onOs={os => appearance.update({os})} /></>}
         save={saveBar ? <SaveBar changes={edit.changes} layerChanges={[...edit.layerChanges, ...runtime.dirty.map(k => t`${{combo: t('コンボ'), macro: t('マクロ'), tapdance: t('タップダンス'), holdTap: t('長押しの判定時間'), statusLed: 'LED'}[k]}の変更`),
                 ...(padChanges.count > 0 ? [t`トラックパッドの設定（${padChanges.count} 項目）`] : []), ...moduleChanges.labels, ...moduleSettings.labels]}
               unsaved={unsavedAny} busy={busyAny} justSaved={justSaved && !unsavedAny}
@@ -438,12 +445,12 @@ export function App() {
       <Nav page={page} onPage={p => { setPage(p); setSelected(null); setMenuOpen(false); setTrackpadSide(null); }} modules={!!definition?.slots.length} trackpad={trackpadThere} guide={definition?.links.guide} guideName={definition?.name} open={menuOpen} onClose={() => setMenuOpen(false)} />
       {page === 'backup' ? (
         <main className="flex min-w-0 flex-[999_1_640px] flex-col gap-5 px-4 pt-5 pb-8 sm:px-8 sm:pt-7">
-          <BackupPage snapshot={shown} hidden={sockets?.hidden ?? noKeys} outside={outside} layer={layer} colors={appearance.colors} layout={appearance.look.layout}
+          <BackupPage snapshot={shown} hidden={sockets?.hidden ?? noKeys} outside={outside} layer={layer} colors={appearance.colors} layout={jisLabels ? 'jis' : 'us'}
             sources={backupSources} apply={backupApply} onAppearance={applyAppearance} />
         </main>
       ) : page === 'appearance' ? (
         <main className="flex min-w-0 flex-[999_1_640px] flex-col gap-5 px-4 pt-5 pb-8 sm:px-8 sm:pt-7">
-          <AppearancePage snapshot={shown} hidden={sockets?.hidden ?? noKeys} tiles={tiles} outside={outside} palette={definition?.colors} look={appearance.look} onLook={appearance.update}
+          <AppearancePage layoutShift={hasLayoutShift} snapshot={shown} hidden={sockets?.hidden ?? noKeys} tiles={tiles} outside={outside} palette={definition?.colors} look={appearance.look} onLook={appearance.update}
             colors={appearance.colors} onColors={appearance.paint} notation={notation} onNotation={n => { setNotation(n); store('notation', n); }}
             drawer={<DrawerSetting drawer={drawer} deviceName={snapshot.deviceName} onChange={() => setDrawerVersion(v => v + 1)} />}
             dock={dock} onDock={d => { setDock(d); store('panel', d); }} advance={advance} onAdvance={on => { setAdvance(on); store('advance', on ? 'on' : 'off'); }} />
@@ -451,7 +458,7 @@ export function App() {
       ) : page === 'connection' ? (
         <main className="flex min-w-0 flex-[999_1_640px] flex-col gap-5 px-4 pt-5 pb-8 sm:px-8 sm:pt-7">
           <ConnectionPage ble={clientOf('ble')} halves={definition?.halves} demo={!!snapshot.demo} locked={status?.state === 'locked'}
-            defaultLayer={clientOf('defaultLayer')} osDetection={clientOf('osDetection')} layers={snapshot.layers} />
+            defaultLayer={clientOf('defaultLayer')} osDetection={clientOf('osDetection')} layoutShift={layoutShift} layers={snapshot.layers} />
         </main>
       ) : page === 'device' ? (
         <main className="flex min-w-0 flex-[999_1_640px] flex-col gap-5 px-4 pt-5 pb-8 sm:px-8 sm:pt-7">

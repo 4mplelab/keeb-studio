@@ -44,6 +44,13 @@ const KNOWN: Record<string, Meta> = {
   caps_word: {displayName: 'Caps Word', metadata: []},
   // zmk-vfx-status-led (dt-bindings/zmk/vfx_status_led.h).
   sled: {displayName: 'Status LED', metadata: [{param1: [{name: 'Battery', constant: 0}, {name: 'Connection', constant: 1}, {name: 'Battery and connection', constant: 2}], param2: []}]},
+  // zmk-feature-endpoint-layout-shift's keys (endpoint_layout_shift.dtsi): US/JIS and the Ctrl swap.
+  els_jis_tog: {displayName: 'JIS Layout Toggle', metadata: []},
+  els_jis_on: {displayName: 'JIS Layout On', metadata: []},
+  els_jis_off: {displayName: 'JIS Layout Off', metadata: []},
+  els_swap_tog: {displayName: 'Ctrl/Cmd Swap Toggle', metadata: []},
+  els_swap_on: {displayName: 'Ctrl/Cmd Swap On', metadata: []},
+  els_swap_off: {displayName: 'Ctrl/Cmd Swap Off', metadata: []},
 };
 
 // Constants of dt-bindings/zmk (bt.h, outputs.h, pointing.h, vfx_status_led.h).

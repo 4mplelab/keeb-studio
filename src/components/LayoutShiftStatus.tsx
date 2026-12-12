@@ -1,0 +1,63 @@
+import {useCallback, useEffect, useState} from 'react';
+import type {SettingsClient} from '@4mplelab/keebline-zmk';
+import {JIS_MAP, SWAP_MAP, has, readLayoutShift, savedNow, setCurrentLayoutShift, swapLabel, withMap, type LayoutShiftState} from '../lib/layout-shift';
+import type {Os} from '../lib/os';
+import {t} from '../lib/i18n';
+import {Popover, PopoverContent, PopoverTrigger} from './ui/popover';
+import {Switch} from './ui/switch';
+
+const detectedOf = (os: Os) => (os === 'mac' ? 3 : os === 'windows' ? 2 : 4);
+
+/**
+ * In the header (screen design: いまの状態): the layout the keyboard converts to now (JIS / US), and a popover to
+ * change it until the next connection switch. Kept settings are per connection, on the 接続 page.
+ * Nothing shows when the firmware has no zmk-feature-endpoint-layout-shift or it cannot be read (Studio locked).
+ */
+export function LayoutShiftStatus({client, os, onConnection}: {client: SettingsClient | null; os: Os; onConnection: () => void}) {
+  const [state, setState] = useState<LayoutShiftState | null>(null);
+  const read = useCallback(() => { if (client) readLayoutShift(client).then(setState, () => setState(null)); }, [client]);
+  useEffect(() => {
+    if (!client) { setState(null); return; }
+    read();
+    // A toggle key or a connection switch changes it on the keyboard: read again now and then.
+    const id = setInterval(read, 20000);
+    addEventListener('focus', read);
+    return () => { clearInterval(id); removeEventListener('focus', read); };
+  }, [client, read]);
+  if (!client || !state || !state.maps.length) return null;
+  const jis = has(state, state.current, JIS_MAP), temporary = state.current !== savedNow(state);
+  const change = (map: string, on: boolean) => setCurrentLayoutShift(client, withMap(state, state.current, map, on)).then(setState, () => read());
+  const label = (jis ? 'JIS' : 'US') + (temporary ? t('（一時）') : '');
+  const dot = temporary ? 'bg-[#C9A227]' : jis ? 'bg-state-on shadow-[0_0_6px_var(--state-on)]' : 'bg-muted';
+  return (
+    <Popover onOpenChange={open => open && read()}>
+      <PopoverTrigger aria-label={t`いまの配列：${label}`}
+        className="mr-1 flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-xs hover:border-text data-[state=open]:border-text data-[state=open]:bg-ground">
+        <span className={`size-1.5 rounded-full ${dot}`} />{label}
+      </PopoverTrigger>
+      <PopoverContent className="flex w-[min(320px,calc(100vw-32px))] flex-col gap-4">
+        <span className="text-sm font-bold">{t('いまの状態')}</span>
+        <div className="flex items-center gap-3 text-[13px]">
+          <span className="w-12 text-muted">{t('配列')}</span>
+          <div className="flex overflow-hidden rounded-md border border-line text-xs" role="radiogroup" aria-label={t('配列')}>
+            {([['us', 'US'], ['jis', 'JIS']] as const).map(([v, name]) => (
+              <button key={v} role="radio" aria-checked={(v === 'jis') === jis} onClick={() => (v === 'jis') !== jis && void change(JIS_MAP, v === 'jis')}
+                className={`min-w-12 px-3 py-[7px] ${(v === 'jis') === jis ? 'bg-text text-ground' : 'bg-panel hover:bg-ground'}`}>{name}</button>
+            ))}
+          </div>
+        </div>
+        {state.maps.includes(SWAP_MAP) && (
+          <label className="flex items-center gap-2 text-[13px]">
+            <Switch checked={has(state, state.current, SWAP_MAP)} onCheckedChange={on => void change(SWAP_MAP, on)} />
+            {swapLabel(detectedOf(os))}
+          </label>
+        )}
+        <p className="text-help leading-relaxed text-muted">{t('ここでの変更は一時的です。')}<br />{t('接続先を切り替えると、元に戻ります。')}</p>
+        <div className="flex flex-col gap-1 border-t border-line pt-3">
+          <span className="text-help text-muted">{t('いつもこの設定で使うなら')}</span>
+          <button className="self-start text-[13px] text-state-on hover:underline" onClick={onConnection}>{t('接続のページで、接続先ごとに設定する')}</button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}

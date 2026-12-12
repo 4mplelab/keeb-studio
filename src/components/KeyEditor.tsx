@@ -5,6 +5,7 @@ import {ParamEditor, Pointing, initial, pointingStart} from './ParamEditor';
 import {t} from '../lib/i18n';
 import {Tip} from './ui/tooltip';
 import {GlyphText} from './GlyphText';
+import {LAYOUT_KEYS, layoutKeyOf} from '../lib/layout-shift';
 
 export interface KeyEditorProps {
   title: string; place: string; code: string; binding: ZmkBinding; behaviors: ZmkBehavior[];
@@ -44,6 +45,7 @@ export function KeyEditor(p: KeyEditorProps) {
   const role = roleOf(p.binding, p.behaviors), list = availableRoles(p.behaviors);
   const pick = (r: RoleId) => {
     if (r === role) return;
+    if (r === 'layout') { const b = p.behaviors.find(x => layoutKeyOf(x)); if (b) p.onChange({behaviorId: b.id, param1: 0, param2: 0}, false); return; }
     if (r === 'other') { const b = otherBehaviors(p.behaviors)[0]; if (b) p.onChange(initial(b, p.binding, p.layers), false); return; }
     if (r === 'macro' || r === 'tapdance') {
       const b = p.behaviors.find(x => roleOfBehavior(x) === r), first = [...(p.entries?.[r].keys() ?? [])].sort((x, y) => x - y)[0] ?? 0;
@@ -76,9 +78,10 @@ export function KeyEditor(p: KeyEditorProps) {
           ))}
         </div>
       )}
-      <div className="flex flex-wrap gap-6">
+      {/* Wide screens: the role list and the detail scroll separately, so a long list does not push the detail away. */}
+      <div className={`flex flex-wrap gap-6 ${p.compact ? '' : 'sm:max-h-[min(60vh,560px)] sm:flex-nowrap'}`}>
         {!p.compact && (
-          <div className="hidden max-w-80 flex-[1_1_260px] flex-col gap-1 sm:flex">
+          <div className="hidden max-w-80 flex-[1_1_260px] flex-col gap-1 sm:flex sm:min-h-0 sm:overflow-y-auto sm:pr-1">
             {list.map(r => (
               <button key={r.id} onClick={() => pick(r.id)}
                 className={`flex items-start gap-3 rounded-md border px-3 py-2.5 text-left ${r.id === role ? 'border-text bg-panel' : 'border-transparent hover:border-line'}`}>
@@ -89,7 +92,7 @@ export function KeyEditor(p: KeyEditorProps) {
             ))}
           </div>
         )}
-        <div className={`flex min-w-0 flex-col gap-4 ${p.compact ? 'w-full' : 'w-full flex-[999_1_400px] rounded-md border border-line bg-panel px-4 py-4 sm:w-auto sm:px-5'}`}>
+        <div className={`flex min-w-0 flex-col gap-4 ${p.compact ? 'w-full' : 'w-full flex-[999_1_400px] rounded-md border border-line bg-panel px-4 py-4 sm:min-h-0 sm:w-auto sm:overflow-y-auto sm:px-5'}`}>
           <Detail {...p} role={role} />
         </div>
       </div>
@@ -145,6 +148,19 @@ function Detail(p: KeyEditorProps & {role: RoleId}) {
       const what = p.role === 'macro' ? t('マクロ') : t('タップダンス');
       return list.length ? <Chips head={t`実行する${what}`} items={list.map(([n, name]) => ({label: easy ? name : `${n} ${name}`, on: b.param1 === n, onClick: () => set({...b, param1: n, param2: 0}, true)}))} />
         : <p className="text-sm text-muted">{t`${what}がまだありません。「コンボ・マクロ」の画面で作ると、ここで選べます。`}</p>;
+    }
+    case 'layout': {
+      const same = (name: string) => layoutKeyOf(behaviors.find(x => x.id === b.behaviorId))?.name === name;
+      const group = (g: 'layout' | 'swap') => LAYOUT_KEYS.filter(k => k.group === g).flatMap(k => {
+        const bh = behaviors.find(x => layoutKeyOf(x)?.name === k.name);
+        return bh ? [{label: easy ? t(k.easy) : k.name, on: same(k.name), onClick: () => set({behaviorId: bh.id, param1: 0, param2: 0}, true)}] : [];
+      });
+      return <>
+        <Chips head={t('配列')} items={group('layout')} />
+        <p className="-mt-2 text-help leading-relaxed text-muted">{t('押すたびに切り替わります。接続先を変えると、その接続先の設定に戻ります。')}</p>
+        <Chips head={t('Ctrl の入れ替え')} items={group('swap')} />
+        <p className="-mt-2 text-help leading-relaxed text-muted">{t('オンのとき、Ctrl のキーで Cmd が、Cmd のキーで Ctrl が出ます。')}<br />{t('Windows では Cmd の代わりに Win です。')}</p>
+      </>;
     }
     case 'trans':
     case 'none':

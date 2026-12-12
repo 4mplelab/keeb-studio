@@ -64,6 +64,9 @@ export function mockSettings(): Record<string, Handler> {
   let priority = 0, activity = {idleMs: 300000, sleepMs: 1800000, source: 0};
   const ok = (kind = 'status') => ({type: kind, value: {affectedCount: 1}});
   const endpoints = [{index: 1, isUsb: true, bleProfileIndex: 0, value: -1}, ...[0, 1, 2, 3, 4].map(i => ({index: 2 + i, isUsb: false, bleProfileIndex: i, value: -1}))];
+  // zmk-feature-endpoint-layout-shift: bit 0 US -> JIS, bit 1 the Ctrl swap; profile 2 (index 3) is an office PC set to JIS.
+  const shiftMasks = new Map(endpoints.map(e => [e.index, e.index === 3 ? 1 : 0]));
+  let shiftNow = shiftMasks.get(2) ?? 0;
   const osLayers = [-1, -1, -1, -1, -1, -1];
   const osProfiles = [3, 5, 0, 0, 0].map((detected, index) => ({index, bonded: index < 2, connected: index === 0, detected, override: 0, effective: detected}));
   const size = (m: any) => 1 + m.steps.length * 3;
@@ -139,6 +142,13 @@ export function mockSettings(): Record<string, Handler> {
       const kind = Object.keys(request)[0], r = request[kind];
       if (kind === 'setBleOverride') { const p = osProfiles[r.profileIndex]; if (p) { p.override = r.os > 1 ? r.os : 0; p.effective = p.override || p.detected; } return {type: 'setBleOverride', value: {profile: {...p}}}; }
       return {type: 'state', value: {usb: {connected: false, detected: 0}, bleProfiles: osProfiles.map(p => ({...p})), activeProfileIndex: 0, currentEffective: osProfiles[0].effective}};
+    },
+    keeb__endpoint_layout_shift: request => {
+      const [kind, r] = one(request);
+      if (kind === 'setEndpoint') { shiftMasks.set(r.endpointIndex, r.mask); if (r.endpointIndex === 2) shiftNow = r.mask; }
+      if (kind === 'setCurrent') shiftNow = r.mask;
+      return {type: 'state', value: {maps: ['layout_shift_map_us_to_jis', 'layout_shift_map_swap_ctrl_cmd'], activeEndpointIndex: 2, currentMask: shiftNow,
+        endpoints: endpoints.map(e => ({index: e.index, isUsb: e.isUsb, bleProfileIndex: e.bleProfileIndex, mask: shiftMasks.get(e.index) ?? 0}))}};
     },
     keeb__hold_tap: request => {
       const [kind, r] = one(request);

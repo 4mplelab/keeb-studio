@@ -8,6 +8,8 @@
   /* The hold label's colour on keys (設定 → 長押しの文字). --hold-text picks one; blue by default. */
   --hold-blue: #1F6FB2; --hold-red: #9A0000; --hold-green: #2E7D32; --hold-orange: #B45309;
   --hold-text: var(--hold-blue);
+  /* A state that is on (the header's JIS, a key the Ctrl swap changes): blue, since red reads as an error. */
+  --state-on: #2F6FD6;
   /* Depth: a faint light at the top of the page; cards with a thin top highlight and soft layered shadows. */
   --ground-hi: #F8F8F8;
   --surface-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(0, 0, 0, 0.05), 0 10px 28px -14px rgba(0, 0, 0, 0.16);
@@ -20,6 +22,7 @@
     --line: #383838; --accent: #9A0000; --accent-text: #E87979;
     --key-fill: #2C2C2C; --key-stroke: #4A4A4A;
     --hold-blue: #8ECFFF; --hold-red: #E87979; --hold-green: #8FD694; --hold-orange: #FFC880;
+    --state-on: #7FB2FF;
     --ground-hi: #222222;
     --surface-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px -16px rgba(0, 0, 0, 0.6);
     color-scheme: dark;
@@ -30,6 +33,7 @@
   --line: #383838; --accent: #9A0000; --accent-text: #E87979;
   --key-fill: #2C2C2C; --key-stroke: #4A4A4A;
   --hold-blue: #8ECFFF; --hold-red: #E87979; --hold-green: #8FD694; --hold-orange: #FFC880;
+    --state-on: #7FB2FF;
   --ground-hi: #222222;
   --surface-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px -16px rgba(0, 0, 0, 0.6);
   color-scheme: dark;
@@ -37,7 +41,7 @@
 @theme inline {
   --color-ground: var(--ground); --color-panel: var(--panel); --color-text: var(--text);
   --color-muted: var(--muted); --color-line: var(--line); --color-accent: var(--accent);
-  --color-accent-text: var(--accent-text);
+  --color-accent-text: var(--accent-text); --color-state-on: var(--state-on);
   --font-sans: Roboto, "Zen Kaku Gothic New", system-ui, sans-serif;
   /* Supplementary text (descriptions, notes, hints, legends): small and quiet, for contrast with the labels. */
   --text-help: 11px; --text-help--line-height: 1.6;

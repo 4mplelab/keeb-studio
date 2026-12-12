@@ -4,9 +4,10 @@ import {t} from './i18n.ts';
 import {modName} from './os.ts';
 import {runtimeEntryKind} from './runtime-behaviors';
 import type {CustomBehavior} from './definitions';
+import {isLayoutShiftInternal, layoutKeyOf} from './layout-shift';
 
 export type Notation = 'easy' | 'zmk';
-export type RoleId = 'key' | 'mod-tap' | 'layer' | 'layer-tap' | 'mouse' | 'macro' | 'tapdance' | 'trans' | 'none' | 'other';
+export type RoleId = 'key' | 'mod-tap' | 'layer' | 'layer-tap' | 'mouse' | 'macro' | 'tapdance' | 'layout' | 'trans' | 'none' | 'other';
 
 interface Role {id: RoleId; icon: string; aliases: string[]; easy: {title: string; desc: string}; zmk: {title: string; desc: string}}
 
@@ -20,6 +21,8 @@ export const roles: Role[] = [
   // Made on the コンボ・マクロ page; the key runs one of them by its number (&rmacro 0 / &rtd 0). The firmware may name them only.
   {id: 'macro', icon: '▶', aliases: ['rmacro'], easy: {title: t('マクロ'), desc: t('作ったマクロを実行する')}, zmk: {title: 'Runtime Macro', desc: '&rmacro'}},
   {id: 'tapdance', icon: '⋯', aliases: ['rtd'], easy: {title: t('タップダンス'), desc: t('押した回数で動作を変える')}, zmk: {title: 'Runtime Tap Dance', desc: '&rtd'}},
+  // US/JIS and the Ctrl swap (zmk-feature-endpoint-layout-shift): only when the firmware has them.
+  {id: 'layout', icon: '⌘', aliases: [], easy: {title: t('配列・OS'), desc: t('US/JIS の切り替え、Ctrl の入れ替え')}, zmk: {title: 'Layout Shift', desc: '&els_jis_tog, &els_swap_tog…'}},
   {id: 'trans', icon: '↓', aliases: ['trans'], easy: {title: t('下のレイヤーと同じ'), desc: t('このレイヤーでは何も決めない')}, zmk: {title: 'Transparent', desc: '&trans'}},
   {id: 'none', icon: '∅', aliases: ['none'], easy: {title: t('何もしない'), desc: t('キーを無効にする')}, zmk: {title: 'None', desc: '&none'}},
   {id: 'other', icon: '…', aliases: [], easy: {title: t('そのほかの動作'), desc: t('BLE の接続先、出力先の切り替えなど')}, zmk: {title: 'Other', desc: t('FW のすべての behavior')}},
@@ -39,6 +42,7 @@ export function customKeyLabel(b: ZmkBinding, behaviors: ZmkBehavior[]): string 
 
 /** The role a behavior belongs to: by its alias, or for runtime macros / tap dances by name too. */
 export function roleOfBehavior(b: ZmkBehavior | undefined): RoleId {
+  if (layoutKeyOf(b)) return 'layout';
   const kind = runtimeEntryKind(b);
   if (kind) return kind === 'rtd' ? 'tapdance' : 'macro';
   return roles.find(r => r.aliases.includes(b?.alias ?? ''))?.id ?? 'other';
@@ -47,7 +51,7 @@ export function roleOfBehavior(b: ZmkBehavior | undefined): RoleId {
 export const availableRoles = (behaviors: ZmkBehavior[]) =>
   roles.filter(r => r.id === 'other' || behaviors.some(b => roleOfBehavior(b) === r.id));
 /** The behaviors only reachable from そのほかの動作 (not Key Press, layers, mouse, macros… which have their own role). */
-export const otherBehaviors = (behaviors: ZmkBehavior[]) => behaviors.filter(b => roleOfBehavior(b) === 'other');
+export const otherBehaviors = (behaviors: ZmkBehavior[]) => behaviors.filter(b => roleOfBehavior(b) === 'other' && !isLayoutShiftInternal(b));
 
 export function roleOf(binding: ZmkBinding, behaviors: ZmkBehavior[]): RoleId {
   return roleOfBehavior(behaviors.find(b => b.id === binding.behaviorId));
@@ -59,6 +63,8 @@ export function roleOf(binding: ZmkBinding, behaviors: ZmkBehavior[]): RoleId {
  */
 export function friendlyLabel(b: ZmkBinding, behaviors: ZmkBehavior[]): string | null {
   const bh = behaviors.find(x => x.id === b.behaviorId);
+  const layout = layoutKeyOf(bh);
+  if (layout) return t(layout.key);
   if (!bh || roleOfBehavior(bh) !== 'other') return null;
   const own = customOf(bh)?.values.find(v => v.value === b.param1);
   if (own) return t(own.label);

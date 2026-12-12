@@ -133,6 +133,11 @@ function sections(): {id: string; title: string; body: ReactNode}[] {
     </>},
     {id: 'connection', title: t('接続'), body: <>
       <p>{t('BLE の接続先ごとに、名前・最初のレイヤー・OS を決められます。左右のつながりも確かめられます。')}<br />{t('ここでの操作は、すぐキーボードに反映されます。')}</p>
+      <Points items={[
+        <><b>{t('配列')}</b>：{t('JIS 設定の PC につなぐ接続先は「JIS」にします。キーマップは US のままで、記号がずれずに入力できます（対応した FW のとき）。')}</>,
+        <><b>{t('Ctrl の入れ替え')}</b>：{t('Ctrl と Cmd（Windows では Win）を入れ替えます。入れ替わるキーは (i) で確かめられます。')}</>,
+        <><b>{t('ヘッダーの JIS / US')}</b>：{t('いまの配列です。押すと一時的に切り替えられます。接続先を切り替えると元に戻ります。')}</>,
+      ]} />
     </>},
     {id: 'device', title: t('本体'), body: <>
       <Points items={[

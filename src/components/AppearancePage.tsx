@@ -15,6 +15,8 @@ import {PrivacyLink} from './PrivacyPage';
 interface Props {
   snapshot: Snapshot; hidden: Set<number>; tiles?: Tile[]; outside?: Set<number>; palette?: {case?: [string, string][]; caps?: [string, string][]};
   look: Appearance; onLook: (next: Partial<Appearance>) => void;
+  /** The firmware converts US -> JIS itself (zmk-feature-endpoint-layout-shift): キーの文字 is not offered. */
+  layoutShift?: boolean;
   colors: KeyboardColors; onColors: (next: KeyboardColors) => void;
   notation: Notation; onNotation: (n: Notation) => void; drawer: ReactNode;
   /** Keymap editing: where the key editor opens (the bottom one only on wide screens), and moving on after a key. */
@@ -48,7 +50,10 @@ export function AppearancePage(p: Props) {
           <Label info={t('修飾キーの名前（Mac は ⌘・⌥、Windows は Win・Alt、Linux は Super・Alt）と、トラックパッドの OS ごとの操作に使います。「つないでいる接続先に合わせる」は、キーボードが判定した OS を使います（判定できないときはこのパソコンの OS）。')}>{t('使用する OS')}</Label><Choice label={t('使用する OS')} value={p.look.os} options={[['auto', t('つないでいる接続先に合わせる')], ['mac', 'Mac'], ['windows', 'Windows'], ['linux', 'Linux']]} onPick={os => p.onLook({os})} />
           <Label info={t('画面が切り替わるときや、メニューが開くときの動きです。「OS に合わせる」では、Mac の「視差効果を減らす」など、OS で動きを減らす設定がオンのときだけオフになります。')}>{t('アニメーション')}</Label>
           <Choice label={t('アニメーション')} value={p.look.motion} options={[['os', t('OS に合わせる')], ['full', t('オン')], ['reduce', t('オフ')]]} onPick={motion => p.onLook({motion})} />
-          <Label info={t('パソコンの入力の設定に合わせます。JIS 配列では、記号のキーに日本語キーボードで入力される文字を表示します。')}>{t('キーの文字')}</Label><Choice label={t('キーの文字')} value={p.look.layout} options={[['us', t('US 配列')], ['jis', t('JIS 配列')]]} onPick={layout => p.onLook({layout})} />
+          {/* A firmware that converts US -> JIS itself keeps the keymap in US: the choice is set per connection (接続) instead. */}
+          {!p.layoutShift && <>
+            <Label info={t('パソコンの入力の設定に合わせます。JIS 配列では、記号のキーに日本語キーボードで入力される文字を表示します。')}>{t('キーの文字')}</Label><Choice label={t('キーの文字')} value={p.look.layout} options={[['us', t('US 配列')], ['jis', t('JIS 配列')]]} onPick={layout => p.onLook({layout})} />
+          </>}
           <Label info={t('キーマップやコンボの画面の図の大きさです。画面が狭いときは、入る大きさに縮みます。')}>{t('キーボードの大きさ')}</Label><Choice label={t('キーボードの大きさ')} value={p.look.size} options={[['s', t('小')], ['m', t('中')], ['l', t('大')]]} onPick={size => p.onLook({size})} />
           <span>{t('キーの表示')}</span><span className="text-[13px]">{p.drawer}</span>
         </div>

@@ -9,6 +9,8 @@ import {
 import {t} from '../lib/i18n';
 import {useAsk} from './Dialog';
 import {Info} from './ui/info';
+import {Switch} from './ui/switch';
+import {JIS_MAP, SWAP_MAP, has, readLayoutShift, setEndpointLayoutShift, swapLabel, swapPairs, withMap, type LayoutShiftEndpoint, type LayoutShiftState} from '../lib/layout-shift';
 import {WatchdogCard} from './WatchdogCard';
 
 interface Common {demo: boolean; locked: boolean}
@@ -28,8 +30,9 @@ type OsState = {usb: {connected: boolean; detected: number}; profiles: OsProfile
 const LAYER_OSES: [number, string][] = [[1, 'Windows'], [2, 'macOS'], [3, 'Linux'], [4, 'iOS'], [5, 'Android'], [0, '']];
 const detectedName = (n: number) => ['', t('不明'), 'Windows', 'macOS', 'Linux', 'iOS', 'Android'][n] ?? '';
 
-function useConnectionExtras(layer: SettingsClient | null, os: SettingsClient | null, off: boolean) {
+function useConnectionExtras(layer: SettingsClient | null, os: SettingsClient | null, shift: SettingsClient | null, off: boolean) {
   const [layers, setLayers] = useState<LayerState | null>(null);
+  const [shifts, setShifts] = useState<LayoutShiftState | null>(null);
   const [oses, setOses] = useState<OsState | null>(null);
   const [error, setError] = useState('');
   const takeLayers = (v: any) => setLayers({endpoints: v.endpoints ?? [], osLayers: v.osLayers ?? [], active: v.activeEndpointIndex, count: v.layerCount, byOs: !!v.osDetectionAvailable});
@@ -39,9 +42,12 @@ function useConnectionExtras(layer: SettingsClient | null, os: SettingsClient | 
     if (off) return;
     if (layer) layer.call({getState: {}}).then(r => takeLayers(r.value), fail);
     if (os) os.call({getState: {}}).then(r => takeOses(r.value), fail);
-  }, [layer, os, off]);
+    if (shift) readLayoutShift(shift).then(setShifts, fail);
+  }, [layer, os, shift, off]);
   return {
-    layers, oses, error,
+    layers, oses, shifts, error,
+    // US/JIS and the Ctrl swap of a connection: saved, and applied at once when it is the one in use.
+    setShift: (e: LayoutShiftEndpoint, map: string, on: boolean) => shift && setEndpointLayoutShift(shift, e.index, withMap(shifts!, e.mask, map, on)).then(v => { setShifts(v); setError(''); }, fail),
     setEndpoint: (index: number, value: number) => layer?.call({setEndpointLayer: {endpointIndex: index, value}}).then(r => { takeLayers(r.value); setError(''); }, fail),
     setOsLayer: (o: number, value: number) => layer?.call({setOsLayer: {os: o, value}}).then(r => { takeLayers(r.value); setError(''); }, fail),
     // A profile's OS by hand (0: detect it); the layer that follows the OS changes too, so both are read again.
@@ -55,12 +61,17 @@ function useConnectionExtras(layer: SettingsClient | null, os: SettingsClient | 
  * The OS and layer of one connection, under its row: label / field pairs in fixed columns, so they line up from
  * row to row (side by side on wide screens, one under the other on narrow ones).
  */
-function ConnectionExtras({x, endpoint, profile, layers, usbOs, names}: {
+function ConnectionExtras({x, endpoint, profile, layers, usbOs, names, shift}: {
   x: ReturnType<typeof useConnectionExtras>; endpoint?: Endpoint; profile?: OsProfile; layers: LayerState | null; usbOs?: number; names: {name: string}[];
+  /** This connection's US/JIS and Ctrl swap (zmk-feature-endpoint-layout-shift), when the firmware has it. */
+  shift?: LayoutShiftEndpoint;
 }) {
   const os = profile ?? null;
+  // The host's OS (os-detection numbers), for naming the keys the swap changes (Cmd on a Mac, Win on Windows).
+  const hostOs = profile ? profile.effective : usbOs;
+  const shifts = x.shifts;
   return (
-    <div className="col-span-full grid grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-[13px] sm:col-start-2 sm:grid-cols-[auto_10rem_auto_12rem] sm:justify-start sm:gap-x-3">
+    <div className="col-span-full grid grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-[13px] sm:col-start-2 sm:grid-cols-[auto_10rem_auto_minmax(12rem,max-content)] sm:justify-start sm:gap-x-3">
       <span className="text-muted">{t('OS')}</span>
       {os ? (
         <Pick label={t('OS')} value={os.override || 0} onPick={v => void x.setOverride(os.index, v)} className="w-full"
@@ -71,8 +82,32 @@ function ConnectionExtras({x, endpoint, profile, layers, usbOs, names}: {
         <Pick label={t('レイヤー')} value={endpoint.value < -2 ? -1 : endpoint.value} onPick={v => void x.setEndpoint(endpoint.index, v)} className="w-full"
           options={[[-1, t('切り替えない')], ...(layers.byOs ? [[-2, t('OS に合わせる')] as const] : []), ...names.slice(0, layers.count).map((l, i) => [i, `${i} ${l.name || t('（名前なし）')}`] as const)]} />
       </> : null}
+      {shift && shifts ? <>
+        {!(endpoint && layers) && <><span /><span /></>}
+        <span className="text-muted">{t('配列')}</span>
+        <Seg value={has(shifts, shift.mask, JIS_MAP) ? 'jis' : 'us'} options={[['us', 'US'], ['jis', 'JIS']]} onPick={v => void x.setShift(shift, JIS_MAP, v === 'jis')} />
+        <span className="hidden sm:block" />
+        <span className="col-span-full flex items-center gap-2 sm:col-span-1">
+          <Switch checked={has(shifts, shift.mask, SWAP_MAP)} onCheckedChange={on => void x.setShift(shift, SWAP_MAP, on)} aria-label={swapLabel(hostOs)} />
+          <span className="whitespace-nowrap">{swapLabel(hostOs)}</span>
+          <Info label={swapLabel(hostOs)}>
+            <span className="flex flex-col gap-2">
+              <span>{t('オンにすると、次のように入れ替わります。')}</span>
+              {swapPairs(hostOs).map(([from, to]) => (
+                <span key={from} className="flex items-center gap-1.5"><Cap>{from}</Cap>{t('のキーで')}<Cap strong>{to}</Cap>{t('が出る')}</span>
+              ))}
+              <span className="text-muted">{t('Mac 用に作ったキーマップを、Windows でも同じ指の位置で使いたいときに。')}</span>
+            </span>
+          </Info>
+        </span>
+      </> : null}
     </div>
   );
+}
+
+/** A key, drawn small (the Ctrl swap's explanation); `strong`: the key it becomes (blue, not red: red reads as an error). */
+function Cap({strong, children}: {strong?: boolean; children: ReactNode}) {
+  return <span className={`inline-flex h-5 min-w-[34px] items-center justify-center rounded border border-b-2 px-1.5 text-[11px] ${strong ? 'border-state-on font-bold text-state-on' : 'border-line'}`}>{children}</span>;
 }
 
 /** One connection: its number, name and state; its buttons beside it (below on narrow screens); its OS and layer under it. */
@@ -90,12 +125,14 @@ function ConnectionRow({badge, active, title, status, actions, extras}: {badge: 
 /** 接続 (screen design): the connections (USB, BLE profiles) with their OS and layer, USB / BLE priority, the link between the halves. Changes apply at once. */
 export function ConnectionPage(p: Common & {ble: SettingsClient | null; halves: KeyboardDefinition['halves'] | undefined;
   /** zmk-feature-default-layer and -os-detection, and the layers in order (layer values are order numbers). */
-  defaultLayer: SettingsClient | null; osDetection: SettingsClient | null; layers: {name: string}[]}) {
+  defaultLayer: SettingsClient | null; osDetection: SettingsClient | null; layers: {name: string}[];
+  /** zmk-feature-endpoint-layout-shift: US/JIS and the Ctrl swap of each connection. */
+  layoutShift: SettingsClient | null}) {
   const ask = useAsk();
   const [state, setState] = useState<{profiles: Profile[]; max: number; priority: number; split: {isSplit: boolean; peripheralConnected: boolean} | null} | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const extras = useConnectionExtras(p.defaultLayer, p.osDetection, p.locked);
+  const extras = useConnectionExtras(p.defaultLayer, p.osDetection, p.layoutShift, p.locked);
   const load = useCallback(async () => {
     if (!p.ble || p.demo || p.locked) return;
     try {
@@ -109,9 +146,10 @@ export function ConnectionPage(p: Common & {ble: SettingsClient | null; halves: 
   const run = async (f: () => Promise<void>) => { setBusy(true); try { await f(); await load(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } };
   const central = p.halves?.find(h => h.role === 'central'), peripheral = p.halves?.find(h => h.role === 'peripheral');
   const blocked = blockedText(p);
-  const {layers, oses} = extras;
+  const {layers, oses, shifts} = extras;
+  const usbShift = shifts?.endpoints.find(e => e.isUsb), bleShift = (i: number) => shifts?.endpoints.find(e => !e.isUsb && e.bleProfileIndex === i);
   const usbEndpoint = layers?.endpoints.find(e => e.isUsb), bleEndpoint = (i: number) => layers?.endpoints.find(e => !e.isUsb && e.bleProfileIndex === i);
-  const hasExtras = !!(layers || oses);
+  const hasExtras = !!(layers || oses || shifts);
   return (
     <Page title={t('接続')} lead={<>{t('つなぐ相手（USB・BLE）ごとの設定と、左右のつながりを確認します。')}<br />{t('ここでの操作はすぐキーボードに反映されます。')}</>}>
       {blocked ? <Muted>{blocked}</Muted> : !p.ble ? <Muted>{t('この FW では接続の設定を変えられません（ble-management が必要です）。')}</Muted> : !state ? <Muted>{error || t('読み込んでいます…')}</Muted> : <>
@@ -125,7 +163,7 @@ export function ConnectionPage(p: Common & {ble: SettingsClient | null; halves: 
               badge={<span className="flex size-7 flex-none items-center justify-center rounded-full bg-ground text-[10px] font-bold">USB</span>}
               title={<span className="font-medium">{t('USB')}</span>}
               status={oses && <span className="text-help text-muted">{oses.usb.connected ? t('接続中') : t('つないでいません')}</span>}
-              extras={<ConnectionExtras x={extras} endpoint={usbEndpoint} layers={layers} usbOs={oses?.usb.detected} names={p.layers} />} />
+              extras={<ConnectionExtras x={extras} endpoint={usbEndpoint} layers={layers} usbOs={oses?.usb.detected} names={p.layers} shift={usbShift} />} />
           )}
           {Array.from({length: state.max || state.profiles.length}, (_, i) => state.profiles.find(x => x.index === i) ?? {index: i, name: '', address: '', connected: false, open: true, active: false}).map(x => (
             <ConnectionRow key={x.index} active={x.active}
@@ -136,11 +174,12 @@ export function ConnectionPage(p: Common & {ble: SettingsClient | null; halves: 
               status={x.active ? <span className="chip chip-ok">{x.connected ? t('使用中・接続中') : t('使用中・待機中')}</span>
                 : !x.open ? <span className="text-help text-muted">{t('登録済み')}</span> : undefined}
               actions={<>
-                {!x.active && <Btn disabled={busy} onClick={() => void run(() => switchProfile(p.ble!, x.index))}>{x.open ? t('ここで新しい相手を登録する') : t('この相手に切り替える')}</Btn>}
+                {/* Only to register a new device here: switching to a registered one from the app is rarely of use (keys go to the other device). */}
+                {!x.active && x.open && <Btn disabled={busy} onClick={() => void run(() => switchProfile(p.ble!, x.index))}>{t('ここで新しい相手を登録する')}</Btn>}
                 {!x.open && <Btn disabled={busy} onClick={async () => { const n = await ask.prompt({title: t('相手の名前'), body: t('キーボードに保存されます。'), value: x.name, maxLength: 32, ok: t('名前を変える')}); if (n !== null) void run(() => nameProfile(p.ble!, x.index, n)); }}>{t('名前を変える')}</Btn>}
                 {!x.open && <Btn danger disabled={busy} onClick={async () => { if (await ask.confirm({title: t`相手 ${x.index + 1}（${x.name || x.address}）の登録を解除しますか？`, body: t('相手側でもキーボードを削除してから登録し直してください。'), ok: t('登録を解除'), danger: true})) void run(() => unpairProfile(p.ble!, x.index)); }}>{t('登録を解除')}</Btn>}
               </>}
-              extras={hasExtras ? <ConnectionExtras x={extras} endpoint={bleEndpoint(x.index)} profile={oses?.profiles.find(o => o.index === x.index)} layers={layers} names={p.layers} /> : undefined} />
+              extras={hasExtras && !x.open ? <ConnectionExtras x={extras} endpoint={bleEndpoint(x.index)} profile={oses?.profiles.find(o => o.index === x.index)} layers={layers} names={p.layers} shift={bleShift(x.index)} /> : undefined} />
           ))}
           <Muted>{t('キーボードだけで切り替えるには、キーマップで接続先を切り替える動作（&bt）を使います。')}<br />{t('登録を解除すると、相手側でもキーボードを削除してから登録し直してください。')}</Muted>
         </Card>
