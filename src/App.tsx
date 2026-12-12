@@ -16,6 +16,7 @@ import {SaveBar} from './components/SaveBar';
 import {LayerBar} from './components/LayerBar';
 import {ModulePage} from './components/ModulePage';
 import {HelpButton, openHelp} from './components/HelpPage';
+import {helpTopic} from './help/pages';
 import {PrivacyLink} from './components/PrivacyPage';
 import {Header, UnlockMap, type Notice} from './components/Header';
 import {ModulePanel} from './components/ModulePanel';
@@ -421,7 +422,7 @@ export function App() {
 
   return (
     <div className="flex min-h-full flex-col">
-      <Header onHelp={openHelp} appName={app.name} deviceName={snapshot.deviceName} known={!!matched} demo={transport === 'mock'}
+      <Header onHelp={() => openHelp(helpTopic(page))} appName={app.name} deviceName={snapshot.deviceName} known={!!matched} demo={transport === 'mock'}
         transport={transport === 'mock' ? null : transport} state={status?.state ?? null} statusText={statusText(status, false)}
         locked={!snapshot.demo && status?.state === 'locked'}
         battery={(() => { const c = definition?.halves.find(h => h.role === 'central')?.id ?? 'right', other = c === 'right' ? 'left' : 'right';
