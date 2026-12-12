@@ -138,6 +138,10 @@ function sections(): {id: string; title: string; body: ReactNode}[] {
         <><b>{t('Ctrl の入れ替え')}</b>：{t('Ctrl と Cmd（Windows では Win）を入れ替えます。入れ替わるキーは (i) で確かめられます。')}</>,
         <><b>{t('ヘッダーの JIS / US')}</b>：{t('いまの配列です。押すと一時的に切り替えられます。接続先を切り替えると元に戻ります。')}</>,
       ]} />
+      <Shot name="connection" alt={t('接続の画面（配列と Ctrl の入れ替え）')} />
+      <Shot name="layout-status" alt={t('ヘッダーの JIS / US を押したところ')} />
+      <p>{t('キーでも切り替えられます。キーマップでキーを選び、役割の「配列・OS」から選びます。キーでの切り替えも一時的です。')}</p>
+      <Shot name="keymap-layout" alt={t('キーの役割「配列・OS」')} />
     </>},
     {id: 'device', title: t('本体'), body: <>
       <Points items={[

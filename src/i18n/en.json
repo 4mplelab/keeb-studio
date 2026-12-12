@@ -1143,5 +1143,9 @@
  "Ctrl と Cmd（Windows では Win）を入れ替えます。入れ替わるキーは (i) で確かめられます。": "Swaps Ctrl and Cmd (Win on Windows). The (i) shows which keys swap.",
  "ヘッダーの JIS / US": "JIS / US in the header",
  "いまの配列です。押すと一時的に切り替えられます。接続先を切り替えると元に戻ります。": "The layout in use now. Click to switch it temporarily; switching connections undoes it.",
- "Studio のロックを解除すると、いまの配列を見たり変えたりできます。": "Unlock Studio to see or change the current layout."
+ "Studio のロックを解除すると、いまの配列を見たり変えたりできます。": "Unlock Studio to see or change the current layout.",
+ "接続の画面（配列と Ctrl の入れ替え）": "The Connection page (layout and Ctrl swap)",
+ "ヘッダーの JIS / US を押したところ": "The JIS / US button in the header, opened",
+ "キーでも切り替えられます。キーマップでキーを選び、役割の「配列・OS」から選びます。キーでの切り替えも一時的です。": "You can also switch with a key: select a key on the Keymap page and pick it under “Layout / OS”. Switching with a key is temporary too.",
+ "キーの役割「配列・OS」": "The “Layout / OS” key role"
 }
