@@ -37,6 +37,8 @@ export interface Tile {id: string; position: number; label: string; icon: string
 /** The box the keyboard is drawn in: the same size and place on every page that shows it (keymap, combos, macros). */
 /** The frame of keys outside the case (side touch), also used by the legend under the keymap. */
 export const OUTSIDE_COLOR = '#2B8FA3';
+/** A key whose behavior the firmware does not have: amber (a warning, not an error). */
+const UNKNOWN_COLOR = '#D9930D';
 export const KEYBOARD_AREA = 'mx-auto w-full max-w-[var(--keyboard-width,1120px)] px-2 py-3'; // size: 外見 → キーボードの大きさ
 /**
  * The keyboard on the editing pages (キーマップ, コンボ・マクロ): on wide screens a little lower, leaving room for
@@ -117,6 +119,14 @@ export function KeymapView({snapshot, layer, hidden, selected, decorations, onSe
         // little lower so it looks centred.
         const down = (el: Element, by: number) => el.setAttribute('y', String(Number(el.getAttribute('y')) + by));
         down(parts.label, 3); down(parts.icons.tap.svg, 1.5);
+        // A saved binding whose behavior this firmware does not have: dashed amber, so it stands out from every
+        // ordinary key (and from the ? key).
+        if (legend.kind === 'unknown') {
+          Object.entries({stroke: UNKNOWN_COLOR, 'stroke-width': '4', 'stroke-dasharray': '10 7'}).forEach(([k, v]) => node.rect.setAttribute(k, v));
+          sheen.remove();
+          parts.label.setAttribute('fill', UNKNOWN_COLOR);
+          parts.label.setAttribute('font-weight', '700');
+        }
         if (outside?.has(key.position)) {
           node.rect.setAttribute('stroke', OUTSIDE_COLOR);
           node.rect.setAttribute('stroke-width', '3');

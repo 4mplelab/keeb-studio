@@ -69,6 +69,11 @@ export function KeyEditor(p: KeyEditorProps) {
           <button className="text-muted hover:text-text" onClick={p.onClose} aria-label={t('閉じる')}>×</button>
         </span>
       </div>
+      {p.binding.behaviorId === -1 && (
+        <p className="rounded-md border border-dashed border-[#D9930D] px-3 py-2 text-[13px] leading-relaxed">
+          {t('このキーに保存されている動作は、いまの FW にありません（押しても何も起きません）。下で割り当て直して、「キーボードに保存」を押してください。')}
+        </p>
+      )}
       {/* The roles as small chips: always when compact (in the floating window, a line under them sets them apart from the detail), and on narrow screens instead of the long list. */}
       {(
         <div className={`flex flex-wrap gap-1.5 ${p.compact ? (p.dock ? 'border-b border-line pb-4' : '') : 'sm:hidden'}`}>
