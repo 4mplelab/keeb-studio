@@ -55,7 +55,7 @@ export async function collect(s: Sources, parts: Set<Part>): Promise<Backup> {
       const {macros} = await readMacros(s.macro); b.macros = [];
       for (const m of macros) b.macros.push({name: m.name, steps: (await readMacro(s.macro, m.slot)).steps.map(x => ('binding' in x ? {...x, binding: o(x.binding)} : x)) as never});
     }
-    if (s.tapdance) b.tapdances = (await readTapDances(s.tapdance)).list.map(t => ({name: t.name, taps: t.taps.map(x => (x ? o(x) : null))}));
+    if (s.tapdance) b.tapdances = (await readTapDances(s.tapdance)).list.filter(t => !t.broken).map(t => ({name: t.name, taps: t.taps.map(x => (x ? o(x) : null))}));
   }
   if (parts.has('timing')) b.timing = {comboMs: s.combo ? (await readComboSettings(s.combo)).timeoutMs : undefined, tapMs: s.tapdance ? (await readTapDances(s.tapdance)).limits.intervalMs : undefined};
   if (parts.has('modules')) {

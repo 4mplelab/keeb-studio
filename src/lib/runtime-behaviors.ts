@@ -143,7 +143,11 @@ const ascii: Record<string, number> = (() => {
 })();
 
 // ---- tap dances ----
-export interface TapDance {index: number; name: string; taps: [ZmkBinding | null, ZmkBinding | null, ZmkBinding | null]}
+/**
+ * `broken`: the keyboard could not read it (the firmware's message). A saved tap dance whose behaviors this firmware
+ * does not have, e.g. left from another firmware: listed with its name and no taps, so the others still load.
+ */
+export interface TapDance {index: number; name: string; taps: [ZmkBinding | null, ZmkBinding | null, ZmkBinding | null]; broken?: string}
 export interface TapDanceLimits {intervalMs: number; maxEntries: number; used: number; maxName: number}
 
 export async function readTapDances(c: SettingsClient): Promise<{list: TapDance[]; limits: TapDanceLimits}> {
@@ -158,7 +162,10 @@ export async function readTapDances(c: SettingsClient): Promise<{list: TapDance[
   }
   const list: TapDance[] = [];
   for (const e of entries) {
-    const s = (await c.call({get: {index: e.index}})).value, cfg = s.config ?? {};
+    let s;
+    try { s = (await c.call({get: {index: e.index}})).value; }
+    catch (err) { if ((err as {unlockRequired?: boolean}).unlockRequired) throw err; list.push({index: e.index, name: e.name, taps: [null, null, null], broken: (err as Error).message}); continue; }
+    const cfg = s.config ?? {};
     const one = (x?: Record<string, number>) => (x && x.behaviorId ? b(x) : null);
     list.push({index: e.index, name: s.name || e.name, taps: [one(cfg.singleBinding), one(cfg.doubleBinding), one(cfg.tripleBinding)]});
   }

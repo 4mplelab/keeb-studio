@@ -378,7 +378,7 @@ function TapDances(p: Props & {onCount: (n: number) => void}) {
         <List>
           {state.list.map(td => (
             <Row key={td.index} on={td.index === pick} onClick={() => { setPick(td.index); setEdit(null); }}>
-              <span className="font-medium">{td.name}</span><span className="ml-auto text-help text-muted">{t`${td.taps.filter(Boolean).length} 回まで`}</span>
+              <span className="font-medium">{td.name}</span>{td.broken ? <span className="ml-auto text-help text-[#D9930D]">{t('読めません')}</span> : <span className="ml-auto text-help text-muted">{t`${td.taps.filter(Boolean).length} 回まで`}</span>}
             </Row>
           ))}
           <Row muted onClick={() => void add()} disabled={state.limits.used >= state.limits.maxEntries}>{t`＋ タップダンスを追加（あと ${Math.max(0, state.limits.maxEntries - state.limits.used)} 個）`}</Row>
@@ -389,7 +389,12 @@ function TapDances(p: Props & {onCount: (n: number) => void}) {
               onRename={async name => { const index = current.index, was = current.name;
                 const rename = async (to: string) => { await renameTapDance(client, index, to); p.runtime.change('tapdance', `${index}:name`, to, to); p.runtime.reload(); };
                 try { await renameTapDance(client, index, name); p.runtime.change('tapdance', `${index}:name`, was, name); undoable(rename, was, name); setError(''); await load(); } catch (e) { setError((e as Error).message); } }} />
-            <div className="flex flex-col gap-2">
+            {current.broken ? (
+              <p className="rounded-md border border-dashed border-[#D9930D] px-3 py-2 text-[13px] leading-relaxed">
+                {t('このタップダンスは、いまの FW で読めません。前の FW の設定が残っているかもしれません。')}<br />
+                {t('削除してから作り直し、「キーボードに保存」を押してください。')}
+              </p>
+            ) : <div className="flex flex-col gap-2">
               {current.taps.map((tap, i) => {
                 const shown = tap || (i > 0 && current.taps[i - 1]);
                 if (!shown && i > 0) return null;
@@ -405,7 +410,7 @@ function TapDances(p: Props & {onCount: (n: number) => void}) {
                   </div>
                 );
               })}
-            </div>
+            </div>}
             <span className="text-help leading-relaxed text-muted">{t('続けて押したとみなす間隔は、全体の設定を使います。')}<br />{t('（判定時間：')}{state.limits.intervalMs} ms）</span>
             <div className="flex flex-wrap gap-2.5">
               <Button danger onClick={async () => { if (!(await ask.confirm({title: t`タップダンス「${current.name}」を削除しますか？`, body: t('「キーボードに保存」でキーボードから消えます（それまでは「破棄」で戻せます）。割り当てたキーは何もしなくなります。'), ok: t('削除する'), danger: true}))) return; const index = current.index; p.runtime.stage('tapdance', `delete:${index}`, false, true, () => deleteTapDance(client, index)); setPick(null); setState(s => s && {...s, list: s.list.filter(x => x.index !== index)}); }}>{t('このタップダンスを削除')}</Button>
