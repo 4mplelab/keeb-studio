@@ -28,7 +28,9 @@ export function useRuntime(settings: ((kind: SettingsKind) => SettingsClient | n
   // whose before is not known (mark(): created entries, restoring a backup). Changing a value back is nothing to save.
   const [forced, setForced] = useState<RuntimeKind[]>([]);
   const values = useRef(new Map<string, {kind: RuntimeKind; saved: string; now: string}>());
-  const [, setTick] = useState(0); // re-render after change(): the values live in a ref
+  // re-render after change(): the values live in a ref. `edits` counts the changes, for screens that show the keyboard's
+  // current values (the keymap drawing's combos), which change on every edit, not only when a kind becomes unsaved.
+  const [edits, setTick] = useState(0);
   const cache = useRef(new Map<string, Promise<unknown>>());
   const cacheOf = useRef(clients); if (cacheOf.current !== clients) { cacheOf.current = clients; cache.current.clear(); }
   /** `key` starts with the kind it belongs to ("combo:list"). A failed read is not kept. */
@@ -98,7 +100,7 @@ export function useRuntime(settings: ((kind: SettingsKind) => SettingsClient | n
   }, [forced, clients]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The pages read again (after 元に戻す・やり直す wrote a value back, maybe from another page). */
   const reload = useCallback(() => setVersion(v => v + 1), []);
-  return {clients, dirty, mark, change, save, discard, version, cached, invalidate, reload, draft, setDraft, stage, unstage, pending};
+  return {clients, dirty, edits, mark, change, save, discard, version, cached, invalidate, reload, draft, setDraft, stage, unstage, pending};
 }
 
 /** JSON with sorted keys, to compare values whatever order their fields were built in. */

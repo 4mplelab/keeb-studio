@@ -240,7 +240,7 @@ export function App() {
     runtime.cached('combo:all', async () => { const settings = await readComboSettings(c); return {settings, list: await readCombos(c, settings.maxCombo)}; })
       .then(x => { if (live) setComboList(x.list); }).catch(() => { /* drawing only */ });
     return () => { live = false; };
-  }, [runtime.clients.combo, runtime.version, runtime.dirty, status?.state]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [runtime.clients.combo, runtime.version, runtime.dirty, runtime.edits, status?.state]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const {tapdance, macro} = runtime.clients;
     if (status?.state !== 'ready' || (!tapdance && !macro)) { setEntryNames({rtd: new Map(), rmacro: new Map()}); return; }
