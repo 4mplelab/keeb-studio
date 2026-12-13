@@ -1312,5 +1312,8 @@
  "「名前を変える」で、接続先に分かりやすい名前を付けます（「キーボードに保存」で保存します）。": "“Rename” gives a connection a name you will recognize (kept with “Save to keyboard”).",
  "「キーボードに保存」でキーボードから消えます（それまでは「破棄」で戻せます）。割り当てたキーは何もしなくなります。": "It is removed from the keyboard with “Save to keyboard” (until then, Discard brings it back). Keys it was assigned to will do nothing.",
  "接続先の登録と解除だけは、すぐキーボードに反映されます。そのほかの変更（削除も）は、「キーボードに保存」でまとめて保存します。": "Only pairing and unpairing connections take effect on the keyboard at once. Every other change, deletions included, is kept together with “Save to keyboard”.",
- "マクロの削除も「キーボードに保存」で確定します。それまでは「破棄」で戻せます。保存すると、割り当てたキーは何もしなくなります。": "Deleting a macro is also kept with “Save to keyboard”; until then, Discard brings it back. Once saved, keys it was assigned to do nothing."
+ "マクロの削除も「キーボードに保存」で確定します。それまでは「破棄」で戻せます。保存すると、割り当てたキーは何もしなくなります。": "Deleting a macro is also kept with “Save to keyboard”; until then, Discard brings it back. Once saved, keys it was assigned to do nothing.",
+ "このまま保存しますか？": "Save anyway?",
+ "この変更を保存すると、Studio のロック解除のキーを押せなくなります。\n次につないだとき、ロックを解除できず、設定を変えられなくなります。": "After this change is saved, the Studio unlock key can no longer be pressed.\nThe next time you connect, you cannot unlock the keyboard or change its settings.",
+ "この変更を保存すると、Studio のロック解除のキーがある「{0}」へ移動できなくなります。\n次につないだとき、ロックを解除できず、設定を変えられなくなります。": "After this change is saved, no key goes to \"{0}\", the layer with the Studio unlock key.\nThe next time you connect, you cannot unlock the keyboard or change its settings."
 }

@@ -35,7 +35,7 @@ import {useRuntime} from './lib/use-runtime';
 import {definitionAt, go, keyboardPath, readRoute, type Page} from './lib/route';
 import {readCombos, readComboSettings, readMacros, readTapDances, runtimeEntryKind, type Combo} from './lib/runtime-behaviors';
 import {topIcon} from './components/ModuleIcon';
-import {unlockKeys} from './lib/unlock';
+import {unlockKeys, unlockReachable} from './lib/unlock';
 import {inNotation} from './lib/notation-view';
 import {customKeyLabel, easyLabel, friendlyLabel, roleOfBehavior, setCustomBehaviors, zmkCode, type Notation} from './lib/roles';
 import {keyLabel} from './lib/key-categories';
@@ -438,6 +438,13 @@ export function App() {
                 ...(padChanges.count > 0 ? [t`トラックパッドの設定（${padChanges.count} 項目）`] : []), ...moduleChanges.labels, ...moduleSettings.labels]}
               unsaved={unsavedAny} busy={busyAny} justSaved={justSaved && !unsavedAny}
               onSave={async () => { try {
+                // Studio Unlock that the saved keymap could reach, but this one cannot: the next connection could not be unlocked.
+                if (edit.unsaved && unlockReachable(edit.saved, edit.behaviors) && unlockReachable(edit.layers, edit.behaviors) === false) {
+                  const unlockLayer = edit.layers.find(l => unlockKeys([l], edit.behaviors).press !== null)?.name;
+                  if (!(await ask.confirm({title: t('このまま保存しますか？'), danger: true, ok: t('保存する'),
+                    body: unlockLayer ? t`この変更を保存すると、Studio のロック解除のキーがある「${unlockLayer}」へ移動できなくなります。\n次につないだとき、ロックを解除できず、設定を変えられなくなります。`
+                      : t('この変更を保存すると、Studio のロック解除のキーを押せなくなります。\n次につないだとき、ロックを解除できず、設定を変えられなくなります。')}))) return;
+                }
                 // Modules first: their key changes and the keymap are saved with them.
                 if (moduleChanges.pending.length) { const why = await moduleChanges.save(); if (why) { setError(t`モジュールを保存できませんでした：${why}`); return; } }
                 if (edit.unsaved) await edit.save(); await runtime.save();
