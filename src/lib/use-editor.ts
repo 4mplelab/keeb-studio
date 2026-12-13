@@ -178,7 +178,7 @@ export function useEditor(open: (() => ZmkEditor) | null, generation: number, sn
   });
 
   return {
-    ready: !!editor, behaviors, layers, saved, busy, error, changes, layerChanges, limits,
+    ready: !!editor, behaviors, layers, busy, error, changes, layerChanges, limits,
     // What differs from the saved keymap, not whether anything was touched: changing a key and changing it back
     // is nothing to save. (Changes the keyboard already had when read are not visible here, so they count.)
     unsaved: dirtyAtLoad || changes.length > 0 || layerChanges.length > 0,

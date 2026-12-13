@@ -9,7 +9,8 @@ import {Dialog, DialogContent, DialogTitle} from './ui/dialog';
  *   const name = await ask.prompt({title, value: 'プリセット 1'});   // null when cancelled
  *   const what = await ask.choose({title, options: [{value: 'save', label: '保存する', tone: 'primary'}, …]});  // null when cancelled
  */
-type Confirm = {title: string; body?: ReactNode; ok?: string; danger?: boolean};
+/** warning: what follows cannot be undone from the app (a warning sign before the title, the text in full colour). */
+type Confirm = {title: string; body?: ReactNode; ok?: string; danger?: boolean; warning?: boolean};
 type Prompt = {title: string; body?: ReactNode; value?: string; ok?: string; maxLength?: number};
 /** More than yes / no: one button per option, the last one first in reading order on the right. */
 type Choose = {title: string; body?: ReactNode; options: {value: string; label: string; tone?: 'primary' | 'danger'}[]};
@@ -39,11 +40,16 @@ function Box({o, close}: {o: Open; close: (v: unknown) => void}) {
   return (
     // Esc and a click outside cancel; the focus starts on the text box (prompt) or the OK button (confirm).
     <Dialog open onOpenChange={open => { if (!open) cancel(); }}>
-      <DialogContent aria-describedby={undefined}
+      <DialogContent aria-describedby={undefined} className={o.kind === 'confirm' && o.warning ? 'max-w-lg' : undefined}
         onOpenAutoFocus={e => { e.preventDefault(); (o.kind === 'prompt' ? input.current : okButton.current)?.focus(); input.current?.select(); }}>
         <form onSubmit={e => { e.preventDefault(); accept(); }} className="flex flex-col gap-4">
-          <DialogTitle>{o.title}</DialogTitle>
-          {o.body && <div className="text-[13px] leading-relaxed whitespace-pre-line text-muted">{o.body}</div>}
+          {o.kind === 'confirm' && o.warning ? (
+            <DialogTitle className="flex items-center gap-2 text-accent-text">
+              <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" className="flex-none"><path d="M10 2.5l8 14H2z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /><path d="M10 8v4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /><circle cx="10" cy="14.4" r="1" fill="currentColor" /></svg>
+              {o.title}
+            </DialogTitle>
+          ) : <DialogTitle>{o.title}</DialogTitle>}
+          {o.body && <div className={`text-[13px] leading-relaxed whitespace-pre-line ${o.kind === 'confirm' && o.warning ? 'text-text' : 'text-muted'}`}>{o.body}</div>}
           {o.kind === 'prompt' && (
             <input ref={input} value={value} maxLength={o.maxLength} onChange={e => setValue(e.target.value)} aria-label={o.title}
               className="rounded-md border border-line bg-ground px-3 py-2 text-sm" />

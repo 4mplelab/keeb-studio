@@ -35,7 +35,7 @@ import {useRuntime} from './lib/use-runtime';
 import {definitionAt, go, keyboardPath, readRoute, type Page} from './lib/route';
 import {readCombos, readComboSettings, readMacros, readTapDances, runtimeEntryKind, type Combo} from './lib/runtime-behaviors';
 import {topIcon} from './components/ModuleIcon';
-import {unlockKeys, unlockReachable} from './lib/unlock';
+import {unlockKeys, unlockReach, type UnlockExtras} from './lib/unlock';
 import {inNotation} from './lib/notation-view';
 import {customKeyLabel, easyLabel, friendlyLabel, roleOfBehavior, setCustomBehaviors, zmkCode, type Notation} from './lib/roles';
 import {keyLabel} from './lib/key-categories';
@@ -438,12 +438,19 @@ export function App() {
                 ...(padChanges.count > 0 ? [t`トラックパッドの設定（${padChanges.count} 項目）`] : []), ...moduleChanges.labels, ...moduleSettings.labels]}
               unsaved={unsavedAny} busy={busyAny} justSaved={justSaved && !unsavedAny}
               onSave={async () => { try {
-                // Studio Unlock that the saved keymap could reach, but this one cannot: the next connection could not be unlocked.
-                if (edit.unsaved && unlockReachable(edit.saved, edit.behaviors) && unlockReachable(edit.layers, edit.behaviors) === false) {
-                  const unlockLayer = edit.layers.find(l => unlockKeys([l], edit.behaviors).press !== null)?.name;
-                  if (!(await ask.confirm({title: t('このまま保存しますか？'), danger: true, ok: t('保存する'),
-                    body: unlockLayer ? t`この変更を保存すると、Studio のロック解除のキーがある「${unlockLayer}」へ移動できなくなります。\n次につないだとき、ロックを解除できず、設定を変えられなくなります。`
-                      : t('この変更を保存すると、Studio のロック解除のキーを押せなくなります。\n次につないだとき、ロックを解除できず、設定を変えられなくなります。')}))) return;
+                // Studio Unlock that no key, combo or tap dance can reach after saving: the next connection could not be unlocked.
+                if (edit.unsaved || runtime.dirty.some(k => k === 'combo' || k === 'tapdance')) {
+                  const extras: UnlockExtras = {};
+                  try {
+                    const {combo, tapdance} = runtime.clients;
+                    if (combo) extras.combos = (await runtime.cached('combo:all', async () => { const settings = await readComboSettings(combo); return {settings, list: await readCombos(combo, settings.maxCombo)}; })).list;
+                    if (tapdance) extras.tapDances = (await runtime.cached('tapdance:list', () => readTapDances(tapdance))).list.filter(x => !runtime.pending('tapdance', `delete:${x.index}`));
+                  } catch { /* checked with the keymap alone */ }
+                  const reach = unlockReach(edit.layers, edit.behaviors, extras);
+                  if (reach && reach.state !== 'reachable' && !(await ask.confirm({title: t('ロックを解除できなくなります'), warning: true, danger: true, ok: t('それでも保存する'),
+                    body: <>{reach.state === 'missing' ? t('この変更を保存すると、Studio のロック解除のキーがなくなります。')
+                      : reach.layer ? t`この変更を保存すると、Studio のロック解除のキーがある「${reach.layer}」へ移動できなくなります。` : t('この変更を保存すると、Studio のロック解除のキーを押せなくなります。')}
+                      {'\n'}{t('次につないだとき、ロックを解除できず、設定を変えられなくなります。')}{'\n'}{t('元に戻すには、設定を消す FW を書き込む必要があります。')}</>}))) return;
                 }
                 // Modules first: their key changes and the keymap are saved with them.
                 if (moduleChanges.pending.length) { const why = await moduleChanges.save(); if (why) { setError(t`モジュールを保存できませんでした：${why}`); return; } }
