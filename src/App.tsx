@@ -458,7 +458,7 @@ export function App() {
           os={appearance.look.os} onOs={os => appearance.update({os})} /></>}
         save={saveBar ? <SaveBar changes={edit.changes} layerChanges={[...edit.layerChanges, ...runtime.dirty.map(k => t`${{combo: t('コンボ'), macro: t('マクロ'), tapdance: t('タップダンス'), holdTap: t('長押しの判定時間'), statusLed: 'LED', connection: t('接続の設定'), power: t('省電力')}[k]}の変更`),
                 ...(padChanges.count > 0 ? [t`トラックパッドの設定（${padChanges.count} 項目）`] : []), ...moduleChanges.labels, ...moduleSettings.labels]}
-              unsaved={unsavedAny} fromKeyboard={edit.fromKeyboard} busy={busyAny} justSaved={justSaved && !unsavedAny}
+              unsaved={unsavedAny} fromKeyboard={edit.fromKeyboard} busy={busyAny} saving={saving} justSaved={justSaved && !unsavedAny}
               onSave={once(async () => { try {
                 // Studio Unlock that no key, combo or tap dance can reach after saving: the next connection could not be unlocked.
                 if (edit.unsaved || runtime.dirty.some(k => k === 'combo' || k === 'tapdance')) {

@@ -115,10 +115,17 @@ export function useEditor(open: (() => ZmkEditor) | null, generation: number, sn
     await doRemove(index);
     record({undo: () => doRestore(id, index), redo: () => doRemove(index)});
   });
-  const moveLayer = (from: number, to: number) => run(async () => {
-    await doMove(from, to);
-    record({undo: () => doMove(to, from), redo: () => doMove(from, to)});
-  });
+  const moveLayer = (from: number, to: number) => {
+    // On the screen at once: the keyboard answers a move with the whole keymap, which takes seconds over Bluetooth.
+    // Its answer then sets the order; if it fails, the order goes back.
+    const before = layersRef.current.map(l => l.id), ids = [...before], [moved] = ids.splice(from, 1);
+    if (moved === undefined) return run(async () => {});
+    ids.splice(to, 0, moved); reorder(ids);
+    return run(async () => {
+      try { await doMove(from, to); } catch (e) { reorder(before); throw e; }
+      record({undo: () => doMove(to, from), redo: () => doMove(from, to)});
+    });
+  };
   const renameLayer = (id: number, name: string) => run(async () => {
     const before = layersRef.current.find(l => l.id === id)?.name ?? '';
     if (before === name) return;

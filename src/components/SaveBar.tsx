@@ -10,10 +10,12 @@ import {t} from '../lib/i18n';
  *          "✓ 保存しました" for a moment after saving.
  *   ▾    — the changes (diff) and discard, only while something is unsaved.
  */
-export function SaveBar({changes, layerChanges, unsaved, fromKeyboard = false, busy, justSaved, describe, onSave, onDiscard}: {
+export function SaveBar({changes, layerChanges, unsaved, fromKeyboard = false, busy, saving = false, justSaved, describe, onSave, onDiscard}: {
   changes: Change[]; layerChanges: string[]; unsaved: boolean;
   /** The keyboard had unsaved keymap changes when it was read (a reconnection, Studio locked and unlocked): not in the list. */
-  fromKeyboard?: boolean; busy: boolean; describe: (c: Change) => {where: string; before: string; after: string};
+  fromKeyboard?: boolean;
+  /** busy: something is being written (a key, a layer move…), so it cannot be pressed; saving: it is saving. */
+  busy: boolean; saving?: boolean; describe: (c: Change) => {where: string; before: string; after: string};
   /** Just saved: the button says so for a moment. */
   justSaved?: boolean;
   onSave: () => void; onDiscard: () => void;
@@ -33,7 +35,7 @@ export function SaveBar({changes, layerChanges, unsaved, fromKeyboard = false, b
         <button disabled={!can} onClick={onSave} title={t('キーボードに保存')}
           className={`flex items-center gap-1.5 whitespace-nowrap rounded-l-md pr-1.5 pl-3 text-[13px] font-bold ${justSaved ? 'disabled:opacity-100' : 'disabled:opacity-60'}`}>
           {justSaved && !unsaved ? <span className="flex items-center gap-1.5 font-normal"><svg width="13" height="13" viewBox="0 0 12 12" aria-hidden="true"><path className="check-draw" d="M2 6.5l2.6 2.5L10 3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>{t('保存しました')}</span>
-            : busy && unsaved ? t('保存しています…')
+            : saving ? t('保存しています…')
               : <><span className="xl:hidden">{t('保存')}</span><span className="hidden xl:inline">{t('キーボードに保存')}</span></>}
           {can && count > 0 && (
             <span aria-label={t`未保存 ${count} 件`} className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-white px-1 text-[11px] font-bold text-accent">{count}</span>
