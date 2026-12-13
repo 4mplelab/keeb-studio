@@ -33,6 +33,10 @@ interface Props {
   /** Drawn the same as on キーマップ: module tiles and decorations, colours, side touches. */
   view?: {tiles?: Tile[]; colors?: {case?: string; caps?: string}; outside?: Set<number>; decorations?: Decoration[]};
   bindingAt: (layerId: number, position: number) => ZmkBinding | undefined; applyKey: (layerId: number, position: number, b: ZmkBinding) => void;
+  /** Several keys as one step (one undo). */
+  applyKeys: (writes: {layerId: number; position: number; binding: ZmkBinding}[]) => void;
+  /** The key as last saved, when it has been changed since (undefined: not changed). */
+  savedAt: (layerId: number, position: number) => ZmkBinding | undefined;
   /** Opened from a key on キーマップ: this tab, with this macro / tap dance chosen (null: none) and the layer that key is on. Cleared with onOpened. */
   open?: {tab: 'macro' | 'tapdance'; pick: number | null; layer: number} | null; onOpened?: () => void;
 }
@@ -314,8 +318,10 @@ function Macros(p: Props & {onCount: (n: number) => void} & Want) {
             <div className="flex flex-wrap gap-2.5">
               <Button danger onClick={async () => {
                 const {name, slot} = current, made = p.runtime.isNew('macro', slot);
-                if (!(await ask.confirm({title: t`マクロ「${name}」を削除しますか？`, body: made ? t('キーボードからすぐ消え、破棄では戻せません。割り当てたキーは何もしなくなります。') : t('「キーボードに保存」でキーボードから消えます（それまでは「破棄」で戻せます）。割り当てたキーは何もしなくなります。'), ok: t('削除する'), danger: true}))) return;
+                if (!(await ask.confirm({title: t`マクロ「${name}」を削除しますか？`, body: made ? t('キーボードからすぐ消え、破棄では戻せません。割り当てたキーからも外します。') : t('「キーボードに保存」でキーボードから消えます（それまでは「破棄」で戻せます）。割り当てたキーからも外します。'), ok: t('削除する'), danger: true}))) return;
                 setPick(null);
+                // its keys first: a macro made later may get the same slot, and the keys would run it
+                unbind(p, rmacro, slot);
                 // made since the last save: delete it now (nothing to save), freeing its place
                 if (made) { try { await deleteMacro(client, name); p.runtime.dropped('macro', slot); history.forget(`macro:${slot}`); await load(); } catch (e) { setError((e as Error).message); } return; }
                 p.runtime.stage('macro', `delete:${slot}`, false, true, () => deleteMacro(client, name)); setState(s => s && {...s, macros: s.macros.filter(m => m.slot !== slot)});
@@ -455,8 +461,9 @@ function TapDances(p: Props & {onCount: (n: number) => void} & Want) {
             <div className="flex flex-wrap gap-2.5">
               <Button danger onClick={async () => {
                 const index = current.index, made = p.runtime.isNew('tapdance', index);
-                if (!(await ask.confirm({title: t`タップダンス「${current.name}」を削除しますか？`, body: made ? t('キーボードからすぐ消え、破棄では戻せません。割り当てたキーは何もしなくなります。') : t('「キーボードに保存」でキーボードから消えます（それまでは「破棄」で戻せます）。割り当てたキーは何もしなくなります。'), ok: t('削除する'), danger: true}))) return;
+                if (!(await ask.confirm({title: t`タップダンス「${current.name}」を削除しますか？`, body: made ? t('キーボードからすぐ消え、破棄では戻せません。割り当てたキーからも外します。') : t('「キーボードに保存」でキーボードから消えます（それまでは「破棄」で戻せます）。割り当てたキーからも外します。'), ok: t('削除する'), danger: true}))) return;
                 setPick(null);
+                unbind(p, rtd, index);
                 if (made) { try { await deleteTapDance(client, index); p.runtime.dropped('tapdance', index); history.forget(`tapdance:${index}`); await load(); } catch (e) { setError((e as Error).message); } return; }
                 p.runtime.stage('tapdance', `delete:${index}`, false, true, () => deleteTapDance(client, index)); setState(s => s && {...s, list: s.list.filter(x => x.index !== index)});
               }}>{t('このタップダンスを削除')}</Button>
@@ -474,6 +481,27 @@ function TapDances(p: Props & {onCount: (n: number) => void} & Want) {
  * and clicking a key it is on takes it off: back to what the key did before (bound on this page), else
  * 下のレイヤーと同じ (&trans; &none on the first layer).
  */
+/**
+ * Take a deleted macro / tap dance off every key it is on, as 割り当てを外す does: the key goes back to what was
+ * saved there, else &trans (&none on layer 0). The keyboard gives its number to the next one made, so the keys
+ * would otherwise run that one.
+ */
+function unbind(p: Props, behavior: ZmkBehavior | undefined, param: number) {
+  if (!behavior) return;
+  const count = p.snapshot.layers[0]?.labels.length ?? 0;
+  const writes = p.layers.flatMap((l, i) => {
+    const empty = p.behaviors.find(x => x.alias === (i > 0 ? 'trans' : 'none'));
+    if (!empty) return [];
+    return Array.from({length: count}, (_, position) => position).flatMap(position => {
+      const b = p.bindingAt(l.id, position);
+      if (!b || b.behaviorId !== behavior.id || b.param1 !== param) return [];
+      const was = p.savedAt(l.id, position), back = was && !(was.behaviorId === behavior.id && was.param1 === param) ? was : {behaviorId: empty.id, param1: 0, param2: 0};
+      return [{layerId: l.id, position, binding: back}];
+    });
+  });
+  if (writes.length) p.applyKeys(writes);
+}
+
 function useAssign(p: Props, behavior: ZmkBehavior | undefined, param: number | null) {
   const [layer, setLayer] = useState(0);
   const before = useRef(new Map<string, ZmkBinding>());

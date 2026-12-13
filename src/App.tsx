@@ -525,7 +525,7 @@ export function App() {
         <main className={`flex min-w-0 flex-[999_1_640px] flex-col gap-5 px-4 pt-5 sm:px-8 sm:pt-7 ${wide && tall ? 'h-[calc(100dvh-4rem)] overflow-hidden pb-0' : 'pb-8'}`}>
           <ComboPage pinned={wide && tall} snapshot={shown} hidden={sockets?.hidden ?? noKeys} layers={edit.layers} behaviors={edit.behaviors} notation={notation}
             runtime={runtime} demo={!!snapshot.demo} locked={status?.state === 'locked'} label={label} code={b => zmkCode(b, edit.behaviors, layerNo)} entries={entries} view={{tiles, colors: appearance.colors, outside, decorations: sockets?.decorations}}
-            bindingAt={(l, p) => (edit.ready ? edit.bindingAt(l, p) : undefined)} applyKey={(l, p, b) => void edit.apply(l, p, b)}
+            bindingAt={(l, p) => (edit.ready ? edit.bindingAt(l, p) : undefined)} applyKey={(l, p, b) => void edit.apply(l, p, b)} applyKeys={w => void edit.applyMany(w)} savedAt={(l, p) => edit.changes.find(c => c.layerId === l && c.position === p)?.before}
             open={comboOpen} onOpened={() => setComboOpen(null)} />
         </main>
       ) : page === 'trackpad' && definition?.trackpads ? (
