@@ -40,7 +40,7 @@ function Box({o, close}: {o: Open; close: (v: unknown) => void}) {
   return (
     // Esc and a click outside cancel; the focus starts on the text box (prompt) or the OK button (confirm).
     <Dialog open onOpenChange={open => { if (!open) cancel(); }}>
-      <DialogContent aria-describedby={undefined} className={o.kind === 'confirm' && o.warning ? 'max-w-lg' : undefined}
+      <DialogContent aria-describedby={undefined} className={o.kind === 'confirm' && o.warning ? 'glow-frame max-w-lg' : undefined}
         onOpenAutoFocus={e => { e.preventDefault(); (o.kind === 'prompt' ? input.current : okButton.current)?.focus(); input.current?.select(); }}>
         <form onSubmit={e => { e.preventDefault(); accept(); }} className="flex flex-col gap-4">
           {o.kind === 'confirm' && o.warning ? (

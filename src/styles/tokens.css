@@ -118,6 +118,12 @@ input[type="range"]:hover::-webkit-slider-thumb, input[type="range"]:active::-we
 .chip-ok, .glow-ok { --chip: #2FA35A; }
 .chip-warn, .glow-warn { --chip: #D49A12; }
 .chip-muted { --chip: var(--muted); box-shadow: none; }
+/* A warning dialog (ロックを解除できなくなります): the same red light, larger, on the dialog's edge. */
+.glow-frame {
+  --chip: #E0453F;
+  border-color: color-mix(in srgb, var(--chip) 55%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--chip) 12%, transparent), 0 0 24px -4px color-mix(in srgb, var(--chip) 45%, transparent);
+}
 
 /* Combos of keys apart (KeymapView): a tinted tag with a dashed edge; all of a combo's tags (and a label between keys) filled and its keys
  * framed while one is pointed at. */
