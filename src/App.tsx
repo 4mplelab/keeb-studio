@@ -117,6 +117,15 @@ export function App() {
   // "保存しました" for a moment after saving; otherwise the save bar shows only while something is unsaved.
   const [justSaved, setJustSaved] = useState(false);
   useEffect(() => { if (!justSaved) return; const id = setTimeout(() => setJustSaved(false), 3000); return () => clearTimeout(id); }, [justSaved]);
+  // Saving or discarding runs several requests (the unlock check reads every combo, then each module saves): the save
+  // button waits for all of them, so it cannot be pressed again halfway (two saves at once lost the connection).
+  const [saving, setSaving] = useState(false);
+  const savingNow = useRef(false);
+  const once = (work: () => Promise<void>) => async () => {
+    if (savingNow.current) return;
+    savingNow.current = true; setSaving(true);
+    try { await work(); } finally { savingNow.current = false; setSaving(false); }
+  };
   const hasKeyboard = !!snapshot;
   useEffect(() => { if (!hasKeyboard) setTrackpadOpen(false); else if (page === 'trackpad') setTrackpadOpen(true); }, [page, hasKeyboard]); // closed with the keyboard
   const [comboList, setComboList] = useState<Combo[]>([]);
@@ -428,7 +437,7 @@ export function App() {
   const pinned = page === 'keymap' && panelDock === 'bottom' && wide && tall;
   // The editor's own switch for where it opens; narrow screens always have it below the keyboard.
   const dockSwitch = {value: panelDock, options: wide ? undefined : ['bottom', 'dialog'] as typeof dock[], onPick: (d: typeof dock) => { setDock(d); store('panel', d); }};
-  const unsavedAny = edit.unsaved || runtime.dirty.length > 0 || padChanges.count > 0 || moduleChanges.pending.length > 0 || moduleSettings.unsaved, busyAny = edit.busy || padChanges.busy || moduleChanges.busy || moduleSettings.busy;
+  const unsavedAny = edit.unsaved || runtime.dirty.length > 0 || padChanges.count > 0 || moduleChanges.pending.length > 0 || moduleSettings.unsaved, busyAny = saving || edit.busy || padChanges.busy || moduleChanges.busy || moduleSettings.busy;
   // Out of the way while there is nothing to save: only while something is unsaved, saving, or just saved.
   // In the header on every page, always (enabled only while something is unsaved).
   const saveBar = connected;
@@ -450,7 +459,7 @@ export function App() {
         save={saveBar ? <SaveBar changes={edit.changes} layerChanges={[...edit.layerChanges, ...runtime.dirty.map(k => t`${{combo: t('コンボ'), macro: t('マクロ'), tapdance: t('タップダンス'), holdTap: t('長押しの判定時間'), statusLed: 'LED', connection: t('接続の設定'), power: t('省電力')}[k]}の変更`),
                 ...(padChanges.count > 0 ? [t`トラックパッドの設定（${padChanges.count} 項目）`] : []), ...moduleChanges.labels, ...moduleSettings.labels]}
               unsaved={unsavedAny} fromKeyboard={edit.fromKeyboard} busy={busyAny} justSaved={justSaved && !unsavedAny}
-              onSave={async () => { try {
+              onSave={once(async () => { try {
                 // Studio Unlock that no key, combo or tap dance can reach after saving: the next connection could not be unlocked.
                 if (edit.unsaved || runtime.dirty.some(k => k === 'combo' || k === 'tapdance')) {
                   const extras: UnlockExtras = {};
@@ -471,8 +480,8 @@ export function App() {
                 if (padChanges.count > 0) { const why = await pad.current?.save(); if (why) { setError(t`トラックパッドの設定を保存できませんでした：${why}`); return; } }
                 if (moduleSettings.unsaved) { const why = await moduleSettings.save(); if (why) { setError(t`モジュールの設定を保存できませんでした：${why}`); return; } }
                 setJustSaved(true);
-              } catch (e) { setError((e as Error).message); } }}
-              onDiscard={async () => { try { if (edit.unsaved) await edit.discard(); await runtime.discard(); if (padChanges.count > 0) pad.current?.revert(); moduleChanges.revert(); if (moduleSettings.unsaved) await moduleSettings.discard(); } catch (e) { setError((e as Error).message); } }}
+              } catch (e) { setError((e as Error).message); } })}
+              onDiscard={once(async () => { try { if (edit.unsaved) await edit.discard(); await runtime.discard(); if (padChanges.count > 0) pad.current?.revert(); moduleChanges.revert(); if (moduleSettings.unsaved) await moduleSettings.discard(); } catch (e) { setError((e as Error).message); } })}
               describe={c => { const p = keyPlace(snapshot.keys, c.position); return {
                 where: easy ? t`レイヤー ${layerNo(c.layerId)} ・ ${p.half} ${p.row} 段目 ${p.col} 番目` : `layer ${layerNo(c.layerId)} ・ position ${c.position}`,
                 before: label(c.before), after: label(c.after)}; }} /> : undefined} />

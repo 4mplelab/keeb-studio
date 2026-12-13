@@ -36,7 +36,26 @@ export const pointerSetters = {
   tempLayerOff: (id: number, ms: number) => [{setTempLayerDeactivationDelay: {id, deactivationDelayMs: ms}}],
 };
 
-/** Layer bit of a layer id (bit i = layer i). */
-export const layerBit = (layerId: number) => (1 << layerId) >>> 0;
-/** Layer ids in a bitmask. */
+/** Bit i of a mask (bit i = layer i). */
+export const layerBit = (i: number) => (1 << i) >>> 0;
+/** Bits set in a mask. */
 export const layersOf = (mask: number) => Array.from({length: 32}, (_, i) => i).filter(i => (mask >>> i) & 1);
+
+/*
+ * The processor's active layers count layers by their place in the list (index), not by layer id:
+ * the firmware turns bit i into a layer with zmk_keymap_layer_index_to_id(i). They differ once a
+ * layer is moved or removed (Studio gives a new layer the lowest free id, wherever it is placed).
+ * `layers` is the keymap's list in its current order.
+ */
+/** Bit 31: past any keymap's layers, so no layer (0 would mean every layer). */
+const NO_LAYER = layerBit(31);
+/** The id of the first layer in the mask, or undefined if it names no layer. */
+export const maskLayer = (mask: number, layers: {id: number}[]) => {
+  const i = layersOf(mask).find(i => i < layers.length);
+  return i === undefined ? undefined : layers[i].id;
+};
+/** The mask for one layer id, or for no layer. */
+export const layerMask = (id: number | undefined, layers: {id: number}[]) => {
+  const i = id === undefined ? -1 : layers.findIndex(l => l.id === id);
+  return i < 0 ? NO_LAYER : layerBit(i);
+};

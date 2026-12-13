@@ -2,7 +2,7 @@ import {useEffect, useState, type ReactNode} from 'react';
 import {Pick} from './ui/select';
 import type {SettingsClient, ZmkBehavior, ZmkBinding} from '@4mplelab/keebline-zmk';
 import type {Slot} from '../lib/definitions';
-import {layerBit, layersOf, pointerSetters} from '../lib/pointer';
+import {layerMask, maskLayer, pointerSetters} from '../lib/pointer';
 import type {ModuleSettings} from '../lib/use-module-settings';
 import type {Notation} from '../lib/roles';
 import {KeyEditor} from './KeyEditor';
@@ -156,7 +156,7 @@ function PointerSettings(p: Props) {
   };
   const percent = (x: {scaleMultiplier: number; scaleDivisor: number}) => Math.round(x.scaleMultiplier * 100 / Math.max(1, x.scaleDivisor));
   const base = names.scrollDivisor ?? 60;
-  const scrollLayer = scroll ? layersOf(scroll.activeLayers).find(id => p.layers.some(l => l.id === id)) : undefined;
+  const scrollLayer = scroll ? maskLayer(scroll.activeLayers, p.layers) : undefined;
   return (
     <div className="flex flex-wrap items-start gap-5">
       <Group title={t('ポインター')} sub={t('画面の矢印の動き')}>
@@ -167,7 +167,7 @@ function PointerSettings(p: Props) {
       {scroll && (
         <Group title={t('スクロール')} sub={t('ボールでページを動かすとき')}>
           <Row title={t('スクロールにするレイヤー')} sub={t('このレイヤーの間は、ボールがスクロールになります')}>
-            <LayerSelect layers={p.layers} value={scrollLayer} none={t('使わない')} onPick={id => void send(pointerSetters.activeLayers(scroll.id, layerBit(id ?? unusedLayer(p.layers))))} />
+            <LayerSelect layers={p.layers} value={scrollLayer} none={t('使わない')} onPick={id => void send(pointerSetters.activeLayers(scroll.id, layerMask(id, p.layers)))} />
           </Row>
           <Row title={t('スクロールの速さ')} sub={t('100% が出荷時の速さ')}>
             <NumberField value={Math.round(base * 100 / Math.max(1, scroll.scaleDivisor) * scroll.scaleMultiplier)} min={10} max={400} step={10} unit="%"
@@ -193,9 +193,6 @@ function PointerSettings(p: Props) {
     </div>
   );
 }
-
-/** A layer id the keymap does not use: the scroll processor is then active on no layer. */
-const unusedLayer = (layers: {id: number}[]) => { for (let i = 0; i < 32; i++) if (!layers.some(l => l.id === i)) return i; return 31; };
 
 function Muted({children}: {children: ReactNode}) { return <p className="text-sm text-muted">{children}</p>; }
 function Group({title, sub, children}: {title: string; sub: string; children: ReactNode}) {
