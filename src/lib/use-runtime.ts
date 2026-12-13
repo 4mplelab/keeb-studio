@@ -78,12 +78,28 @@ export function useRuntime(settings: ((kind: SettingsKind) => SettingsClient | n
   }, []);
   /** The staged (unsaved) value of `key`, to show over what was read from the keyboard; undefined when none. */
   const pending = useCallback((kind: RuntimeKind, key: string) => staged.current.get(`${kind}:${key}`)?.value, []);
+  // Macros / tap dances made since the last save ("macro:3" → how to remove it from the keyboard): 破棄 removes them
+  // (the macro module's discard keeps made ones, empty). One deleted before saving is deleted at once (dropped()).
+  const created = useRef(new Map<string, () => Promise<unknown>>());
+  /** A macro (slot) or tap dance (index) was made on the keyboard; `remove` deletes it there. */
+  const create = useCallback((kind: RuntimeKind, id: number, remove: () => Promise<unknown>) => {
+    invalidate(kind); created.current.set(`${kind}:${id}`, remove); setTick(n => n + 1);
+  }, [invalidate]);
+  /** Made since the last save: deleting it needs no 「キーボードに保存」. */
+  const isNew = useCallback((kind: RuntimeKind, id: number) => created.current.has(`${kind}:${id}`), []);
+  /** A new one was deleted from the keyboard: it and its changes ("macro:3:steps") are nothing to save any more. */
+  const dropped = useCallback((kind: RuntimeKind, id: number) => {
+    created.current.delete(`${kind}:${id}`);
+    for (const key of [...values.current.keys()]) if (key.startsWith(`${kind}:${id}:`)) values.current.delete(key);
+    invalidate(kind); setTick(n => n + 1);
+  }, [invalidate]);
   const kinds = (['combo', 'macro', 'tapdance', 'holdTap', 'statusLed', 'connection', 'power'] as const).filter(kind =>
-    forced.includes(kind) || [...values.current.values()].some(v => v.kind === kind && v.saved !== v.now)).join();
+    forced.includes(kind) || [...created.current.keys()].some(e => e.startsWith(`${kind}:`))
+    || [...values.current.values()].some(v => v.kind === kind && v.saved !== v.now)).join();
   const dirty = useMemo(() => (kinds ? kinds.split(',') as RuntimeKind[] : []), [kinds]);
-  const clear = () => { setForced([]); values.current.clear(); drafts.current.clear(); staged.current.clear(); setTick(n => n + 1); };
+  const clear = () => { setForced([]); values.current.clear(); created.current.clear(); drafts.current.clear(); staged.current.clear(); setTick(n => n + 1); };
   // Everything touched is saved or discarded (also kinds changed back), so the keyboard matches what was saved.
-  const touched = () => [...new Set<RuntimeKind>([...forced, ...[...values.current.values()].map(v => v.kind)])];
+  const touched = () => [...new Set<RuntimeKind>([...forced, ...[...values.current.values()].map(v => v.kind), ...[...created.current.keys()].map(e => e.split(':')[0] as RuntimeKind)])];
   const save = useCallback(async () => {
     for (const kind of touched()) {
       if (STAGED.includes(kind)) continue;
@@ -94,13 +110,14 @@ export function useRuntime(settings: ((kind: SettingsKind) => SettingsClient | n
     invalidate(); clear(); history.clear(); setVersion(v => v + 1);
   }, [forced, clients]); // eslint-disable-line react-hooks/exhaustive-deps
   const discard = useCallback(async () => {
+    for (const remove of created.current.values()) await remove();
     // Staged kinds sent nothing to the keyboard: dropping them is enough.
     for (const kind of touched()) if (!STAGED.includes(kind)) await clients[kind as keyof typeof clients]?.call(discardRequest[kind as keyof typeof discardRequest]);
     invalidate(); clear(); history.clear(); setVersion(v => v + 1);
   }, [forced, clients]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The pages read again (after 元に戻す・やり直す wrote a value back, maybe from another page). */
   const reload = useCallback(() => setVersion(v => v + 1), []);
-  return {clients, dirty, edits, mark, change, save, discard, version, cached, invalidate, reload, draft, setDraft, stage, unstage, pending};
+  return {clients, dirty, edits, mark, create, isNew, dropped, change, save, discard, version, cached, invalidate, reload, draft, setDraft, stage, unstage, pending};
 }
 
 /** JSON with sorted keys, to compare values whatever order their fields were built in. */

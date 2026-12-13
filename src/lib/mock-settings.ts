@@ -90,6 +90,7 @@ export function mockSettings(): Record<string, Handler> {
       if (kind === 'listMacros') return {type: kind, value: {macros: macros.map(m => ({slot: m.slot, name: m.name, encodedSize: size(m), hasUnsavedChanges: false})), maxMacroBytes: 256, maxNameLength: 24}};
       if (kind === 'getMacroGlobalSettings') return {type: kind, value: {settings: {tapMs: macroTapMs, maxEntries: 8, keyPressBehaviorId: 1, poolBytesTotal: 1024, poolBytesUsed: macros.reduce((n, m) => n + size(m) + m.name.length, 0)}}};
       if (kind === 'getMacro') { const m = macros.find(x => x.slot === r.slot); return m ? {type: kind, value: {macro: {...m, encodedSize: size(m)}}} : {type: 'error', value: {message: 'no macro'}}; }
+      if (kind === 'createMacro' && macros.some(m => m.name === r.name)) return {type: 'error', value: {message: 'Macro already exists'}};
       if (kind === 'createMacro') { const slot = [0, 1, 2, 3, 4, 5, 6, 7].find(i => !macros.some(m => m.slot === i)); macros.push({slot, name: r.name, steps: []}); return ok(); }
       if (kind === 'deleteMacro') { macros = macros.filter(m => m.name !== r.name); savedMacros = savedMacros.filter(m => m.name !== r.name); return ok(); }
       if (kind === 'renameMacro') { const m = macros.find(x => x.name === r.oldName); if (m) m.name = r.newName; return ok(); }
@@ -97,7 +98,8 @@ export function mockSettings(): Record<string, Handler> {
       if (kind === 'setMacroStep') { const m = macros.find(x => x.slot === r.slot); m.steps[r.stepIndex] = r.step; return ok(); }
       if (kind === 'setTapMs') { macroTapMs = r.tapMs; return ok(); }
       if (kind === 'saveMacros') { savedMacros = structuredClone(macros); return ok(); }
-      if (kind === 'discardMacros') { macros = structuredClone(savedMacros); return ok(); }
+      // like the module: a macro made since the save is kept, empty (only deleteMacro removes it)
+      if (kind === 'discardMacros') { macros = [...structuredClone(savedMacros), ...macros.filter(m => !savedMacros.some(x => x.slot === m.slot)).map(m => ({...m, steps: []}))]; return ok(); }
       return ok();
     },
     cormoran__runtime_tapdance: request => {
@@ -105,6 +107,7 @@ export function mockSettings(): Record<string, Handler> {
       if (kind === 'getGlobal') return {type: 'global', value: {intervalMs: 200, maxEntries: 16, usedEntries: tds.length, maxNameLength: 24}};
       if (kind === 'list') return {type: kind, value: {entries: tds.map(t => ({index: t.index, name: t.name})), hasMore: false}};
       if (kind === 'get') { const t = tds.find(x => x.index === r.index); return {type: 'state', value: {...t, intervalMs: 200}}; }
+      if (kind === 'create' && tds.some(t => t.name === r.name)) return {type: 'error', value: {message: 'Tap dance already exists'}};
       if (kind === 'create') { const index = Array.from({length: 16}, (_, i) => i).find(i => !tds.some(t => t.index === i)); tds.push({index, name: r.name, config: {}}); return ok(); }
       if (kind === 'set') { const t = tds.find(x => x.index === r.index); t.config[['singleBinding', 'doubleBinding', 'tripleBinding'][r.tapCount - 1]] = r.binding; return ok(); }
       if (kind === 'rename') { const t = tds.find(x => x.index === r.index); t.name = r.name; return ok(); }

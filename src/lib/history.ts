@@ -6,7 +6,8 @@ import {useSyncExternalStore} from 'react';
  * old (or new) value back to the keyboard itself; it keeps working after its page is closed.
  * Settings written to the keyboard at once (connections) are not recorded.
  */
-export interface Step {undo: () => Promise<unknown>; redo: () => Promise<unknown>}
+/** `tag` names what the step writes to ("macro:3"), so the steps can be dropped when that is deleted. */
+export interface Step {undo: () => Promise<unknown>; redo: () => Promise<unknown>; tag?: string}
 
 let done: Step[] = [], undone: Step[] = [], running = false, version = 0;
 const listeners = new Set<() => void>();
@@ -16,6 +17,8 @@ export const history = {
   record(step: Step) { if (running) return; done = [...done, step]; undone = []; changed(); },
   /** After saving or on a new connection: what is on the keyboard is the new starting point. */
   clear() { done = []; undone = []; changed(); },
+  /** Drop the steps of something deleted from the keyboard (they would write to what is no longer there). */
+  forget(tag: string) { done = done.filter(s => s.tag !== tag); undone = undone.filter(s => s.tag !== tag); changed(); },
   async undo() { await move(done, s => s.undo(), s => { done = done.slice(0, -1); undone = [...undone, s]; }); },
   async redo() { await move(undone, s => s.redo(), s => { undone = undone.slice(0, -1); done = [...done, s]; }); },
 };
@@ -28,8 +31,8 @@ async function move(from: Step[], apply: (s: Step) => Promise<unknown>, after: (
 }
 
 /** Records the undo of a change from `before` to `after`, made by `apply` (which must not record itself). */
-export function undoable<T>(apply: (value: T) => Promise<unknown>, before: T, after: T) {
-  history.record({undo: () => apply(before), redo: () => apply(after)});
+export function undoable<T>(apply: (value: T) => Promise<unknown>, before: T, after: T, tag?: string) {
+  history.record({undo: () => apply(before), redo: () => apply(after), tag});
 }
 
 export function useHistory() {

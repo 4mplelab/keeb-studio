@@ -258,12 +258,12 @@ export function App() {
     if (status?.state !== 'ready' || (!tapdance && !macro)) { setEntryNames({rtd: new Map(), rmacro: new Map()}); return; }
     let live = true;
     (async () => {
-      const tds = tapdance ? (await runtime.cached('tapdance:list', () => readTapDances(tapdance))).list.map(x => [x.index, x.name] as const) : [];
-      const mcs = macro ? (await runtime.cached('macro:list', () => readMacros(macro))).macros.map(x => [x.slot, x.name] as const) : [];
+      const tds = tapdance ? (await runtime.cached('tapdance:list', () => readTapDances(tapdance))).list.filter(x => !runtime.pending('tapdance', `delete:${x.index}`)).map(x => [x.index, x.name] as const) : [];
+      const mcs = macro ? (await runtime.cached('macro:list', () => readMacros(macro))).macros.filter(x => !runtime.pending('macro', `delete:${x.slot}`)).map(x => [x.slot, x.name] as const) : [];
       if (live) setEntryNames({rtd: new Map(tds), rmacro: new Map(mcs)});
     })().catch(() => { /* labels only */ });
     return () => { live = false; };
-  }, [runtime.clients, runtime.version, runtime.dirty, status?.state]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [runtime.clients, runtime.version, runtime.dirty, runtime.edits, status?.state]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     setNotices([]);
     const info = clientOf('deviceInfo'), fw = definition?.firmware;

@@ -213,14 +213,15 @@ function Combos(p: Props & {onCount: (n: number) => void}) {
 function Macros(p: Props & {onCount: (n: number) => void} & Want) {
   const ask = useAsk();
   const client = p.runtime.clients.macro;
-  const [state, setState] = useState<{macros: MacroSummary[]; limits: MacroLimits} | null>(null);
+  // total: all on the keyboard, also those deleted until saved (they still take a place)
+  const [state, setState] = useState<{macros: MacroSummary[]; limits: MacroLimits; total: number} | null>(null);
   const [pick, setPick] = useState<number | null>(null);
   const [steps, setSteps] = useState<MacroStep[] | null>(null);
   const [error, setError] = useState('');
   const load = useCallback(async () => {
     if (!client) return;
     // Macros deleted but not saved yet are not shown (the keyboard deletes them on 「キーボードに保存」).
-    try { const read = await p.runtime.cached('macro:list', () => readMacros(client)); setState({...read, macros: read.macros.filter(m => !p.runtime.pending('macro', `delete:${m.name}`))}); setError(''); } catch (e) { setError((e as Error).message); }
+    try { const read = await p.runtime.cached('macro:list', () => readMacros(client)); setState({...read, total: read.macros.length, macros: read.macros.filter(m => !p.runtime.pending('macro', `delete:${m.slot}`))}); setError(''); } catch (e) { setError((e as Error).message); }
   }, [client]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load, p.runtime.version]);
   useEffect(() => { if (state) p.onCount(state.macros.length); }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -248,12 +249,19 @@ function Macros(p: Props & {onCount: (n: number) => void} & Want) {
     setSteps(next);
     const slot = current.slot, before = steps;
     const apply = async (s: MacroStep[] | null) => { if (!s) return; await writeMacroSteps(client, slot, s); p.runtime.change('macro', `${slot}:steps`, s, s); p.runtime.reload(); };
-    try { await writeMacroSteps(client, slot, next); p.runtime.change('macro', `${slot}:steps`, steps, next); undoable(apply, before, next); setError(''); await load(); }
+    try { await writeMacroSteps(client, slot, next); p.runtime.change('macro', `${slot}:steps`, steps, next); undoable(apply, before, next, `macro:${slot}`); setError(''); await load(); }
     catch (e) { setError(/pool/i.test((e as Error).message) ? t('マクロ全体の容量がいっぱいです。ほかのマクロを短くするか、削除してください。') : (e as Error).message); }
   };
   const add = async () => {
-    const name = freeName(t('マクロ'), state.macros.map(m => m.name));
-    try { await createMacro(client, name); p.runtime.mark('macro'); const fresh = await readMacros(client); setState(fresh); setPick(fresh.macros.find(m => m.name === name)?.slot ?? null); }
+    try {
+      // a deleted one stays on the keyboard until saved, keeping its name (names must differ)
+      const name = freeName(t('マクロ'), (await p.runtime.cached('macro:list', () => readMacros(client))).macros.map(m => m.name));
+      await createMacro(client, name); const fresh = await readMacros(client), slot = fresh.macros.find(m => m.name === name)?.slot ?? null;
+      // removed by its slot: it may be renamed before 破棄
+      if (slot !== null) p.runtime.create('macro', slot, async () => { const now = (await readMacros(client)).macros.find(m => m.slot === slot); if (now) await deleteMacro(client, now.name); });
+      else p.runtime.mark('macro');
+      setState({...fresh, total: fresh.macros.length, macros: fresh.macros.filter(m => !p.runtime.pending('macro', `delete:${m.slot}`))}); setPick(slot);
+    }
     catch (e) { setError((e as Error).message); }
   };
   const kp = p.behaviors.find(b => b.alias === 'kp');
@@ -270,7 +278,7 @@ function Macros(p: Props & {onCount: (n: number) => void} & Want) {
               <span className="font-medium">{m.name}</span><span className="ml-auto text-help text-muted">{t`${m.size} バイト`}</span>
             </Row>
           ))}
-          <Row muted onClick={() => void add()} disabled={state.macros.length >= state.limits.maxEntries}>{t`＋ マクロを追加（あと ${Math.max(0, state.limits.maxEntries - state.macros.length)} 個）`}</Row>
+          <Row muted onClick={() => void add()} disabled={state.total >= state.limits.maxEntries}>{t`＋ マクロを追加（あと ${Math.max(0, state.limits.maxEntries - state.total)} 個）`}</Row>
           <span className="px-2 pt-1 text-help text-muted">{t`全体の容量：${state.limits.poolUsed} / ${state.limits.poolTotal} バイト`}</span>
         </List>
         <Detail>
@@ -279,7 +287,7 @@ function Macros(p: Props & {onCount: (n: number) => void} & Want) {
               <NameTitle key={current.slot} name={current.name} maxBytes={state.limits.maxName} taken={state.macros.filter(m => m !== current).map(m => m.name)} onError={setError}
                 onRename={async name => { const slot = current.slot, was = current.name;
                   const rename = async (from: string, to: string) => { await renameMacro(client, from, to); p.runtime.change('macro', `${slot}:name`, from, to); p.runtime.reload(); };
-                  try { await renameMacro(client, was, name); p.runtime.change('macro', `${slot}:name`, was, name); history.record({undo: () => rename(name, was), redo: () => rename(was, name)}); setError(''); await load(); } catch (e) { setError((e as Error).message); } }} />
+                  try { await renameMacro(client, was, name); p.runtime.change('macro', `${slot}:name`, was, name); history.record({undo: () => rename(name, was), redo: () => rename(was, name), tag: `macro:${slot}`}); setError(''); await load(); } catch (e) { setError((e as Error).message); } }} />
               <span className={`text-help ${size > state.limits.maxBytes ? 'text-accent-text' : 'text-muted'}`}>{t`${size} / ${state.limits.maxBytes} バイト`}</span>
             </div>
             <div className="flex flex-col gap-2">
@@ -304,7 +312,14 @@ function Macros(p: Props & {onCount: (n: number) => void} & Want) {
               <span className="text-help text-muted">{t('「押して離す」と「文字をまとめて入力」で、キーを押している時間。すべてのマクロで共通です')}</span>
             </label>
             <div className="flex flex-wrap gap-2.5">
-              <Button danger onClick={async () => { if (!(await ask.confirm({title: t`マクロ「${current.name}」を削除しますか？`, body: t('「キーボードに保存」でキーボードから消えます（それまでは「破棄」で戻せます）。割り当てたキーは何もしなくなります。'), ok: t('削除する'), danger: true}))) return; const name = current.name; p.runtime.stage('macro', `delete:${name}`, false, true, () => deleteMacro(client, name)); setPick(null); setState(s => s && {...s, macros: s.macros.filter(m => m.name !== name)}); }}>{t('このマクロを削除')}</Button>
+              <Button danger onClick={async () => {
+                const {name, slot} = current, made = p.runtime.isNew('macro', slot);
+                if (!(await ask.confirm({title: t`マクロ「${name}」を削除しますか？`, body: made ? t('キーボードからすぐ消え、破棄では戻せません。割り当てたキーは何もしなくなります。') : t('「キーボードに保存」でキーボードから消えます（それまでは「破棄」で戻せます）。割り当てたキーは何もしなくなります。'), ok: t('削除する'), danger: true}))) return;
+                setPick(null);
+                // made since the last save: delete it now (nothing to save), freeing its place
+                if (made) { try { await deleteMacro(client, name); p.runtime.dropped('macro', slot); history.forget(`macro:${slot}`); await load(); } catch (e) { setError((e as Error).message); } return; }
+                p.runtime.stage('macro', `delete:${slot}`, false, true, () => deleteMacro(client, name)); setState(s => s && {...s, macros: s.macros.filter(m => m.slot !== slot)});
+              }}>{t('このマクロを削除')}</Button>
             </div>
             <Assign {...p} assign={assign} behavior={rmacro} what={t('マクロ')} />
           </>}
@@ -383,11 +398,15 @@ function TapDances(p: Props & {onCount: (n: number) => void} & Want) {
     if (!current) return;
     const index = current.index, was = current.taps[count];
     const apply = async (x: ZmkBinding | null) => { if (!x) return; await setTap(client, index, (count + 1) as 1 | 2 | 3, x); p.runtime.change('tapdance', `${index}:${count}`, x, x); p.runtime.reload(); };
-    try { await setTap(client, index, (count + 1) as 1 | 2 | 3, b); p.runtime.change('tapdance', `${index}:${count}`, was, b); undoable(apply, was, b); await load(); } catch (e) { setError((e as Error).message); }
+    try { await setTap(client, index, (count + 1) as 1 | 2 | 3, b); p.runtime.change('tapdance', `${index}:${count}`, was, b); undoable(apply, was, b, `tapdance:${index}`); await load(); } catch (e) { setError((e as Error).message); }
   };
   const add = async () => {
-    const name = freeName(t('タップダンス'), state.list.map(x => x.name));
-    try { await createTapDance(client, name); p.runtime.mark('tapdance'); const fresh = await readTapDances(client); setState(fresh); setPick(fresh.list.find(t => t.name === name)?.index ?? null); }
+    try {
+      const name = freeName(t('タップダンス'), (await p.runtime.cached('tapdance:list', () => readTapDances(client))).list.map(x => x.name));
+      await createTapDance(client, name); const fresh = await readTapDances(client), index = fresh.list.find(t => t.name === name)?.index ?? null;
+      if (index !== null) p.runtime.create('tapdance', index, () => deleteTapDance(client, index)); else p.runtime.mark('tapdance');
+      setState({...fresh, list: fresh.list.filter(x => !p.runtime.pending('tapdance', `delete:${x.index}`))}); setPick(index);
+    }
     catch (e) { setError((e as Error).message); }
   };
   return (
@@ -409,7 +428,7 @@ function TapDances(p: Props & {onCount: (n: number) => void} & Want) {
             <NameTitle key={current.index} name={current.name} maxBytes={state.limits.maxName} taken={state.list.filter(x => x !== current).map(x => x.name)} onError={setError}
               onRename={async name => { const index = current.index, was = current.name;
                 const rename = async (to: string) => { await renameTapDance(client, index, to); p.runtime.change('tapdance', `${index}:name`, to, to); p.runtime.reload(); };
-                try { await renameTapDance(client, index, name); p.runtime.change('tapdance', `${index}:name`, was, name); undoable(rename, was, name); setError(''); await load(); } catch (e) { setError((e as Error).message); } }} />
+                try { await renameTapDance(client, index, name); p.runtime.change('tapdance', `${index}:name`, was, name); undoable(rename, was, name, `tapdance:${index}`); setError(''); await load(); } catch (e) { setError((e as Error).message); } }} />
             {current.broken ? (
               <p className="rounded-md border border-dashed border-[#D9930D] px-3 py-2 text-[13px] leading-relaxed">
                 {t('このタップダンスは、いまの FW で読めません。前の FW の設定が残っているかもしれません。')}<br />
@@ -434,7 +453,13 @@ function TapDances(p: Props & {onCount: (n: number) => void} & Want) {
             </div>}
             <span className="text-help leading-relaxed text-muted">{t('続けて押したとみなす間隔は、全体の設定を使います。')}<br />{t('（判定時間：')}{state.limits.intervalMs} ms）</span>
             <div className="flex flex-wrap gap-2.5">
-              <Button danger onClick={async () => { if (!(await ask.confirm({title: t`タップダンス「${current.name}」を削除しますか？`, body: t('「キーボードに保存」でキーボードから消えます（それまでは「破棄」で戻せます）。割り当てたキーは何もしなくなります。'), ok: t('削除する'), danger: true}))) return; const index = current.index; p.runtime.stage('tapdance', `delete:${index}`, false, true, () => deleteTapDance(client, index)); setPick(null); setState(s => s && {...s, list: s.list.filter(x => x.index !== index)}); }}>{t('このタップダンスを削除')}</Button>
+              <Button danger onClick={async () => {
+                const index = current.index, made = p.runtime.isNew('tapdance', index);
+                if (!(await ask.confirm({title: t`タップダンス「${current.name}」を削除しますか？`, body: made ? t('キーボードからすぐ消え、破棄では戻せません。割り当てたキーは何もしなくなります。') : t('「キーボードに保存」でキーボードから消えます（それまでは「破棄」で戻せます）。割り当てたキーは何もしなくなります。'), ok: t('削除する'), danger: true}))) return;
+                setPick(null);
+                if (made) { try { await deleteTapDance(client, index); p.runtime.dropped('tapdance', index); history.forget(`tapdance:${index}`); await load(); } catch (e) { setError((e as Error).message); } return; }
+                p.runtime.stage('tapdance', `delete:${index}`, false, true, () => deleteTapDance(client, index)); setState(s => s && {...s, list: s.list.filter(x => x.index !== index)});
+              }}>{t('このタップダンスを削除')}</Button>
             </div>
             <Assign {...p} assign={assign} behavior={rtd} what={t('タップダンス')} />
           </>}
