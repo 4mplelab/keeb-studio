@@ -1319,5 +1319,6 @@
  "この変更を保存すると、Studio のロック解除のキーを押せなくなります。": "After this change is saved, the Studio unlock key can no longer be pressed.",
  "この変更を保存すると、Studio のロック解除のキーがある「{0}」へ移動できなくなります。": "After this change is saved, no key goes to \"{0}\", the layer with the Studio unlock key.",
  "次につないだとき、ロックを解除できず、設定を変えられなくなります。": "The next time you connect, you cannot unlock the keyboard or change its settings.",
- "元に戻すには、設定を消す FW を書き込む必要があります。": "To recover, you need to flash the settings-reset firmware."
+ "元に戻すには、設定を消す FW を書き込む必要があります。": "To recover, you need to flash the settings-reset firmware.",
+ "コピー": "Copy"
 }

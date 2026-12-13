@@ -722,9 +722,18 @@ function useTiming() {
     const now = performance.now(), row = `+${Math.round(now - t0.current)} ms（${Math.round(now - last.current)}）${e.message}${e.request ? ` ${e.request}` : ''}${e.elapsedMs !== undefined ? ` ${e.elapsedMs} ms` : ''}`;
     last.current = now; console.info('[timing]', row); setRows(r => [...r, row]);
   }, [on]);
-  const start = useCallback((kind: string) => { t0.current = last.current = performance.now(); setRows([t`0 ms ${kind} ボタン`]); }, []);
-  const panel = on && rows.length ? (
-    <pre className="fixed bottom-20 left-4 z-30 max-h-[60vh] overflow-y-auto rounded border border-line bg-panel p-3 text-[11px] leading-relaxed shadow-lg">{rows.join('\n')}</pre>
+  // Folded to one line by default (it stays over the page); × hides it until the next connection.
+  const [open, setOpen] = useState(false), [hidden, setHidden] = useState(false);
+  const start = useCallback((kind: string) => { t0.current = last.current = performance.now(); setRows([t`0 ms ${kind} ボタン`]); setHidden(false); }, []);
+  const panel = on && rows.length && !hidden ? (
+    <div className="fixed bottom-4 left-4 z-30 max-w-[calc(100%-32px)] rounded border border-line bg-panel text-[11px] shadow-lg">
+      <div className="flex items-center gap-3 px-3 py-1.5">
+        <button onClick={() => setOpen(o => !o)} className="flex-1 truncate text-left">{open ? '▾' : '▸'} {rows[rows.length - 1]}</button>
+        <button onClick={() => void navigator.clipboard?.writeText(rows.join('\n'))} className="text-muted hover:text-text">{t('コピー')}</button>
+        <button onClick={() => setHidden(true)} aria-label={t('閉じる')} className="text-muted hover:text-text">×</button>
+      </div>
+      {open && <pre className="max-h-[50vh] overflow-y-auto border-t border-line px-3 py-2 leading-relaxed">{rows.join('\n')}</pre>}
+    </div>
   ) : null;
   return {log, start, panel};
 }
