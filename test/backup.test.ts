@@ -63,3 +63,14 @@ test('restoring hands the trackball settings to the app (kept until saved) inste
   // Nothing written to the keyboard yet.
   assert.notEqual((await to.pointer!.call({getInputProcessor: {id: 0}})).value.processor.scaleMultiplier, 150);
 });
+
+test('the backup reads only the encoders the firmware has (LisM: one sensor, two module slots)', async () => {
+  const encoder = {call: async (r: Record<string, any>) => {
+    if (r.getSensors) return {value: {sensors: [{index: 0, name: 'encoder'}]}};
+    if (r.getAllLayerBindings?.sensorIndex === 0) return {value: {bindings: [{layer: 0, cwBinding: {behaviorId: 1, param1: 0x70004}, ccwBinding: {behaviorId: 1, param1: 0x70005}}]}};
+    throw new Error('Failed to process request');
+  }} as never;
+  const s = {...keyboard(), combo: null, macro: null, tapdance: null, pointer: null, encoder, sensors: [0, 1]};
+  const b = await collect(s, new Set(['modules']));
+  assert.deepEqual(b.encoders?.map(e => e.sensor), [0]);
+});

@@ -5,7 +5,7 @@ import {
   writeCombo, writeMacroSteps, type Combo, type MacroStep,
 } from './runtime-behaviors.ts';
 import {listProcessors, pointerSetters, type Processor} from './pointer.ts';
-import {readRotations, writeRotation} from './encoder.ts';
+import {readRotations, readSensors, writeRotation} from './encoder.ts';
 import {t} from './i18n.ts';
 
 /*
@@ -60,7 +60,10 @@ export async function collect(s: Sources, parts: Set<Part>): Promise<Backup> {
   if (parts.has('timing')) b.timing = {comboMs: s.combo ? (await readComboSettings(s.combo)).timeoutMs : undefined, tapMs: s.tapdance ? (await readTapDances(s.tapdance)).limits.intervalMs : undefined};
   if (parts.has('modules')) {
     if (s.pointer) b.pointer = (await listProcessors(s.pointer)).map(({id: _id, ...p}) => p);
-    if (s.encoder) { b.encoders = []; for (const sensor of s.sensors) b.encoders.push({sensor, layers: (await readRotations(s.encoder, sensor)).map(r => ({layer: r.layer, cw: {...o(r.cw), tapMs: r.cw.tapMs}, ccw: {...o(r.ccw), tapMs: r.ccw.tapMs}}))}); }
+    if (s.encoder) {
+      // Only the sensors the firmware has: LisM's firmware has one (both halves' encoders), its definition names two slots.
+      const has = await readSensors(s.encoder).catch(() => null);
+      b.encoders = []; for (const sensor of s.sensors.filter(x => !has || has.includes(x))) b.encoders.push({sensor, layers: (await readRotations(s.encoder, sensor)).map(r => ({layer: r.layer, cw: {...o(r.cw), tapMs: r.cw.tapMs}, ccw: {...o(r.ccw), tapMs: r.ccw.tapMs}}))}); }
   }
   if (parts.has('appearance')) b.appearance = s.appearance;
   return b;
