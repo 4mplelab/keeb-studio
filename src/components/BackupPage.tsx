@@ -23,7 +23,8 @@ export function BackupPage(p: Props) {
   const device = p.snapshot.deviceName;
   const [parts, setParts] = useState<Set<Part>>(new Set(['keymap', 'runtime', 'timing', 'modules']));
   const [busy, setBusy] = useState('');
-  const [message, setMessage] = useState('');
+  // Errors in red; what was done (保存しました, 戻しました) in the normal text colour.
+  const [message, setMessage] = useState(''), [failed, setFailed] = useState(false);
   const [pending, setPending] = useState<{backup: Backup; lines: string[]; missing: string[]; from: string; notes?: string[]} | null>(null);
   const [format, setFormat] = useState<'own' | 'hub'>('own');
   const [presets, setPresets] = useState(() => readPresets(device));
@@ -32,7 +33,7 @@ export function BackupPage(p: Props) {
   const drawings = useRef<HTMLDivElement>(null);
   const blocked = !p.sources ? (p.snapshot.demo ? t('デモでは使えません。') : t('変えるには、キーボード側で Studio のロックを解除してください。')) : null;
 
-  const run = async (label: string, f: () => Promise<void>) => { setBusy(label); setMessage(''); try { await f(); } catch (e) { setMessage((e as Error).message); } finally { setBusy(''); } };
+  const run = async (label: string, f: () => Promise<void>) => { setBusy(label); setMessage(''); setFailed(false); try { await f(); } catch (e) { setMessage((e as Error).message); setFailed(true); } finally { setBusy(''); } };
   const download = (name: string, blob: Blob) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
   // The local date (toISOString is UTC: before 9:00 in Japan it would say yesterday).
   const now = new Date(), stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`, fileName = `${device}-${stamp}.json`;
@@ -103,7 +104,7 @@ export function BackupPage(p: Props) {
   const toggle = (x: Part) => setParts(s => { const n = new Set(s); if (n.has(x)) n.delete(x); else n.add(x); return n; });
   return (
     <Page title={t('バックアップ')}>
-      {(message || busy) && <p className={`text-sm ${message ? 'text-accent-text' : 'text-muted'}`}>{busy || message}</p>}
+      {(message || busy) && <p className={`text-sm ${busy ? 'text-muted' : failed ? 'text-accent-text' : 'text-text'}`}>{busy || message}</p>}
       {pending && (
         <section className="flex flex-col gap-3 rounded-lg border border-text bg-panel px-4 py-5 sm:px-7 sm:py-6">
           <h2 className="text-base font-bold">{t`${pending.from} から戻す前に確認してください`}</h2>
