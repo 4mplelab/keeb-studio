@@ -10,8 +10,10 @@ import {t} from '../lib/i18n';
  *          "✓ 保存しました" for a moment after saving.
  *   ▾    — the changes (diff) and discard, only while something is unsaved.
  */
-export function SaveBar({changes, layerChanges, unsaved, busy, justSaved, describe, onSave, onDiscard}: {
-  changes: Change[]; layerChanges: string[]; unsaved: boolean; busy: boolean; describe: (c: Change) => {where: string; before: string; after: string};
+export function SaveBar({changes, layerChanges, unsaved, fromKeyboard = false, busy, justSaved, describe, onSave, onDiscard}: {
+  changes: Change[]; layerChanges: string[]; unsaved: boolean;
+  /** The keyboard had unsaved keymap changes when it was read (a reconnection, Studio locked and unlocked): not in the list. */
+  fromKeyboard?: boolean; busy: boolean; describe: (c: Change) => {where: string; before: string; after: string};
   /** Just saved: the button says so for a moment. */
   justSaved?: boolean;
   onSave: () => void; onDiscard: () => void;
@@ -44,7 +46,7 @@ export function SaveBar({changes, layerChanges, unsaved, busy, justSaved, descri
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent className="min-w-[240px]">
-            <DropdownMenuItem disabled={!count} onSelect={() => setDiff(true)}>{t`変更を見る（${count} 件）`}</DropdownMenuItem>
+            <DropdownMenuItem disabled={!count && !fromKeyboard} onSelect={() => setDiff(true)}>{count ? t`変更を見る（${count} 件）` : t('変更を見る')}</DropdownMenuItem>
             <DropdownMenuItem onSelect={onDiscard}>
               <span className="text-accent-text">{t('破棄')}</span><span className="text-help text-muted">{t('保存していない変更を取り消します')}</span>
             </DropdownMenuItem>
@@ -53,8 +55,9 @@ export function SaveBar({changes, layerChanges, unsaved, busy, justSaved, descri
       </div>
       <Dialog open={diff} onOpenChange={setDiff}>
         <DialogContent aria-describedby={undefined} onOpenAutoFocus={e => e.preventDefault()} className="max-h-[80vh] max-w-xl overflow-y-auto">
-          <div className="mb-3 flex items-center justify-between"><DialogTitle>{t`保存していない変更（${count} 件）`}</DialogTitle>
+          <div className="mb-3 flex items-center justify-between"><DialogTitle>{count ? t`保存していない変更（${count} 件）` : t('保存していない変更')}</DialogTitle>
             <DialogClose aria-label={t('閉じる')} className="flex size-7 items-center justify-center rounded-md text-muted hover:bg-ground hover:text-text">×</DialogClose></div>
+          {fromKeyboard && <p className="mb-3 text-sm leading-relaxed text-muted">{t('キーボードに、この画面で変えていない未保存の変更があります（ここには出ません）。保存するとそのまま書き込みます。破棄すると、最後に保存した状態に戻ります。')}</p>}
           {layerChanges.length > 0 && <ul className="mb-3 list-disc pl-5 text-sm">{layerChanges.map(t => <li key={t}>{t}</li>)}</ul>}
           {changes.length > 0 && <table className="w-full text-sm">
             <thead><tr className="text-left text-muted"><th className="py-1 font-normal">{t('場所')}</th><th className="font-normal">{t('前')}</th><th className="font-normal">{t('後')}</th></tr></thead>

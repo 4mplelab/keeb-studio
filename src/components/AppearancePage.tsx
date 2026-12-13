@@ -11,6 +11,7 @@ import {Tip} from './ui/tooltip';
 import {Label} from './ui/info';
 import {handoffEnabled, setHandoffEnabled} from '../lib/viewer-handoff';
 import {PrivacyLink} from './PrivacyPage';
+import {SocialLinks} from './SocialLinks';
 
 interface Props {
   snapshot: Snapshot; hidden: Set<number>; tiles?: Tile[]; outside?: Set<number>; palette?: {case?: [string, string][]; caps?: [string, string][]};
@@ -71,6 +72,8 @@ export function AppearancePage(p: Props) {
       {/* The third-party software in this site (made at build time, keebline/scripts/license-notices.mjs). Kept quiet, at the very end. */}
       <a href={`${import.meta.env.BASE_URL}licenses.txt`} target="_blank" rel="noreferrer" className="self-start text-help text-muted hover:text-text hover:underline">Open source licenses</a>
       <PrivacyLink className="self-start text-help text-muted" />
+      {/* The source on GitHub and X, as on the start screen's footer. */}
+      <SocialLinks className="-ml-2 self-start" />
     </Page>
   );
 }

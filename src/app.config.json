@@ -17,5 +17,15 @@
    "label": "押したキーを表示するなら Chirakey",
    "url": "https://github.com/4mplelab/chirakey"
   }
+ ],
+ "social": [
+  {
+   "kind": "github",
+   "url": "https://github.com/4mplelab/keeb-studio"
+  },
+  {
+   "kind": "x",
+   "url": "https://x.com/4mple_"
+  }
  ]
 }

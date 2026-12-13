@@ -3,6 +3,7 @@ import {t} from '../lib/i18n';
 import {helpPages} from '../help/pages';
 import {applyTheme, type Appearance} from '../lib/appearance';
 import {ExternalIcon} from './ExternalIcon';
+import {SocialLinks} from './SocialLinks';
 import {app} from '../lib/app-config';
 
 /** Opens this app's help in a new tab (the ? in the headers), at the page of `topic` (help/pages.tsx's helpTopic). */
@@ -53,7 +54,10 @@ export function HelpPage() {
           <span className="text-[17px] font-bold">{app.name}</span>
         </a>
         <a href={href('start')} className="border-l border-line pl-3 text-[15px] font-bold text-text">{t('使い方')}</a>
-        {guide && <a href={guide.url} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-[13px]">{t(guide.label)}<ExternalIcon /></a>}
+        <span className="ml-auto flex items-center gap-4">
+          {guide && <a href={guide.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[13px]">{t(guide.label)}<ExternalIcon /></a>}
+          <SocialLinks />
+        </span>
       </header>
       <div className="mx-auto flex w-full max-w-[1200px] flex-1 gap-10 px-5 sm:px-8">
         <nav aria-label={t('使い方のページ')} className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-[200px] flex-none flex-col gap-0.5 overflow-y-auto py-8 md:flex">

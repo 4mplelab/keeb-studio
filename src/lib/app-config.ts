@@ -5,4 +5,6 @@ import config from '../app.config.json';
  * (catch, lead), where it is published (base) and the links on the start screen.
  * Colors are in src/styles/tokens.css, keyboards in src/keyboards/.
  */
-export const app = config as {name: string; catch?: string; lead?: string; base?: string; links: {label: string; url: string}[]};
+export const app = config as {name: string; catch?: string; lead?: string; base?: string; links: {label: string; url: string}[];
+  /** Icon links (the source on GitHub, X), as on the 4mple Lab site. */
+  social?: {kind: 'github' | 'x'; url: string}[]};

@@ -18,6 +18,7 @@ import {ModulePage} from './components/ModulePage';
 import {HelpButton, openHelp} from './components/HelpPage';
 import {helpTopic} from './help/pages';
 import {PrivacyLink} from './components/PrivacyPage';
+import {SocialLinks} from './components/SocialLinks';
 import {Header, UnlockMap, type Notice} from './components/Header';
 import {ModulePanel} from './components/ModulePanel';
 import {ComboPage} from './components/ComboPage';
@@ -97,6 +98,8 @@ export function App() {
   const [drawerVersion, setDrawerVersion] = useState(0);
   const [transport, setTransport] = useState<Transport | 'mock' | null>(null);
   const [notices, setNotices] = useState<Notice[]>([]);
+  /** コンボ・マクロ opened from a key's マクロ / タップダンス: that tab, with that one chosen. */
+  const [comboOpen, setComboOpen] = useState<{tab: 'macro' | 'tapdance'; pick: number | null; layer: number} | null>(null);
   const [battery, setBattery] = useState<Record<number, number>>({});
   /** The menu, when the screen is too narrow to show it beside the page. */
   const [menuOpen, setMenuOpen] = useState(false);
@@ -203,7 +206,16 @@ export function App() {
   const live = connected && (status?.state === 'ready' || status?.state === 'locked');
   const encoderClient = useMemo(() => (live ? keyboard.current!.settings('encoder') : null), [live, generation]); // eslint-disable-line react-hooks/exhaustive-deps
   // null rather than an error when the connection went away a moment ago (the state catches up on the next render).
-  const settingsOf = useMemo(() => (live ? (kind: Parameters<ReturnType<typeof createKeyboard>['settings']>[0]) => { try { return keyboard.current!.settings(kind); } catch { return null; } } : null), [live]);
+  // One client per module while connected: a new one on every render re-ran the pages' reads (each a round trip,
+  // in line behind the others), so pages took seconds over Bluetooth.
+  const settingsOf = useMemo(() => {
+    if (!live) return null;
+    const made = new Map<string, ReturnType<ReturnType<typeof createKeyboard>['settings']> | null>();
+    return (kind: Parameters<ReturnType<typeof createKeyboard>['settings']>[0]) => {
+      if (!made.has(kind)) { try { made.set(kind, keyboard.current!.settings(kind)); } catch { return null; } }
+      return made.get(kind) ?? null;
+    };
+  }, [live]);
   const runtime = useRuntime(settingsOf, generation);
   const clientOf = useCallback((kind: Parameters<NonNullable<typeof settingsOf>>[0]) => settingsOf?.(kind) ?? null, [settingsOf]);
   // US/JIS (zmk-feature-endpoint-layout-shift): one client while connected and unlocked, for the header and the pages.
@@ -260,7 +272,7 @@ export function App() {
     (async () => {
       const [build, release] = [await readBuild(info), await latestRelease(fw)];
       if (live && release && isOutdated(build, release)) setNotices([{id: 'fw', title: t('新しい FW があります'),
-        body: t`いま ${build.zmkConfigVersion} ・ 最新 ${release.tag}（${release.published.slice(0, 10)}）`, link: {label: t('更新のしかたを見る'), onClick: () => setPage('device')}}]);
+        body: t`いま ${build.zmkConfigVersion || t('不明')} ・ 最新 ${release.tag}（${release.published.slice(0, 10)}）`, link: {label: t('更新のしかたを見る'), onClick: () => setPage('device')}}]);
     })().catch(() => { /* offline or rate limited: no notice */ });
     return () => { live = false; };
   }, [clientOf, definition]);
@@ -371,7 +383,7 @@ export function App() {
   }, [definition, setPage]);
 
   wasLive.current = !!snapshot && !snapshot.demo;
-  if (!snapshot || !shown) return <><Start onConnect={connect} onDemo={demo} error={error} lost={lost} connecting={status?.state === 'connecting'} theme={appearance.look.theme} onTheme={theme => appearance.update({theme})} />{timing.panel}</>;
+  if (!snapshot || !shown) return <><Start onConnect={connect} onDemo={demo} error={error} lost={lost} connecting={status?.state === 'connecting'} transport={transport} theme={appearance.look.theme} onTheme={theme => appearance.update({theme})} />{timing.panel}</>;
 
   const matched = definition;
   const openSocket = moduleOpen ? mods.sockets.find(s => s.slot.id === moduleOpen && s.type && s.type !== 'none') : undefined;
@@ -396,6 +408,7 @@ export function App() {
     place: easy ? sockets?.roles.get(selected) ?? '' : '',
     code: zmkCode(binding, edit.behaviors, layerNo), binding, behaviors: edit.behaviors, layers: edit.layers, notation, entries,
     onChange: change, onClose: () => setSelected(null),
+    onOpenEntry: (kind: 'macro' | 'tapdance', n: number | null) => { setComboOpen({tab: kind, pick: n, layer}); setSelected(null); void setPage('combo'); },
   } : null;
   const notice = selected === null ? null
     : snapshot.demo ? t('デモでは割り当てを変更できません。')
@@ -436,7 +449,7 @@ export function App() {
           os={appearance.look.os} onOs={os => appearance.update({os})} /></>}
         save={saveBar ? <SaveBar changes={edit.changes} layerChanges={[...edit.layerChanges, ...runtime.dirty.map(k => t`${{combo: t('コンボ'), macro: t('マクロ'), tapdance: t('タップダンス'), holdTap: t('長押しの判定時間'), statusLed: 'LED', connection: t('接続の設定'), power: t('省電力')}[k]}の変更`),
                 ...(padChanges.count > 0 ? [t`トラックパッドの設定（${padChanges.count} 項目）`] : []), ...moduleChanges.labels, ...moduleSettings.labels]}
-              unsaved={unsavedAny} busy={busyAny} justSaved={justSaved && !unsavedAny}
+              unsaved={unsavedAny} fromKeyboard={edit.fromKeyboard} busy={busyAny} justSaved={justSaved && !unsavedAny}
               onSave={async () => { try {
                 // Studio Unlock that no key, combo or tap dance can reach after saving: the next connection could not be unlocked.
                 if (edit.unsaved || runtime.dirty.some(k => k === 'combo' || k === 'tapdance')) {
@@ -503,7 +516,8 @@ export function App() {
         <main className={`flex min-w-0 flex-[999_1_640px] flex-col gap-5 px-4 pt-5 sm:px-8 sm:pt-7 ${wide && tall ? 'h-[calc(100dvh-4rem)] overflow-hidden pb-0' : 'pb-8'}`}>
           <ComboPage pinned={wide && tall} snapshot={shown} hidden={sockets?.hidden ?? noKeys} layers={edit.layers} behaviors={edit.behaviors} notation={notation}
             runtime={runtime} demo={!!snapshot.demo} locked={status?.state === 'locked'} label={label} code={b => zmkCode(b, edit.behaviors, layerNo)} entries={entries} view={{tiles, colors: appearance.colors, outside, decorations: sockets?.decorations}}
-            bindingAt={(l, p) => (edit.ready ? edit.bindingAt(l, p) : undefined)} applyKey={(l, p, b) => void edit.apply(l, p, b)} />
+            bindingAt={(l, p) => (edit.ready ? edit.bindingAt(l, p) : undefined)} applyKey={(l, p, b) => void edit.apply(l, p, b)}
+            open={comboOpen} onOpened={() => setComboOpen(null)} />
         </main>
       ) : page === 'trackpad' && definition?.trackpads ? (
         null // below: kept open while other pages are shown
@@ -755,8 +769,10 @@ const lastKey = 'last-keyboard';
 const lastKeyboard = () => { try { return localStorage.getItem(lastKey); } catch { return null; } };
 
 /** 入り口 (screen design): one card per keyboard in src/keyboards/ with its connection buttons, then the demo and links. */
-function Start({onConnect, onDemo, error, lost, connecting, theme, onTheme}: {
+function Start({onConnect, onDemo, error, lost, connecting, transport, theme, onTheme}: {
   onConnect: (entry: Entry, kind: Transport | 'mock') => void; onDemo: (entry: Entry) => void; error: string; lost: boolean; connecting: boolean;
+  /** How the last connection was tried (for the USB hint under an error). */
+  transport: Transport | 'mock' | null;
   theme: Appearance['theme']; onTheme: (theme: Appearance['theme']) => void;
 }) {
   const last = lastKeyboard();
@@ -836,6 +852,8 @@ function Start({onConnect, onDemo, error, lost, connecting, theme, onTheme}: {
         {(error || lost) && (
           <div className="flex flex-col gap-1">
             <p className="text-sm text-accent-text">{error ? <>{t('接続できませんでした：')}{error}</> : t('キーボードとの接続が切れました。')}</p>
+            {/* ZMK over USB can show two serial ports with the same name; only one answers Studio (the other times out). */}
+            {error && transport === 'usb' && <p className="text-help leading-relaxed text-muted">{t('USB では、同じ名前のポートが 2 つ出ることがあります。つながらないときは、もう 1 つのほうを選んでください。')}</p>}
             {/* Another app on the keyboard (Chirakey…) is the usual cause: over USB the port is taken, over BLE the answers mix. */}
             <p className="text-help leading-relaxed text-muted">{t('Chirakey など、ほかのアプリがキーボードとつながっていると、つなげなかったり途中で切れたりすることがあります。')}<br />{t('ほかのアプリを切断してから、もう一度つないでください。Chirakey の場合は、「設定」の「Chirakey との連携」をオンにすると、自動で受け渡せます。')}</p>
           </div>
@@ -849,6 +867,7 @@ function Start({onConnect, onDemo, error, lost, connecting, theme, onTheme}: {
             {/* The third-party software in this site (made at build time); kept quiet. */}
             <a href={`${import.meta.env.BASE_URL}licenses.txt`} target="_blank" rel="noreferrer" className="hover:text-text hover:underline">Open source licenses</a>
             <PrivacyLink />
+            <SocialLinks className="-my-1" />
           </span>
         </footer>
       </main>

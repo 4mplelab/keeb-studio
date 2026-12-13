@@ -14,6 +14,8 @@ export interface KeyEditorProps {
   fill?: boolean;
   /** The macros / tap dances made on the keyboard (number → name), for the マクロ / タップダンス roles. */
   entries?: {macro: Map<number, string>; tapdance: Map<number, string>};
+  /** Opens コンボ・マクロ on that macro / tap dance (null: none chosen), to add, change or delete one there. */
+  onOpenEntry?: (kind: 'macro' | 'tapdance', n: number | null) => void;
   /** `advance`: the tap key was chosen, so the selection may move to the next key. */
   onChange: (binding: ZmkBinding, advance: boolean) => void; onClose: () => void;
   /** Where this panel opens (wide screens): switched from the panel itself, also in 設定. */
@@ -154,8 +156,15 @@ function Detail(p: KeyEditorProps & {role: RoleId}) {
     case 'tapdance': {
       const list = [...(p.entries?.[p.role].entries() ?? [])].sort((x, y) => x[0] - y[0]);
       const what = p.role === 'macro' ? t('マクロ') : t('タップダンス');
-      return list.length ? <Chips head={t`実行する${what}`} items={list.map(([n, name]) => ({label: easy ? name : `${n} ${name}`, on: b.param1 === n, onClick: () => set({...b, param1: n, param2: 0}, true)}))} />
-        : <p className="text-sm text-muted">{t`${what}がまだありません。「コンボ・マクロ」の画面で作ると、ここで選べます。`}</p>;
+      const kind = p.role, chosen = list.some(([n]) => n === b.param1) ? b.param1 : null;
+      const open = p.onOpenEntry && (
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+          {chosen !== null && <button className="text-accent-text underline" onClick={() => p.onOpenEntry!(kind, chosen)}>{t`この${what}を編集・削除する →`}</button>}
+          <button className="text-accent-text underline" onClick={() => p.onOpenEntry!(kind, null)}>{t`${what}を追加する →`}</button>
+        </div>
+      );
+      return list.length ? <><Chips head={t`実行する${what}`} items={list.map(([n, name]) => ({label: easy ? name : `${n} ${name}`, on: b.param1 === n, onClick: () => set({...b, param1: n, param2: 0}, true)}))} />{open}</>
+        : <><p className="text-sm text-muted">{t`${what}がまだありません。「コンボ・マクロ」の画面で作ると、ここで選べます。`}</p>{open}</>;
     }
     case 'layout': {
       const same = (name: string) => layoutKeyOf(behaviors.find(x => x.id === b.behaviorId))?.name === name;

@@ -3,7 +3,7 @@ import {Pick} from './ui/select';
 import type {SettingsClient} from '@4mplelab/keebline-zmk';
 import type {KeyboardDefinition} from '../lib/definitions';
 import {
-  forgetSplit, isOutdated, latestRelease, nameProfile, readActivity, readBuild, readPriority, readProfiles, readSplit, switchProfile, unpairProfile,
+  forgetSplit, isOutdated, latestRelease, versionOf, nameProfile, readActivity, readBuild, readPriority, readProfiles, readSplit, switchProfile, unpairProfile,
   writeActivity, writePriority, type Activity, type BuildInfo, type Profile, type Release,
 } from '../lib/device';
 import {t} from '../lib/i18n';
@@ -303,7 +303,7 @@ export function DevicePage(p: Common & {info: SettingsClient | null; activity: S
       <Card title={t('FW（ファームウェア）')} badge={outdated && release ? t`新しい版 ${release.tag} があります` : undefined}>
         <div className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-[13px]">
           <span className="text-help text-muted">{t('いまの版')}</span>
-          <span>{p.demo ? '—' : !p.info ? t('この FW では確かめられません（device-info が必要です）') : build ? <>{build.zmkConfigVersion || t('不明')} <span className="font-mono text-help text-muted">{t`（${build.buildTimestamp} ビルド）`}</span></> : t('読み込んでいます…')}</span>
+          <span>{p.demo ? '—' : !p.info ? t('この FW では確かめられません（device-info が必要です）') : build ? <>{(v => (v ? (v.guessed ? t`${v.text}（ビルドした時刻からの推定）` : v.text) : t('不明')))(versionOf(build, release))} <span className="font-mono text-help text-muted">{t`（${build.buildTimestamp} ビルド）`}</span></> : t('読み込んでいます…')}</span>
           <span className="text-help text-muted">{t('最新の版')}</span>
           <span>{!p.definition?.firmware ? '—' : release === undefined ? t('確かめています…') : release ? <>{release.tag} <span className="font-mono text-help text-muted">（{release.published.slice(0, 10)}）</span> <a href={release.url} target="_blank" rel="noreferrer">{t('変更点')}</a></> : t('見つかりません')}</span>
         </div>

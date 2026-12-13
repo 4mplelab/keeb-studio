@@ -3,10 +3,21 @@ import type {KeyboardDefinition} from './definitions';
 import {t} from './i18n.ts';
 
 export interface BuildInfo {zmkConfigVersion: string; zmkConfigDirty: boolean; buildTimestamp: string; board: string; zmkVersion: string}
-export const readBuild = async (c: SettingsClient): Promise<BuildInfo> => (await c.call({getDeviceInfo: {}})).value.build;
+/**
+ * Read once per connection (the client is one per connection): the answer also lists every Zephyr device,
+ * about 2 s over Bluetooth, and the build does not change while connected.
+ */
+const builds = new WeakMap<SettingsClient, Promise<BuildInfo>>();
+export function readBuild(c: SettingsClient): Promise<BuildInfo> {
+  let b = builds.get(c);
+  if (!b) { b = c.call({getDeviceInfo: {}}).then(r => r.value.build as BuildInfo); builds.set(c, b); b.catch(() => builds.delete(c)); }
+  return b;
+}
 
-export interface Release {tag: string; published: string; url: string; commit: string}
-const cacheKey = (repo: string) => `release:${repo}`;
+/** `committed`: when the release's commit was made (empty if GitHub did not answer). */
+export interface Release {tag: string; published: string; url: string; commit: string; committed: string}
+// v2: with `committed` (an answer kept by an older version lacks it).
+const cacheKey = (repo: string) => `release:v2:${repo}`;
 
 /**
  * The newest firmware release of the keyboard (GitHub, no sign-in: 60 requests an hour per IP, so the
@@ -22,18 +33,56 @@ export async function latestRelease(fw: NonNullable<KeyboardDefinition['firmware
   let release: Release | null = null;
   if (hit) {
     const c = await fetch(`https://api.github.com/repos/${fw.repo}/commits/${encodeURIComponent(hit.tag_name)}`, {headers: {Accept: 'application/vnd.github+json'}});
-    release = {tag: hit.tag_name, published: hit.published_at, url: hit.html_url, commit: c.ok ? (await c.json()).sha : ''};
+    const commit = c.ok ? await c.json() : null;
+    release = {tag: hit.tag_name, published: hit.published_at, url: hit.html_url, commit: commit?.sha ?? '', committed: commit?.commit?.committer?.date ?? ''};
   }
   try { localStorage.setItem(cacheKey(fw.repo), JSON.stringify({at: Date.now(), release})); } catch { /* full */ }
   return release;
 }
 
-/** Is the keyboard's firmware older than the release? Same commit → no; else compare build time with the release date. */
+/**
+ * Is the keyboard's firmware older than the release? zmkConfigVersion is `git describe --tags --always` of the
+ * config when it was built from a git checkout: a tag ("v2.1.1"), "v2.1.1-3-gabc1234" after it, or a bare hash.
+ * GitHub builds (ZMK's build-user-config workflow) copy the config without .git, so it is empty there.
+ * Same tag or commit → no; else compare the build time with the release's commit time (a build comes after its
+ * commit; the release is published after the build, so comparing with that called the newest firmware old).
+ */
+/** v2.1.2 → {n: [2, 1, 2], pre: ''}; v2.1.2-dev → pre 'dev'; v2.1.1-3-gabc1234 (after the tag) → pre ''. */
+function semver(v: string): {n: number[]; pre: string} | null {
+  const m = /^v(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/.exec(v);
+  if (!m) return null;
+  const pre = m[4] && !/^\d+-g[0-9a-f]{7,40}$/.test(m[4]) ? m[4] : '';
+  return {n: [+m[1], +m[2], +m[3]], pre};
+}
+
+/**
+ * The firmware's version to show. A GitHub build has none (see isOutdated) until zmk-feature-device-info falls
+ * back to the GitHub Actions ref: then, if it was built after the newest release's commit, that release is the
+ * likely one (`guessed`). Built before it: unknown (null), since only the newest release is looked up.
+ */
+export function versionOf(build: BuildInfo, release: Release | null | undefined): {text: string; guessed: boolean} | null {
+  const version = build.zmkConfigVersion;
+  if (version) return {text: version, guessed: false};
+  const built = Date.parse(build.buildTimestamp), made = release ? Date.parse(release.committed || release.published) : NaN;
+  return release && Number.isFinite(built) && Number.isFinite(made) && built >= made ? {text: release.tag, guessed: true} : null;
+}
+
 export function isOutdated(build: BuildInfo, release: Release): boolean {
-  const hash = build.zmkConfigVersion.replace(/-dirty$/, '');
+  const version = build.zmkConfigVersion.replace(/-dirty$/, '');
+  if (version && version === release.tag) return false;
+  const hash = /-g([0-9a-f]{7,40})$/.exec(version)?.[1] ?? (/^[0-9a-f]{7,40}$/.test(version) ? version : '');
   if (hash && release.commit.startsWith(hash)) return false;
+  // Both versions like v2.1.2: compare the numbers. A pre-release (v2.1.2-dev, a local build of the version
+  // being made) comes before v2.1.2; `git describe` after a tag (v2.1.1-3-gabc1234) comes after v2.1.1.
+  const a = semver(version), b = semver(release.tag);
+  if (a && b) {
+    for (let i = 0; i < 3; i++) if (a.n[i] !== b.n[i]) return a.n[i] < b.n[i];
+    if (!a.pre !== !b.pre) return !!a.pre;
+    if (!a.pre) return false;
+  }
   const built = Date.parse(build.buildTimestamp);
-  return Number.isFinite(built) ? built < Date.parse(release.published) : true;
+  const made = Date.parse(release.committed || release.published);
+  return Number.isFinite(built) ? built < made : true;
 }
 
 // ---- power saving (zmk-module-settings-rpc) ----

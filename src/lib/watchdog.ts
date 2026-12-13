@@ -17,9 +17,9 @@ export interface WatchdogStatus {capacity: number; stored: number; droppedSinceB
 /** One request to a half: the central answers at once, a peripheral through the central a moment later. */
 async function ask(c: SettingsClient, request: Record<string, unknown>, source: number): Promise<SettingsResult> {
   if (source === 0) return c.call(request);
-  let stop = () => {}, id = -1;
+  let stop = () => {}, id = -1, timer: ReturnType<typeof setTimeout> | undefined, fail = (_: Error) => {};
   const later = new Promise<Record<string, any>>((resolve, reject) => { // eslint-disable-line @typescript-eslint/no-explicit-any
-    const timer = setTimeout(() => reject(Error(t('もう片方から返事がありません（左右がつながっているか確かめてください）'))), 5000);
+    fail = reject;
     const off = c.subscribe(n => {
       if (n.type !== 'peripheralResponse' || n.value.source !== source || n.value.requestId !== id) return;
       clearTimeout(timer); resolve(n.value.response);
@@ -30,6 +30,8 @@ async function ask(c: SettingsClient, request: Record<string, unknown>, source: 
     const r = await c.call(request);
     if (r.type !== 'deferred') { stop(); return r; } // answered at once (the demo)
     id = r.value.requestId;
+    // Counted from the central's reply, not from the call: the call can wait seconds behind other requests (Bluetooth).
+    timer = setTimeout(() => fail(Error(t('もう片方から返事がありません（左右がつながっているか確かめてください）'))), 5000);
     const response = await later;
     const type = response.responseType as string;
     if (type === 'error') throw Error(response.error?.message || t('キーボードが受け付けませんでした'));

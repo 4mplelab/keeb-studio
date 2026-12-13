@@ -33,7 +33,11 @@ interface Props {
   /** Drawn the same as on キーマップ: module tiles and decorations, colours, side touches. */
   view?: {tiles?: Tile[]; colors?: {case?: string; caps?: string}; outside?: Set<number>; decorations?: Decoration[]};
   bindingAt: (layerId: number, position: number) => ZmkBinding | undefined; applyKey: (layerId: number, position: number, b: ZmkBinding) => void;
+  /** Opened from a key on キーマップ: this tab, with this macro / tap dance chosen (null: none) and the layer that key is on. Cleared with onOpened. */
+  open?: {tab: 'macro' | 'tapdance'; pick: number | null; layer: number} | null; onOpened?: () => void;
 }
+/** The macro / tap dance to choose once the list is read, and the layer to show (opened from キーマップ). */
+type Want = {want: {pick: number | null; layer: number} | null; onWanted: () => void};
 type Tab = 'combo' | 'macro' | 'tapdance';
 
 /** コンボ・マクロ (screen design): tabs for combos, macros and tap dances. */
@@ -42,6 +46,9 @@ export function ComboPage(p: Props) {
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const [counts, setCounts] = useState<Record<Tab, number | null>>({combo: null, macro: null, tapdance: null});
   const count = useCallback((t: Tab, n: number) => setCounts(c => (c[t] === n ? c : {...c, [t]: n})), []);
+  const [want, setWant] = useState<Want['want']>(null);
+  useEffect(() => { if (!p.open) return; setTab(p.open.tab); setWant({pick: p.open.pick, layer: p.open.layer}); p.onOpened?.(); }, [p.open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const wanted = useCallback(() => setWant(null), []);
   const blocked = p.demo ? t('デモでは使えません。キーボードにつなぐと、コンボ・マクロ・タップダンスを作れます。')
     : p.locked ? t('変えるには、キーボード側で Studio のロックを解除してください。') : null;
   return (
@@ -63,8 +70,8 @@ export function ComboPage(p: Props) {
       <div className={`flex flex-col gap-5 ${p.pinned ? '-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-8' : ''}`}>
         {blocked ? <><Stage {...p} hint={blocked} /><p className="text-sm text-muted">{blocked}</p></>
           : tab === 'combo' ? <Combos {...p} onCount={n => count('combo', n)} />
-          : tab === 'macro' ? <Macros {...p} onCount={n => count('macro', n)} />
-          : <TapDances {...p} onCount={n => count('tapdance', n)} />}
+          : tab === 'macro' ? <Macros {...p} onCount={n => count('macro', n)} want={want} onWanted={wanted} />
+          : <TapDances {...p} onCount={n => count('tapdance', n)} want={want} onWanted={wanted} />}
       </div>
     </div>
     </StageSlot.Provider>
@@ -203,7 +210,7 @@ function Combos(p: Props & {onCount: (n: number) => void}) {
 }
 
 // ---------------- macros ----------------
-function Macros(p: Props & {onCount: (n: number) => void}) {
+function Macros(p: Props & {onCount: (n: number) => void} & Want) {
   const ask = useAsk();
   const client = p.runtime.clients.macro;
   const [state, setState] = useState<{macros: MacroSummary[]; limits: MacroLimits} | null>(null);
@@ -224,6 +231,13 @@ function Macros(p: Props & {onCount: (n: number) => void}) {
   }, [client, pick, p.runtime.version]);
   const rmacro = p.behaviors.find(b => runtimeEntryKind(b) === 'rmacro');
   const assign = useAssign(p, rmacro, pick);
+  useEffect(() => {
+    if (!state || !p.want) return;
+    const {pick: want, layer} = p.want;
+    if (want !== null && state.macros.some(m => m.slot === want)) setPick(want);
+    if (layer < p.layers.length) assign.setLayer(layer);
+    p.onWanted();
+  }, [state, p.want]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!client) return <><Stage {...p} /><Unsupported what={t('マクロ')} module="runtime-macro" /></>;
   if (!state) return <><Stage {...p} /><p className="text-sm text-muted">{error || t('読み込んでいます…')}</p></>;
   const current = state.macros.find(m => m.slot === pick) ?? null;
@@ -339,7 +353,7 @@ function TextStep({keys, onChange}: {keys: number[]; onChange: (keys: number[]) 
 }
 
 // ---------------- tap dances ----------------
-function TapDances(p: Props & {onCount: (n: number) => void}) {
+function TapDances(p: Props & {onCount: (n: number) => void} & Want) {
   const ask = useAsk();
   const client = p.runtime.clients.tapdance;
   const [state, setState] = useState<{list: TapDance[]; limits: TapDanceLimits} | null>(null);
@@ -354,6 +368,13 @@ function TapDances(p: Props & {onCount: (n: number) => void}) {
   useEffect(() => { if (state) p.onCount(state.list.length); }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
   const rtd = p.behaviors.find(b => runtimeEntryKind(b) === 'rtd');
   const assign = useAssign(p, rtd, pick);
+  useEffect(() => {
+    if (!state || !p.want) return;
+    const {pick: want, layer} = p.want;
+    if (want !== null && state.list.some(x => x.index === want)) setPick(want);
+    if (layer < p.layers.length) assign.setLayer(layer);
+    p.onWanted();
+  }, [state, p.want]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!client) return <><Stage {...p} /><Unsupported what={t('タップダンス')} module="runtime-tapdance" /></>;
   if (!state) return <><Stage {...p} /><p className="text-sm text-muted">{error || t('読み込んでいます…')}</p></>;
   const current = state.list.find(t => t.index === pick) ?? null;
@@ -423,12 +444,29 @@ function TapDances(p: Props & {onCount: (n: number) => void}) {
   );
 }
 
-/** Where a macro / tap dance is bound, on the layer chosen in the keyboard at the top; clicking a key there binds it. */
+/**
+ * Where a macro / tap dance is bound, on the layer chosen in the keyboard at the top; clicking a key there binds it,
+ * and clicking a key it is on takes it off: back to what the key did before (bound on this page), else
+ * 下のレイヤーと同じ (&trans; &none on the first layer).
+ */
 function useAssign(p: Props, behavior: ZmkBehavior | undefined, param: number | null) {
   const [layer, setLayer] = useState(0);
+  const before = useRef(new Map<string, ZmkBinding>());
   const id = p.layers[layer]?.id ?? 0;
   const marked = new Set(param === null || !behavior ? [] : p.snapshot.keys.flatMap(k => { const b = p.bindingAt(id, k.position); return b && b.behaviorId === behavior.id && b.param1 === param ? [k.position] : []; }));
-  const bind = behavior && param !== null ? (pos: number) => p.applyKey(id, pos, {behaviorId: behavior.id, param1: param, param2: 0}) : undefined;
+  const bind = behavior && param !== null ? (pos: number) => {
+    const key = `${id}:${pos}`;
+    if (marked.has(pos)) {
+      const empty = p.behaviors.find(x => x.alias === (layer > 0 ? 'trans' : 'none'));
+      const back = before.current.get(key) ?? (empty && {behaviorId: empty.id, param1: 0, param2: 0});
+      before.current.delete(key);
+      if (back) p.applyKey(id, pos, back);
+      return;
+    }
+    const now = p.bindingAt(id, pos);
+    if (now) before.current.set(key, now);
+    p.applyKey(id, pos, {behaviorId: behavior.id, param1: param, param2: 0});
+  } : undefined;
   return {layer, setLayer, marked, bind};
 }
 type Assigning = ReturnType<typeof useAssign>;
@@ -438,7 +476,7 @@ function AssignStage(p: Props & {assign: Assigning; what: string; name?: string;
   const a = p.assign;
   const hint = !p.name ? t`一覧から${p.what}を選ぶと、図のキーを押して割り当てられます。`
     : !p.behavior ? t`この FW のキーマップには、${p.what}を割り当てる動作がありません。`
-    : t`レイヤーを選んで図のキーを押すと「${p.name}」を割り当てます（赤い枠が割り当て済み）。`;
+    : t`レイヤーを選んで図のキーを押すと「${p.name}」を割り当てます（赤い枠が割り当て済み。もう一度押すと外します）。`;
   return <Stage {...p} layer={a.layer} onLayer={a.setLayer} marked={p.name ? a.marked : undefined} onSelect={p.name ? a.bind : undefined} hint={hint} />;
 }
 
@@ -451,7 +489,7 @@ function Assign(p: Props & {assign: Assigning; behavior: ZmkBehavior | undefined
       <h3 className="text-[15px] font-bold">{t('割り当てるキー')}</h3>
       {!p.behavior ? <p className="text-sm text-muted">{t`この FW のキーマップには、${p.what}を割り当てる動作（${p.what === t('マクロ') ? '&rmacro' : '&rtd'}）がありません。FW のキーマップに読み込むと割り当てられます。`}</p> : <>
         <span className="text-[13px]">{t`レイヤー ${a.layer} ${p.layers[a.layer]?.name ?? ''}：`}{where.length ? where.join('、') : t('このレイヤーにはありません')}</span>
-        <span className="text-help leading-relaxed text-muted">{t('上の図でレイヤーを選び、キーを押すと割り当てます。キーマップの画面でも、キーの役割から選べます。割り当ては、キーマップと一緒に「キーボードに保存」で確定します。')}</span>
+        <span className="text-help leading-relaxed text-muted">{t('上の図でレイヤーを選び、キーを押すと割り当てます。割り当て済みのキーをもう一度押すと外します。キーマップの画面でも、キーの役割から選べます。割り当ては、キーマップと一緒に「キーボードに保存」で確定します。')}</span>
       </>}
     </div>
   );
