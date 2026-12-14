@@ -9,10 +9,10 @@ export const changelogUrl = `${import.meta.env.BASE_URL}changelog`;
 export const isChangelogPath = () => location.pathname.replace(import.meta.env.BASE_URL, '').replace(/\/$/, '') === 'changelog';
 
 const KINDS: Record<ChangeKind, {label: string; className: string}> = {
-  // 追加 in blue (never red: red is for errors); 変更・修正 stay quiet.
+  // 追加 blue, 変更 orange, 修正 green (never red: red is for errors).
   add: {label: t('追加'), className: 'bg-state-on/10 text-state-on'},
-  change: {label: t('変更'), className: 'bg-text/[0.07] text-muted'},
-  fix: {label: t('修正'), className: 'bg-text/[0.07] text-muted'},
+  change: {label: t('変更'), className: 'bg-[color-mix(in_srgb,var(--hold-orange)_12%,transparent)] text-[var(--hold-orange)]'},
+  fix: {label: t('修正'), className: 'bg-[color-mix(in_srgb,var(--hold-green)_12%,transparent)] text-[var(--hold-green)]'},
 };
 
 /** The release notes (BASE/changelog), opened in a new tab from the start screen's footer and 設定. */
@@ -49,7 +49,7 @@ export function ChangelogPage() {
                 {r.changes.map(c => (
                   <div key={c.kind} className="flex flex-col gap-2">
                     <span className={`self-start rounded px-2 py-1 text-help leading-none font-medium ${KINDS[c.kind].className}`}>{KINDS[c.kind].label}</span>
-                    <ul className="flex list-disc flex-col gap-1.5 pl-[18px] text-[13px] leading-[1.8]">
+                    <ul className="flex list-disc flex-col gap-1.5 pl-[18px] text-[13px] leading-[1.8] text-text/75">
                       {c.items.map(it => <li key={it}>{it}</li>)}
                     </ul>
                   </div>
