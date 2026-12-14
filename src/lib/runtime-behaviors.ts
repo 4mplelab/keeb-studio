@@ -114,6 +114,20 @@ export const deleteMacro = (c: SettingsClient, name: string) => c.call({deleteMa
 export const setMacroTapMs = (c: SettingsClient, tapMs: number) => c.call({setTapMs: {tapMs, persist: false}});
 
 /**
+ * The keys a 押したまま (down) leaves pressed: no later 離す (up) of the same binding. The macro plays all at once
+ * on the key press (nothing on release), so these stay pressed until another macro releases them.
+ */
+export function heldAtEnd(steps: MacroStep[]): ZmkBinding[] {
+  const same = (a: ZmkBinding, b: ZmkBinding) => a.behaviorId === b.behaviorId && a.param1 === b.param1 && a.param2 === b.param2;
+  const held: ZmkBinding[] = [];
+  for (const s of steps) {
+    if (s.kind === 'down' && !held.some(h => same(h, s.binding))) held.push(s.binding);
+    if (s.kind === 'up') { const i = held.findIndex(h => same(h, s.binding)); if (i >= 0) held.splice(i, 1); }
+  }
+  return held;
+}
+
+/**
  * Encoded size of the steps, as runtime-macro stores them (README "Binary Format"): a version byte, then
  * per step an opcode and base-128 varints. Used to warn before the keyboard refuses a macro.
  */

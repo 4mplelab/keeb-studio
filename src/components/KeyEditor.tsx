@@ -159,8 +159,8 @@ function Detail(p: KeyEditorProps & {role: RoleId}) {
       const kind = p.role, chosen = list.some(([n]) => n === b.param1) ? b.param1 : null;
       const open = p.onOpenEntry && (
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
-          {chosen !== null && <button className="text-accent-text underline" onClick={() => p.onOpenEntry!(kind, chosen)}>{t`この${what}を編集・削除する →`}</button>}
-          <button className="text-accent-text underline" onClick={() => p.onOpenEntry!(kind, null)}>{t`${what}を追加する →`}</button>
+          {chosen !== null && <button className="link-go" onClick={() => p.onOpenEntry!(kind, chosen)}>{t`この${what}を編集・削除する →`}</button>}
+          <button className="link-go text-state-on" onClick={() => p.onOpenEntry!(kind, null)}>{t`${what}を追加する →`}</button>
         </div>
       );
       return list.length ? <><Chips head={t`実行する${what}`} items={list.map(([n, name]) => ({label: easy ? name : `${n} ${name}`, on: b.param1 === n, onClick: () => set({...b, param1: n, param2: 0}, true)}))} />{open}</>

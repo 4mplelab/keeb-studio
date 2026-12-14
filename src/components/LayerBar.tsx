@@ -58,7 +58,7 @@ export function LayerBar({layers, current, onSelect, edit, loading}: Props) {
     </form>
   );
   // Its place is kept while it cannot be used yet (still loading, locked), so the row does not move when it appears.
-  const add = <Tip label={edit ? edit?.canAdd ? t('レイヤーを追加') : t('これ以上追加できません（FW の上限）') : null}><span className="inline-flex"><button className={`rounded-full border border-line bg-panel px-3.5 py-1.5 text-[13px] disabled:opacity-40 ${edit ? '' : 'invisible'}`} aria-label={t('レイヤーを追加')}
+  const add = <Tip label={edit ? edit?.canAdd ? t('レイヤーを追加') : t('これ以上追加できません（FW の上限）') : null}><span className="inline-flex"><button className={`add rounded-full border border-line bg-panel px-3.5 py-1.5 text-[13px] disabled:opacity-40 ${edit ? '' : 'invisible'}`} aria-label={t('レイヤーを追加')}
     disabled={!edit?.canAdd || edit.busy} onClick={edit?.onAdd} tabIndex={edit ? undefined : -1}>＋</button></span></Tip>;
   return (
     <>

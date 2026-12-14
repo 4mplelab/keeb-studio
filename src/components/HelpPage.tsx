@@ -77,7 +77,7 @@ export function HelpPage() {
             <p className="text-[13px] leading-relaxed text-muted">{page.lead}</p>
           </div>
           {page.sections.map(s => (
-            <section key={s.id} id={s.id} className="flex scroll-mt-20 flex-col gap-3 text-[13px] leading-[1.8] [&_a]:underline [&_a]:underline-offset-2 [&_a]:hover:text-text">
+            <section key={s.id} id={s.id} className="flex scroll-mt-20 flex-col gap-3 text-[13px] leading-[1.8] prose-links [&_a]:hover:text-text">
               <h2 className="text-[17px] font-bold">{s.title}</h2>
               {s.body}
             </section>

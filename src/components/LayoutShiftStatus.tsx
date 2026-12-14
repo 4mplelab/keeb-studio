@@ -6,6 +6,7 @@ import type {HostLayout} from '../lib/host-layout';
 import {t} from '../lib/i18n';
 import {Popover, PopoverContent, PopoverTrigger} from './ui/popover';
 import {Switch} from './ui/switch';
+import {Tip} from './ui/tooltip';
 
 const detectedOf = (os: Os) => (os === 'mac' ? 3 : os === 'windows' ? 2 : 4);
 
@@ -42,12 +43,19 @@ export function LayoutShiftStatus({client, locked, os, host, onState, onConnecti
   const label = (jis ? 'JIS' : 'US') + (temporary ? t('（一時）') : '');
   const mismatch = !!host && (host === 'jis') !== jis;
   const dot = mismatch ? 'bg-[#D9930D]' : temporary ? 'bg-[#C9A227]' : jis ? 'bg-state-on shadow-[0_0_6px_var(--state-on)]' : 'bg-muted';
+  // On hover, what the dot's colour means, with the connection's name: the setting is kept per connection.
+  const endpoint = state.endpoints.find(e => e.index === state.active), where = !endpoint ? '' : endpoint.isUsb ? 'USB' : `BLE ${endpoint.bleProfileIndex + 1}`;
+  const tip = mismatch ? t`この PC は ${host === 'jis' ? 'JIS' : 'US'} ですが、この接続先（${where}）は ${jis ? 'JIS' : 'US'} です。記号がずれます。押すと直し方が出ます。`
+    : temporary ? t`一時的に ${jis ? 'JIS' : 'US'} にしています。接続先を切り替えると戻ります。`
+    : jis ? t`この接続先（${where}）は、JIS に変換して送っています。` : t`この接続先（${where}）は、US のまま送っています。`;
   return (
     <Popover onOpenChange={open => open && read()}>
-      <PopoverTrigger aria-label={t`いまの配列：${label}`}
-        className="mr-1 flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-xs hover:border-text data-[state=open]:border-text data-[state=open]:bg-ground">
-        <span className={`size-1.5 rounded-full ${dot}`} />{label}
-      </PopoverTrigger>
+      <Tip label={tip} side="bottom">
+        <PopoverTrigger aria-label={t`いまの配列：${label}`}
+          className="mr-1 flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-xs hover:border-text data-[state=open]:border-text data-[state=open]:bg-ground">
+          <span className={`size-1.5 rounded-full ${dot}`} />{label}
+        </PopoverTrigger>
+      </Tip>
       <PopoverContent className="flex w-[min(320px,calc(100vw-32px))] flex-col gap-4">
         <span className="text-sm font-bold">{t('いまの状態')}</span>
         <div className="flex items-center gap-3 text-[13px]">
@@ -70,7 +78,7 @@ export function LayoutShiftStatus({client, locked, os, host, onState, onConnecti
         <p className="text-help leading-relaxed text-muted">{t('ここでの変更は一時的です。')}<br />{t('接続先を切り替えると、元に戻ります。')}</p>
         <div className="flex flex-col gap-1 border-t border-line pt-3">
           <span className="text-help text-muted">{t('いつもこの設定で使うなら')}</span>
-          <button className="self-start text-[13px] text-state-on hover:underline" onClick={onConnection}>{t('接続のページで、接続先ごとに設定する')}</button>
+          <button className="link-go self-start text-[13px]" onClick={onConnection}>{t('接続のページで、接続先ごとに設定する')} →</button>
         </div>
       </PopoverContent>
     </Popover>

@@ -125,6 +125,20 @@ input[type="range"]:hover::-webkit-slider-thumb, input[type="range"]:active::-we
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--chip) 12%, transparent), 0 0 24px -4px color-mix(in srgb, var(--chip) 45%, transparent);
 }
 
+/*
+ * Links, with no colour of their own (red means an error, blue adding). In text (.link, and the help's <a>): a thin,
+ * faint underline a little below the letters, full on hover. On their own line, going somewhere (.link-go, with a → at
+ * the end): no underline until hovered.
+ */
+.link, .prose-links a { text-decoration: underline 1px color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; transition: text-decoration-color .15s; }
+.link-go { text-decoration: underline 1px transparent; text-underline-offset: 3px; transition: text-decoration-color .15s; }
+.link:hover, .prose-links a:hover, .link-go:hover { text-decoration-color: currentColor; }
+
+/* Adding something (＋ マクロを追加, ＋ 押して離す, ＋ for a layer): blue, so where to start stands out. Red stays for
+ * errors and deleting. Unlayered, so it wins over the button's own border and hover utilities. */
+.add { color: var(--state-on); border-color: color-mix(in srgb, var(--state-on) 45%, transparent); }
+.add:hover:not(:disabled) { border-color: var(--state-on); background: color-mix(in srgb, var(--state-on) 8%, var(--panel)); }
+
 /* Combos of keys apart (KeymapView): a tinted tag with a dashed edge; all of a combo's tags (and a label between keys) filled and its keys
  * framed while one is pointed at. */
 .combo-tag rect { fill: color-mix(in srgb, #5B4BB7 16%, var(--panel)); stroke: #5B4BB7; stroke-width: 1.5; stroke-dasharray: 4 2.5; transition: fill .15s; }

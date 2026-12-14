@@ -314,7 +314,7 @@ export function DevicePage(p: Common & {info: SettingsClient | null; activity: S
               {p.definition.firmware.steps.map((s, i) => <li key={i} className="flex gap-3"><span className="flex size-[22px] flex-none items-center justify-center rounded-full bg-text text-[11px] font-bold text-ground">{i + 1}</span><span>{t(s)}</span></li>)}
             </ol>
             <p className="pt-2.5 text-help leading-relaxed text-muted">{t('設定（キーマップ・コンボなど）は、ふつうは残ります。')}<br />{t('念のため先にバックアップをおすすめします。リリースノートに「設定が消える」とある版は、必ずバックアップしてください。')}
-              {p.onBackup && <><br /><button className="text-accent-text underline" onClick={p.onBackup}>{t('設定を引き継ぐ手順（バックアップ）')}</button></>}</p>
+              {p.onBackup && <><br /><button className="link-go" onClick={p.onBackup}>{t('設定を引き継ぐ手順（バックアップ）')} →</button></>}</p>
           </details>
         )}
       </Card>
@@ -353,8 +353,8 @@ export function Card({title, aside, badge, info, grow, children}: {title: string
   );
 }
 export function Muted({children}: {children: ReactNode}) { return <span className="text-help leading-relaxed text-muted">{children}</span>; }
-export function Btn({danger, disabled, onClick, children}: {danger?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode}) {
-  return <button disabled={disabled} onClick={onClick} className={`self-start rounded-md border border-line bg-panel px-3 py-1.5 text-xs hover:border-text disabled:opacity-40 ${danger ? 'text-accent-text' : ''}`}>{children}</button>;
+export function Btn({danger, add, disabled, onClick, children}: {danger?: boolean; add?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode}) {
+  return <button disabled={disabled} onClick={onClick} className={`self-start rounded-md border border-line bg-panel px-3 py-1.5 text-xs hover:border-text disabled:opacity-40 ${danger ? 'text-accent-text' : add ? 'add' : ''}`}>{children}</button>;
 }
 export function Seg<T extends string | number>({value, options, onPick}: {value: T; options: [T, string][]; onPick: (v: T) => void}) {
   return (

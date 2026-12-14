@@ -110,7 +110,7 @@ function Turn(p: Props & {direction: 'cw' | 'ccw'; title: string}) {
             onBlur={e => { const v = Math.min(1000, Math.max(0, Math.round(Number(e.target.value) || 0))); if (own && v !== own.tapMs) write(own, v); }} /> ms
           <span className="text-help text-muted">{t('回すたびにキーを押している時間。0 で FW の値')}</span>
         </label>
-        {p.layer.index > 0 && <button className="self-start text-xs text-muted underline" onClick={() => write({behaviorId: 0, param1: 0, param2: 0}, 0)}>{t('下のレイヤーと同じにする')}</button>}
+        {p.layer.index > 0 && <button className="link self-start text-xs text-muted" onClick={() => write({behaviorId: 0, param1: 0, param2: 0}, 0)}>{t('下のレイヤーと同じにする')}</button>}
       </>
     )}
   </>;

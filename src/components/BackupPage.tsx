@@ -189,7 +189,7 @@ export function BackupPage(p: Props) {
               </span>
             </div>
           ))}
-          <Btn disabled={!!busy} onClick={() => void addPreset()}>{t('＋ いまの設定をプリセットにする')}</Btn>
+          <Btn add disabled={!!busy} onClick={() => void addPreset()}>{t('＋ いまの設定をプリセットにする')}</Btn>
           <Muted>{t('切り替える前に差分を見せます。切り替えたあとは、ほかの変更と同じく「キーボードに保存」で確定します。')}</Muted>
         </>}
       </Card>

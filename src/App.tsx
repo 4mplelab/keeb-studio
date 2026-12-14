@@ -537,7 +537,7 @@ export function App() {
           <ComboPage pinned={wide && tall} snapshot={shown} hidden={sockets?.hidden ?? noKeys} layers={edit.layers} behaviors={edit.behaviors} notation={notation}
             runtime={runtime} demo={!!snapshot.demo} locked={status?.state === 'locked'} label={label} code={b => zmkCode(b, edit.behaviors, layerNo)} entries={entries} view={{tiles, colors: appearance.colors, outside, decorations: sockets?.decorations}}
             bindingAt={(l, p) => (edit.ready ? edit.bindingAt(l, p) : undefined)} applyKey={(l, p, b) => void edit.apply(l, p, b)} applyKeys={w => void edit.applyMany(w)} savedAt={(l, p) => edit.changes.find(c => c.layerId === l && c.position === p)?.before}
-            open={comboOpen} onOpened={() => setComboOpen(null)} />
+            open={comboOpen} onOpened={() => setComboOpen(null)} onTiming={() => setPage('timing')} />
         </main>
       ) : page === 'trackpad' && definition?.trackpads ? (
         null // below: kept open while other pages are shown

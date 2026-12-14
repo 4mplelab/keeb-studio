@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {comboProblems, macroBytes, packText, unpackText, type Combo} from '../src/lib/runtime-behaviors.ts';
+import {comboProblems, heldAtEnd, macroBytes, packText, unpackText, type Combo} from '../src/lib/runtime-behaviors.ts';
 
 const combo = (index: number, keys: number[], layerMask = 0): Combo => ({index, name: '', keys, binding: {behaviorId: 1, param1: 4, param2: 0}, layerMask, enabled: true, timeoutMs: 0, requirePriorIdleMs: 0, slowRelease: 0, source: 3});
 
@@ -32,4 +32,13 @@ test('JIS labels: shifted digits and the symbol keys that move', () => {
   assert.equal(jisLabel((0x02 << 24 | 0x7001f) >>> 0), '"');
   assert.equal(jisLabel(0x70004), null);
   assert.equal(jisLabel((0x01 << 24 | 0x7002f) >>> 0), null);
+});
+
+test('heldAtEnd: a 押したまま without a later 離す of the same key stays pressed', () => {
+  const ctrl = {behaviorId: 1, param1: 0xe0, param2: 0}, c = {behaviorId: 1, param1: 6, param2: 0};
+  assert.deepEqual(heldAtEnd([{kind: 'down', binding: ctrl}, {kind: 'tap', binding: c}, {kind: 'up', binding: ctrl}]), []);
+  assert.deepEqual(heldAtEnd([{kind: 'down', binding: ctrl}, {kind: 'tap', binding: c}]), [ctrl]);
+  assert.deepEqual(heldAtEnd([{kind: 'down', binding: c}, {kind: 'up', binding: ctrl}]), [c]);
+  assert.deepEqual(heldAtEnd([{kind: 'up', binding: ctrl}, {kind: 'down', binding: ctrl}]), [ctrl]);
+  assert.deepEqual(heldAtEnd([{kind: 'delay', ms: 30}, {kind: 'text', keys: [4]}]), []);
 });

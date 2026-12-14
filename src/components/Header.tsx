@@ -108,7 +108,7 @@ export function Header(p: Props) {
               <div key={n.id} className="flex flex-col gap-1.5 border-line [&:not(:first-of-type)]:mt-1 [&:not(:first-of-type)]:border-t [&:not(:first-of-type)]:pt-3">
                 <span className="text-sm font-bold">{n.title}</span>
                 <span className="text-[13px] leading-relaxed">{n.body}</span>
-                {n.link && <button className="self-start text-[13px] text-accent-text underline" onClick={() => { setOpen(null); n.link!.onClick(); }}>{n.link.label}</button>}
+                {n.link && <button className="link-go self-start text-[13px]" onClick={() => { setOpen(null); n.link!.onClick(); }}>{n.link.label} →</button>}
               </div>
             ))}
           </Pop>

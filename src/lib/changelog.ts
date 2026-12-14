@@ -9,6 +9,17 @@ export type ChangeKind = 'add' | 'change' | 'fix';
 export type Release = {version: string; date: string; changes: {kind: ChangeKind; items: string[]}[]};
 
 export const releases: Release[] = [
+  {version: '1.4.1', date: '2026-12-14', changes: [
+    {kind: 'add', items: [
+      t('マクロで「押したまま」のあとに「離す」がないとき、注意を出すようにしました。'),
+      t('ヘッダーの US/JIS にマウスを乗せると、いまの接続先と色の意味が出るようにしました。'),
+    ]},
+    {kind: 'change', items: [
+      t('コンボ・マクロ・タップダンスの画面を整理しました。名前の変更と削除を上にまとめ、項目ごとに区切りました。'),
+      t('タップダンスは、行を押して変え、回数ごとに削除できるようにしました。次の回数は下から追加します。'),
+      t('追加のボタンとリンクの見た目を揃えました。'),
+    ]},
+  ]},
   {version: '1.4.0', date: '2026-12-14', changes: [
     {kind: 'add', items: [
       t('LisM のバックアップを、LisM Pro に移せるようになりました。変えたキーだけ移すか、すべて LisM のとおりにするかを選べます。'),

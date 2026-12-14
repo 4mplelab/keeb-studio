@@ -96,7 +96,7 @@ export function ModulePage(p: Props) {
               )}
               <p className="text-[13px] leading-relaxed">
                 {picked === 'trackball' ? t('ポインターの速さ・スクロール・オートマウスレイヤーなどの設定は、') : t('回したとき・押したときなどの動作は、')}<br />
-                <button className="text-accent-text underline" onClick={p.onOpenKeymap}>{t('キーマップ')}</button>{t('の図でこのモジュールを押して、「選んだキーの役割」の欄で変えます。')}
+                <button className="link" onClick={p.onOpenKeymap}>{t('キーマップ')}</button>{t('の図でこのモジュールを押して、「選んだキーの役割」の欄で変えます。')}
               </p>
             </section>
           );

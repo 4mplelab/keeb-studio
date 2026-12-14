@@ -8,7 +8,7 @@ import type {Notation} from '../lib/roles';
 import type {Runtime} from '../lib/use-runtime';
 import {
   comboProblems, createMacro, setMacroTapMs, createTapDance, deleteCombo, deleteMacro, deleteTapDance, macroBytes, nameCombo, packText, readCombos, readComboSettings,
-  readMacro, readMacros, readTapDances, renameMacro, renameTapDance, setTap, unpackText, writeCombo, writeMacroSteps,
+  heldAtEnd, readMacro, readMacros, readTapDances, renameMacro, renameTapDance, setTap, unpackText, writeCombo, writeMacroSteps,
   type Combo, type ComboSettings, type MacroLimits, type MacroStep, type MacroSummary, type TapDance, type TapDanceLimits,
 } from '../lib/runtime-behaviors';
 import {KeyEditor} from './KeyEditor';
@@ -20,6 +20,7 @@ import {t} from '../lib/i18n';
 import {useAsk} from './Dialog';
 import {Checkbox} from './ui/checkbox';
 import {Tip} from './ui/tooltip';
+import {mdiPencilOutline, mdiTrashCanOutline} from '@mdi/js';
 import {history, undoable} from '../lib/history';
 
 interface Props {
@@ -39,6 +40,8 @@ interface Props {
   savedAt: (layerId: number, position: number) => ZmkBinding | undefined;
   /** Opened from a key on キーマップ: this tab, with this macro / tap dance chosen (null: none) and the layer that key is on. Cleared with onOpened. */
   open?: {tab: 'macro' | 'tapdance'; pick: number | null; layer: number} | null; onOpened?: () => void;
+  /** Opens 判定時間 (the tap dances' interval is set there). */
+  onTiming?: () => void;
 }
 /** The macro / tap dance to choose once the list is read, and the layer to show (opened from キーマップ). */
 type Want = {want: {pick: number | null; layer: number} | null; onWanted: () => void};
@@ -132,6 +135,10 @@ function Combos(p: Props & {onCount: (n: number) => void}) {
     const fresh: Combo = {index, name: '', keys: [], binding: {behaviorId: kp?.id ?? 0, param1: 0x70004, param2: 0}, layerMask: 0, enabled: true, timeoutMs: 0, requirePriorIdleMs: 0, slowRelease: 0, source: 3};
     setState(s => s && {...s, list: [...s.list, fresh]}); setPick(index);
   };
+  const rename = async (c: Combo) => {
+    const name = await ask.prompt({title: t('コンボの名前'), value: c.name, ok: t('名前を付ける'), maxLength: 32}); if (name === null) return;
+    try { await nameCombo(client, c.index, name.slice(0, 32)); const was = onKeyboard.current.get(c.index) ?? null, now = {...c, name: name.slice(0, 32)}; p.runtime.change('combo', String(c.index), was, now); onKeyboard.current.set(c.index, now); undoable(applyCombo(c.index), was, now); await load(); } catch (e) { setError((e as Error).message); }
+  };
   const remove = async (c: Combo) => {
     if (!(await ask.confirm({title: t('このコンボを削除しますか？'), body: t`${describe(c)}\n保存するまでは「破棄」で戻せます。`, ok: t('削除する'), danger: true}))) return;
     try { if (c.keys.length >= 2) { const was = onKeyboard.current.get(c.index) ?? null; await deleteCombo(client, c.index); p.runtime.change('combo', String(c.index), was, null); onKeyboard.current.delete(c.index); undoable(applyCombo(c.index), was, null); } setState(s => s && {...s, list: s.list.filter(x => x.index !== c.index)}); setPick(null); }
@@ -158,16 +165,19 @@ function Combos(p: Props & {onCount: (n: number) => void}) {
             </Row>
           ))}
           <div className="flex items-center justify-center gap-1.5">
-            <Row muted onClick={add} disabled={free <= 0}>{t`＋ コンボを追加（あと ${Math.max(0, free)} 個）`}</Row>
+            <Row add onClick={add} disabled={free <= 0}>{t`＋ コンボを追加（あと ${Math.max(0, free)} 個）`}</Row>
             <Info text={t`コンボは最大 ${state.settings.maxCombo} 個です。FW の設定（CONFIG_ZMK_RUNTIME_COMBO_MAX_COMBOS）を変えてビルドし直すと増やせます。数は FW を作るときに決まるので、アプリからは増やせません。`} />
           </div>
         </List>
         <Detail>
           {!current ? <p className="text-sm text-muted">{t('一覧からコンボを選んでください。')}</p> : <>
-            <div className="flex flex-wrap items-baseline gap-3">
+            <Head actions={<>{busy && <span className="text-help text-muted">{t('送信中…')}</span>}<TrashBtn onClick={() => void remove(current)} label={t('このコンボを削除')} /></>}>
               <h2 className="text-[17px] font-bold">{current.keys.length ? t`${current.keys.map(tap).join(' ＋ ')} を同時に押す → ${p.label(current.binding)}` : t('新しいコンボ')}</h2>
-              {current.name && <span className="text-help text-muted">{current.name}</span>}
-            </div>
+              <span className="flex items-baseline gap-2.5">
+                {current.name && <span className="text-help text-muted">{current.name}</span>}
+                <PencilBtn label={current.name ? t('名前を変える') : t('名前を付ける')} onClick={() => void rename(current)} />
+              </span>
+            </Head>
             <Field label={t('同時に押すキー')}>
               <span className="flex flex-wrap items-center gap-1.5 text-[13px] text-muted">
                 {current.keys.length ? current.keys.map(k => <Cap key={k}><GlyphText text={tap(k)} /></Cap>) : t('（まだありません）')}
@@ -201,11 +211,6 @@ function Combos(p: Props & {onCount: (n: number) => void}) {
                   onCheckedChange={v => void update({...current, slowRelease: v === true ? 1 : 0})} /> {t('キーをすべて離したときに動作を終える（slow release）')}</label>
               </div>
             </details>
-            <div className="flex flex-wrap gap-2.5">
-              <Button onClick={async () => { const name = await ask.prompt({title: t('コンボの名前'), value: current.name, ok: t('名前を付ける'), maxLength: 32}); if (name === null) return; try { await nameCombo(client, current.index, name.slice(0, 32)); { const was = onKeyboard.current.get(current.index) ?? null, now = {...current, name: name.slice(0, 32)}; p.runtime.change('combo', String(current.index), was, now); onKeyboard.current.set(current.index, now); undoable(applyCombo(current.index), was, now); } await load(); } catch (e) { setError((e as Error).message); } }}>{t('名前を付ける')}</Button>
-              <Button danger onClick={() => void remove(current)}>{t('このコンボを削除')}</Button>
-              {busy && <span className="self-center text-help text-muted">{t('送信中…')}</span>}
-            </div>
           </>}
         </Detail>
       </div>
@@ -247,6 +252,7 @@ function Macros(p: Props & {onCount: (n: number) => void} & Want) {
   if (!state) return <><Stage {...p} /><p className="text-sm text-muted">{error || t('読み込んでいます…')}</p></>;
   const current = state.macros.find(m => m.slot === pick) ?? null;
   const size = steps ? macroBytes(steps) : 0;
+  const held = steps ? heldAtEnd(steps) : [];
   const commit = async (next: MacroStep[]) => {
     if (!current) return;
     if (macroBytes(next) > state.limits.maxBytes) { setError(t`マクロが長すぎます（${macroBytes(next)} / ${state.limits.maxBytes} バイト）。手順を減らしてください。`); return; }
@@ -282,18 +288,36 @@ function Macros(p: Props & {onCount: (n: number) => void} & Want) {
               <span className="font-medium">{m.name}</span><span className="ml-auto text-help text-muted">{t`${m.size} バイト`}</span>
             </Row>
           ))}
-          <Row muted onClick={() => void add()} disabled={state.total >= state.limits.maxEntries}>{t`＋ マクロを追加（あと ${Math.max(0, state.limits.maxEntries - state.total)} 個）`}</Row>
+          <Row add onClick={() => void add()} disabled={state.total >= state.limits.maxEntries}>{t`＋ マクロを追加（あと ${Math.max(0, state.limits.maxEntries - state.total)} 個）`}</Row>
           <span className="px-2 pt-1 text-help text-muted">{t`全体の容量：${state.limits.poolUsed} / ${state.limits.poolTotal} バイト`}</span>
+          <div className="mt-2 flex flex-col gap-1.5 border-t border-line px-2 pt-3">
+            <span className="text-help text-muted">{t('すべてのマクロ共通')}</span>
+            <label className="flex flex-wrap items-center gap-2 text-[13px]">{t('1 回の押す長さ')}
+              <Num value={state.limits.tapMs} min={1} max={1000} onCommit={async v => { const was = state.limits.tapMs, apply = async (ms: number) => { await setMacroTapMs(client, ms); p.runtime.change('macro', 'tapMs', ms, ms); p.runtime.reload(); };
+                try { await setMacroTapMs(client, v); p.runtime.change('macro', 'tapMs', was, v); undoable(apply, was, v); await load(); } catch (e) { setError((e as Error).message); } }} /> ms
+            </label>
+            <span className="text-help leading-relaxed text-muted">{t('「押して離す」と「文字をまとめて入力」で、キーを押している時間です。')}</span>
+          </div>
         </List>
         <Detail>
           {!current ? <p className="text-sm text-muted">{t('一覧からマクロを選んでください。')}</p> : !steps ? <p className="text-sm text-muted">{t('読み込んでいます…')}</p> : <>
-            <div className="flex flex-wrap items-baseline gap-3">
+            <Head actions={<TrashBtn onClick={async () => {
+                  const {name, slot} = current, made = p.runtime.isNew('macro', slot);
+                  if (!(await ask.confirm({title: t`マクロ「${name}」を削除しますか？`, body: made ? t('キーボードからすぐ消え、破棄では戻せません。割り当てたキーからも外します。') : t('「キーボードに保存」でキーボードから消えます（それまでは「破棄」で戻せます）。割り当てたキーからも外します。'), ok: t('削除する'), danger: true}))) return;
+                  setPick(null);
+                  // its keys first: a macro made later may get the same slot, and the keys would run it
+                  unbind(p, rmacro, slot);
+                  // made since the last save: delete it now (nothing to save), freeing its place
+                  if (made) { try { await deleteMacro(client, name); p.runtime.dropped('macro', slot); history.forget(`macro:${slot}`); await load(); } catch (e) { setError((e as Error).message); } return; }
+                  p.runtime.stage('macro', `delete:${slot}`, false, true, () => deleteMacro(client, name)); setState(s => s && {...s, macros: s.macros.filter(m => m.slot !== slot)});
+                }} label={t('このマクロを削除')} />}>
               <NameTitle key={current.slot} name={current.name} maxBytes={state.limits.maxName} taken={state.macros.filter(m => m !== current).map(m => m.name)} onError={setError}
                 onRename={async name => { const slot = current.slot, was = current.name;
                   const rename = async (from: string, to: string) => { await renameMacro(client, from, to); p.runtime.change('macro', `${slot}:name`, from, to); p.runtime.reload(); };
                   try { await renameMacro(client, was, name); p.runtime.change('macro', `${slot}:name`, was, name); history.record({undo: () => rename(name, was), redo: () => rename(was, name), tag: `macro:${slot}`}); setError(''); await load(); } catch (e) { setError((e as Error).message); } }} />
               <span className={`text-help ${size > state.limits.maxBytes ? 'text-accent-text' : 'text-muted'}`}>{t`${size} / ${state.limits.maxBytes} バイト`}</span>
-            </div>
+            </Head>
+            <Section title={t('手順')}>
             <div className="flex flex-col gap-2">
               {steps.length === 0 && <p className="text-sm text-muted">{t('手順がありません。下のボタンで追加します。')}</p>}
               {steps.map((s, i) => (
@@ -304,29 +328,19 @@ function Macros(p: Props & {onCount: (n: number) => void} & Want) {
               ))}
             </div>
             <div className="flex flex-wrap gap-2">
-              <Pill onClick={() => void commit([...steps, blank('tap')])}>{t('＋ 押して離す')}</Pill>
-              <Pill onClick={() => void commit([...steps, blank('down')])}>{t('＋ 押したまま')}</Pill>
-              <Pill onClick={() => void commit([...steps, blank('up')])}>{t('＋ 離す')}</Pill>
-              <Pill onClick={() => void commit([...steps, {kind: 'delay', ms: 30}])}>{t('＋ 待つ')}</Pill>
-              <Pill onClick={() => void commit([...steps, {kind: 'text', keys: packText('hello').keys}])}>{t('＋ 文字をまとめて入力')}</Pill>
+              <Pill add onClick={() => void commit([...steps, blank('tap')])}>{t('＋ 押して離す')}</Pill>
+              <Pill add onClick={() => void commit([...steps, blank('down')])}>{t('＋ 押したまま')}</Pill>
+              <Pill add onClick={() => void commit([...steps, blank('up')])}>{t('＋ 離す')}</Pill>
+              <Pill add onClick={() => void commit([...steps, {kind: 'delay', ms: 30}])}>{t('＋ 待つ')}</Pill>
+              <Pill add onClick={() => void commit([...steps, {kind: 'text', keys: packText('hello').keys}])}>{t('＋ 文字をまとめて入力')}</Pill>
             </div>
-            <label className="flex flex-wrap items-center gap-2.5 text-[13px]">{t('1 回の押す長さ')}
-              <Num value={state.limits.tapMs} min={1} max={1000} onCommit={async v => { const was = state.limits.tapMs, apply = async (ms: number) => { await setMacroTapMs(client, ms); p.runtime.change('macro', 'tapMs', ms, ms); p.runtime.reload(); };
-                try { await setMacroTapMs(client, v); p.runtime.change('macro', 'tapMs', was, v); undoable(apply, was, v); await load(); } catch (e) { setError((e as Error).message); } }} /> ms
-              <span className="text-help text-muted">{t('「押して離す」と「文字をまとめて入力」で、キーを押している時間。すべてのマクロで共通です')}</span>
-            </label>
-            <div className="flex flex-wrap gap-2.5">
-              <Button danger onClick={async () => {
-                const {name, slot} = current, made = p.runtime.isNew('macro', slot);
-                if (!(await ask.confirm({title: t`マクロ「${name}」を削除しますか？`, body: made ? t('キーボードからすぐ消え、破棄では戻せません。割り当てたキーからも外します。') : t('「キーボードに保存」でキーボードから消えます（それまでは「破棄」で戻せます）。割り当てたキーからも外します。'), ok: t('削除する'), danger: true}))) return;
-                setPick(null);
-                // its keys first: a macro made later may get the same slot, and the keys would run it
-                unbind(p, rmacro, slot);
-                // made since the last save: delete it now (nothing to save), freeing its place
-                if (made) { try { await deleteMacro(client, name); p.runtime.dropped('macro', slot); history.forget(`macro:${slot}`); await load(); } catch (e) { setError((e as Error).message); } return; }
-                p.runtime.stage('macro', `delete:${slot}`, false, true, () => deleteMacro(client, name)); setState(s => s && {...s, macros: s.macros.filter(m => m.slot !== slot)});
-              }}>{t('このマクロを削除')}</Button>
-            </div>
+            <p className="text-help leading-relaxed text-muted">{t('「押したまま」は、「離す」まで押されたままです。')}<br />{t('例：Ctrl+C は「押したまま Ctrl → 押して離す C → 離す Ctrl」。')}</p>
+            {held.length > 0 && (
+              <p className="rounded-md border border-dashed border-[#D9930D] px-3 py-2 text-[13px] leading-relaxed">
+                {t`${held.map(b => p.label(b)).join('・')} を押したままで終わります。別のマクロで離すまで、押されたままになります。`}
+              </p>
+            )}
+            </Section>
             <Assign {...p} assign={assign} behavior={rmacro} what={t('マクロ')} />
           </>}
         </Detail>
@@ -350,7 +364,7 @@ function StepRow(p: Props & {index: number; step: MacroStep; count: number; onCh
         <span className="ml-auto flex gap-1">
           <IconBtn label={t('上へ')} disabled={p.index === 0} onClick={() => p.onMove(-1)}>↑</IconBtn>
           <IconBtn label={t('下へ')} disabled={p.index === p.count - 1} onClick={() => p.onMove(1)}>↓</IconBtn>
-          <IconBtn label={t('この手順を消す')} onClick={p.onRemove}>×</IconBtn>
+          <IconBtn label={t('この手順を消す')} onClick={p.onRemove}><Icon path={mdiTrashCanOutline} size={14} /></IconBtn>
         </span>
       </div>
       {open && (s.kind === 'tap' || s.kind === 'down' || s.kind === 'up') && (
@@ -399,13 +413,27 @@ function TapDances(p: Props & {onCount: (n: number) => void} & Want) {
   if (!client) return <><Stage {...p} /><Unsupported what={t('タップダンス')} module="runtime-tapdance" /></>;
   if (!state) return <><Stage {...p} /><p className="text-sm text-muted">{error || t('読み込んでいます…')}</p></>;
   const current = state.list.find(t => t.index === pick) ?? null;
+  const used = current ? current.taps.filter(Boolean).length : 0;
   const kp = p.behaviors.find(b => b.alias === 'kp');
-  const set = async (count: 0 | 1 | 2, b: ZmkBinding) => {
-    if (!current) return;
-    const index = current.index, was = current.taps[count];
-    const apply = async (x: ZmkBinding | null) => { if (!x) return; await setTap(client, index, (count + 1) as 1 | 2 | 3, x); p.runtime.change('tapdance', `${index}:${count}`, x, x); p.runtime.reload(); };
-    try { await setTap(client, index, (count + 1) as 1 | 2 | 3, b); p.runtime.change('tapdance', `${index}:${count}`, was, b); undoable(apply, was, b, `tapdance:${index}`); await load(); } catch (e) { setError((e as Error).message); }
+  // The firmware refuses a tap count without the ones before it: the set ones are written first (in order),
+  // then the cleared ones from the last.
+  const writeTaps = async (index: number, from: Taps, to: Taps) => {
+    const order = [0, 1, 2].filter(i => to[i]).concat([2, 1, 0].filter(i => !to[i]));
+    for (const i of order) {
+      if (JSON.stringify(from[i]) === JSON.stringify(to[i])) continue;
+      await setTap(client, index, (i + 1) as 1 | 2 | 3, to[i] ?? {behaviorId: 0, param1: 0, param2: 0});
+      p.runtime.change('tapdance', `${index}:${i}`, from[i], to[i]);
+    }
   };
+  const change = async (to: Taps) => {
+    if (!current) return;
+    const index = current.index, was = current.taps;
+    const apply = async (x: Taps | null) => { if (!x) return; await writeTaps(index, was === x ? to : was, x); p.runtime.reload(); };
+    try { await writeTaps(index, was, to); undoable(apply, was, to, `tapdance:${index}`); await load(); } catch (e) { setError((e as Error).message); }
+  };
+  const set = (count: 0 | 1 | 2, b: ZmkBinding) => current && change(current.taps.map((x, i) => (i === count ? b : x)) as Taps);
+  /** Removing a tap count moves the later ones up (2 回 becomes 1 回). */
+  const removeTap = (count: number) => { if (!current) return; setEdit(null); void change([...current.taps.filter((_, i) => i !== count), null] as Taps); };
   const add = async () => {
     try {
       const name = freeName(t('タップダンス'), (await p.runtime.cached('tapdance:list', () => readTapDances(client))).list.map(x => x.name));
@@ -424,50 +452,51 @@ function TapDances(p: Props & {onCount: (n: number) => void} & Want) {
         <List>
           {state.list.map(td => (
             <Row key={td.index} on={td.index === pick} onClick={() => { setPick(td.index); setEdit(null); }}>
-              <span className="font-medium">{td.name}</span>{td.broken ? <span className="ml-auto text-help text-[#D9930D]">{t('読めません')}</span> : <span className="ml-auto text-help text-muted">{t`${td.taps.filter(Boolean).length} 回まで`}</span>}
+              <span className="font-medium">{td.name}</span>{td.broken ? <span className="ml-auto text-help text-[#D9930D]">{t('読めません')}</span> : <span className="ml-auto text-help text-muted">{t`${td.taps.filter(Boolean).length} 回`}</span>}
             </Row>
           ))}
-          <Row muted onClick={() => void add()} disabled={state.limits.used >= state.limits.maxEntries}>{t`＋ タップダンスを追加（あと ${Math.max(0, state.limits.maxEntries - state.limits.used)} 個）`}</Row>
+          <Row add onClick={() => void add()} disabled={state.limits.used >= state.limits.maxEntries}>{t`＋ タップダンスを追加（あと ${Math.max(0, state.limits.maxEntries - state.limits.used)} 個）`}</Row>
+          <span className="mt-2 border-t border-line px-2 pt-3 text-help leading-relaxed text-muted">{t`続けて押したとみなす間隔：${state.limits.intervalMs} ms`}<br />{t('すべてのタップダンス共通です。')}<br />
+            {p.onTiming ? <button className="link" onClick={p.onTiming}>{t('判定時間')}</button> : t('判定時間')}{t('の画面で変えます。')}</span>
         </List>
         <Detail>
           {!current ? <p className="text-sm text-muted">{t('一覧からタップダンスを選んでください。')}</p> : <>
+            <Head actions={<TrashBtn onClick={async () => {
+                  const index = current.index, made = p.runtime.isNew('tapdance', index);
+                  if (!(await ask.confirm({title: t`タップダンス「${current.name}」を削除しますか？`, body: made ? t('キーボードからすぐ消え、破棄では戻せません。割り当てたキーからも外します。') : t('「キーボードに保存」でキーボードから消えます（それまでは「破棄」で戻せます）。割り当てたキーからも外します。'), ok: t('削除する'), danger: true}))) return;
+                  setPick(null);
+                  unbind(p, rtd, index);
+                  if (made) { try { await deleteTapDance(client, index); p.runtime.dropped('tapdance', index); history.forget(`tapdance:${index}`); await load(); } catch (e) { setError((e as Error).message); } return; }
+                  p.runtime.stage('tapdance', `delete:${index}`, false, true, () => deleteTapDance(client, index)); setState(s => s && {...s, list: s.list.filter(x => x.index !== index)});
+                }} label={t('このタップダンスを削除')} />}>
             <NameTitle key={current.index} name={current.name} maxBytes={state.limits.maxName} taken={state.list.filter(x => x !== current).map(x => x.name)} onError={setError}
               onRename={async name => { const index = current.index, was = current.name;
                 const rename = async (to: string) => { await renameTapDance(client, index, to); p.runtime.change('tapdance', `${index}:name`, to, to); p.runtime.reload(); };
                 try { await renameTapDance(client, index, name); p.runtime.change('tapdance', `${index}:name`, was, name); undoable(rename, was, name, `tapdance:${index}`); setError(''); await load(); } catch (e) { setError((e as Error).message); } }} />
+            </Head>
+            <Section title={t('押した回数ごとの動作')}>
             {current.broken ? (
               <p className="rounded-md border border-dashed border-[#D9930D] px-3 py-2 text-[13px] leading-relaxed">
                 {t('このタップダンスは、いまの FW で読めません。前の FW の設定が残っているかもしれません。')}<br />
                 {t('削除してから作り直し、「キーボードに保存」を押してください。')}
               </p>
             ) : <div className="flex flex-col gap-2">
-              {current.taps.map((tap, i) => {
-                const shown = tap || (i > 0 && current.taps[i - 1]);
-                if (!shown && i > 0) return null;
-                return (
-                  <div key={i} className="flex flex-col gap-2 rounded-md border border-line bg-panel px-3 py-2">
-                    <div className="flex items-center gap-2.5 text-[13px]">
+              {current.taps.filter(Boolean).map((tap, i) => (
+                <div key={i} className={`flex flex-col gap-2 rounded-md border bg-panel px-3 py-2 ${edit === i ? 'border-text' : 'border-line'}`}>
+                  <div className="flex items-center gap-2.5 text-[13px]">
+                    <button className="flex min-w-0 flex-1 items-center gap-2.5 text-left" aria-expanded={edit === i} onClick={() => setEdit(edit === i ? null : i as 0 | 1 | 2)}>
                       <span className="w-[60px] font-medium">{t`${i + 1} 回`}</span>
-                      {tap ? <Cap>{p.label(tap)}</Cap> : <span className="text-muted">{t('なし')}</span>}
-                      <button className="ml-auto text-xs text-accent-text underline" onClick={() => setEdit(edit === i ? null : i as 0 | 1 | 2)}>{tap ? t('変える') : t`${i + 1} 回を追加`}</button>
-                    </div>
-                    {edit === i && <KeyEditor title="" place="" code={p.code(tap ?? {behaviorId: kp?.id ?? 0, param1: 0x70004, param2: 0})} binding={tap ?? {behaviorId: kp?.id ?? 0, param1: 0x70004, param2: 0}}
-                      behaviors={p.behaviors} layers={p.layers} notation={p.notation} entries={p.entries} compact onChange={b => void set(i as 0 | 1 | 2, b)} onClose={() => setEdit(null)} />}
+                      {tap && <Cap>{p.label(tap)}</Cap>}
+                    </button>
+                    {tap && <IconBtn label={t`${i + 1} 回を削除`} onClick={() => removeTap(i)}><Icon path={mdiTrashCanOutline} size={14} /></IconBtn>}
                   </div>
-                );
-              })}
+                  {edit === i && <KeyEditor title="" place="" code={p.code(tap ?? {behaviorId: kp?.id ?? 0, param1: 0x70004, param2: 0})} binding={tap ?? {behaviorId: kp?.id ?? 0, param1: 0x70004, param2: 0}}
+                    behaviors={p.behaviors} layers={p.layers} notation={p.notation} entries={p.entries} compact onChange={b => void set(i as 0 | 1 | 2, b)} onClose={() => setEdit(null)} />}
+                </div>
+              ))}
+              {used < 3 && <span><Pill add onClick={() => { void set(used as 0 | 1 | 2, {behaviorId: kp?.id ?? 0, param1: 0x70004, param2: 0}); setEdit(used as 0 | 1 | 2); }}>{t`＋ ${used + 1} 回を追加`}</Pill></span>}
             </div>}
-            <span className="text-help leading-relaxed text-muted">{t('続けて押したとみなす間隔は、全体の設定を使います。')}<br />{t('（判定時間：')}{state.limits.intervalMs} ms）</span>
-            <div className="flex flex-wrap gap-2.5">
-              <Button danger onClick={async () => {
-                const index = current.index, made = p.runtime.isNew('tapdance', index);
-                if (!(await ask.confirm({title: t`タップダンス「${current.name}」を削除しますか？`, body: made ? t('キーボードからすぐ消え、破棄では戻せません。割り当てたキーからも外します。') : t('「キーボードに保存」でキーボードから消えます（それまでは「破棄」で戻せます）。割り当てたキーからも外します。'), ok: t('削除する'), danger: true}))) return;
-                setPick(null);
-                unbind(p, rtd, index);
-                if (made) { try { await deleteTapDance(client, index); p.runtime.dropped('tapdance', index); history.forget(`tapdance:${index}`); await load(); } catch (e) { setError((e as Error).message); } return; }
-                p.runtime.stage('tapdance', `delete:${index}`, false, true, () => deleteTapDance(client, index)); setState(s => s && {...s, list: s.list.filter(x => x.index !== index)});
-              }}>{t('このタップダンスを削除')}</Button>
-            </div>
+            </Section>
             <Assign {...p} assign={assign} behavior={rtd} what={t('タップダンス')} />
           </>}
         </Detail>
@@ -594,11 +623,36 @@ function NameTitle({name, maxBytes, taken, onRename, onError}: {name: string; ma
   return (
     <div className="flex items-baseline gap-2.5">
       <h2 className="cursor-text text-[17px] font-bold" onClick={() => setEditing(true)}>{name}</h2>
-      <button className="text-xs text-accent-text underline" onClick={() => setEditing(true)}>{t('名前を変える')}</button>
+      <PencilBtn label={t('名前を変える')} onClick={() => setEditing(true)} />
     </div>
   );
 }
 
+/** The top of a detail: its name (and renaming) on the left, deleting on the right, a line below. */
+function Head({actions, children}: {actions: ReactNode; children: ReactNode}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line pb-4">
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">{children}</div>
+      <div className="ml-auto flex items-center gap-2.5">{actions}</div>
+    </div>
+  );
+}
+/** A part of a detail, under its heading (like 割り当てるキー). */
+function Section({title, children}: {title: string; children: ReactNode}) {
+  return <div className="flex flex-col gap-3"><h3 className="text-[15px] font-bold">{title}</h3>{children}</div>;
+}
+type Taps = TapDance['taps'];
+function Icon({path, size = 16}: {path: string; size?: number}) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" className="flex-none"><path d={path} fill="currentColor" /></svg>;
+}
+/** Renaming, next to the name. */
+function PencilBtn({label, onClick}: {label: string; onClick: () => void}) {
+  return <Tip label={label}><button aria-label={label} onClick={onClick} className="flex size-7 items-center justify-center self-center rounded-md text-muted hover:bg-ground hover:text-text"><Icon path={mdiPencilOutline} /></button></Tip>;
+}
+/** Deleting the one shown (at the top right of the detail). */
+function TrashBtn({label, onClick}: {label: string; onClick: () => void}) {
+  return <Tip label={label}><button aria-label={label} onClick={onClick} className="flex size-8 items-center justify-center rounded-md border border-line bg-panel text-accent-text hover:border-text"><Icon path={mdiTrashCanOutline} /></button></Tip>;
+}
 function Unsupported({what, module}: {what: string; module: string}) {
   return <p className="text-sm text-muted">{t`この FW では${what}を変えられません（${module} が必要です）。`}</p>;
 }
@@ -608,23 +662,23 @@ function List({children}: {children: ReactNode}) {
 function Detail({children}: {children: ReactNode}) {
   return <section className="flex min-w-0 flex-[999_1_520px] flex-col gap-[22px] surface rounded-lg border border-line bg-panel px-4 py-5 sm:px-7 sm:py-6">{children}</section>;
 }
-function Row({on, muted, disabled, onClick, children}: {on?: boolean; muted?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode}) {
+function Row({on, add, disabled, onClick, children}: {on?: boolean; add?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode}) {
   return (
     <button onClick={onClick} disabled={disabled}
-      className={`flex w-full items-center gap-2.5 rounded-md border px-3 py-2.5 text-left text-[13px] disabled:opacity-40 ${on ? 'border-text bg-ground' : 'border-transparent hover:border-line'} ${muted ? 'justify-center text-muted' : ''}`}>{children}</button>
+      className={`flex w-full items-center gap-2.5 rounded-md border px-3 py-2.5 text-left text-[13px] disabled:opacity-40 ${add ? 'add justify-center border-dashed' : on ? 'border-text bg-ground' : 'border-transparent hover:border-line'}`}>{children}</button>
   );
 }
 function Cap({accent, children}: {accent?: boolean; children: ReactNode}) {
   return <span className={`inline-flex h-7 min-w-7 items-center justify-center rounded border px-1.5 text-[13px] font-medium ${accent ? 'border-[#5B4BB7] text-[#5B4BB7]' : 'border-line bg-panel'}`}>{children}</span>;
 }
-function Pill({on, onClick, children}: {on?: boolean; onClick: () => void; children: ReactNode}) {
-  return <button onClick={onClick} className={`rounded-full border px-3 py-1 text-xs ${on ? 'border-text bg-text text-ground' : 'border-line bg-panel hover:border-text'}`}>{children}</button>;
+function Pill({on, add, onClick, children}: {on?: boolean; add?: boolean; onClick: () => void; children: ReactNode}) {
+  return <button onClick={onClick} className={`rounded-full border px-3 py-1 text-xs ${on ? 'border-text bg-text text-ground' : `border-line bg-panel hover:border-text ${add ? 'add' : ''}`}`}>{children}</button>;
 }
 function Button({danger, onClick, children}: {danger?: boolean; onClick: () => void; children: ReactNode}) {
   return <button onClick={onClick} className={`rounded-md border border-line bg-panel px-3.5 py-2 text-[13px] hover:border-text ${danger ? 'text-accent-text' : ''}`}>{children}</button>;
 }
 function IconBtn({label, disabled, onClick, children}: {label: string; disabled?: boolean; onClick: () => void; children: ReactNode}) {
-  return <Tip label={label}><span className="inline-flex"><button aria-label={label} disabled={disabled} onClick={onClick} className="size-7 rounded border border-line text-xs disabled:opacity-30 hover:border-text">{children}</button></span></Tip>;
+  return <Tip label={label}><span className="inline-flex"><button aria-label={label} disabled={disabled} onClick={onClick} className="inline-flex size-7 items-center justify-center rounded border border-line text-xs disabled:opacity-30 hover:border-text">{children}</button></span></Tip>;
 }
 function Field({label, children}: {label: ReactNode; children: ReactNode}) {
   return <div className="flex flex-col gap-2"><span className="text-help leading-relaxed text-muted">{label}</span>{children}</div>;
