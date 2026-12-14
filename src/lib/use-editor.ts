@@ -103,12 +103,17 @@ export function useEditor(open: (() => ZmkEditor) | null, generation: number, sn
   const doMove = async (from: number, to: number) => { reorder(await editor!.moveLayer(from, to)); };
   const doRename = async (id: number, name: string) => { await editor!.renameLayer(id, name); named(id, name); };
 
-  const addLayer = () => run(async () => {
-    if (!editor) return;
-    const {index, layer} = await editor.addLayer();
-    await insertLayer(index, layer);
-    record({undo: () => doRemove(index), redo: () => doRestore(layer.id, index)});
-  });
+  /** Resolves to the new layer (null when it could not be added: no room, or an error shown). */
+  const addLayer = () => {
+    let made: RawLayer | null = null;
+    return run(async () => {
+      if (!editor) return;
+      const {index, layer} = await editor.addLayer();
+      await insertLayer(index, layer);
+      made = layer;
+      record({undo: () => doRemove(index), redo: () => doRestore(layer.id, index)});
+    }).then(() => made as RawLayer | null);
+  };
   const removeLayer = (index: number) => run(async () => {
     const id = layersRef.current[index]?.id;
     if (id === undefined) return;

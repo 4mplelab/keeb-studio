@@ -62,6 +62,11 @@ export interface KeyboardDefinition {
    * constant, for the demo). E.g. LisM Pro's &bat_type.
    */
   behaviors?: Record<string, CustomBehavior>;
+  /**
+   * Keyboards (ids) whose backups can be restored here, the same key numbers carried over (LisM Pro: ["lism"]).
+   * Keys only this keyboard has stay as they are.
+   */
+  migrateFrom?: string[];
   /** Key positions drawn outside the case (side touch electrodes and the like). */
   outside?: number[];
   /**

@@ -428,10 +428,22 @@ export function App() {
   // What a backup or preset is taken from and restored into (バックアップ page, and the keymap's preset menu).
   const backupSources = live && status?.state === 'ready' && edit.ready ? {deviceName: snapshot.deviceName, definitionId: definition?.id, layers: edit.layers, behaviors: edit.behaviors,
     combo: runtime.clients.combo, macro: runtime.clients.macro, tapdance: runtime.clients.tapdance, pointer: pointerClient, encoder: encoderClient,
-    sensors: [...new Set((definition?.slots ?? []).flatMap(x => (x.sensor === undefined ? [] : [x.sensor])))], appearance: {look: appearance.look, colors: appearance.colors}} : null;
-  const backupApply = {applyMany: edit.applyMany, renameLayer: edit.renameLayer, mark: runtime.mark,
+    sensors: [...new Set((definition?.slots ?? []).flatMap(x => (x.sensor === undefined ? [] : [x.sensor])))],
+    holdTap: runtime.clients.holdTap, statusLed: runtime.clients.statusLed, ble: clientOf('ble'), defaultLayer: clientOf('defaultLayer'), osDetection: clientOf('osDetection'),
+    layoutShift, activity: clientOf('activity'), sockets: mods.sockets.map(x => ({slot: x.slot.id, savedType: x.savedType})),
+    // Browser settings: the look, the keyboard's colours and each half's ball size.
+    appearance: {look: appearance.look, colors: appearance.colors, balls: Object.fromEntries((['left', 'right'] as const).map(h => [h, ballSize(definition, snapshot.deviceName ?? '', h)]))}} : null;
+  const backupApply = {applyMany: edit.applyMany, renameLayer: edit.renameLayer, mark: runtime.mark, addLayer: edit.addLayer, moveLayer: edit.moveLayer,
+    stage: runtime.stage, setDraft: runtime.setDraft, pickModule: (slot: string, type: string) => moduleChanges.pick(slot, type, false),
     pointer: pointerClient ? moduleSettings.applyPointer : undefined, turn: encoderClient ? moduleSettings.applyTurn : undefined};
-  const applyAppearance = (a: unknown) => { const x = a as {look?: Parameters<typeof appearance.update>[0]; colors?: Parameters<typeof appearance.paint>[0]}; if (x.look) appearance.update(x.look); if (x.colors) appearance.paint(x.colors); };
+  const applyAppearance = (a: unknown) => {
+    const x = a as {look?: Parameters<typeof appearance.update>[0]; colors?: Parameters<typeof appearance.paint>[0]; balls?: Record<string, number>};
+    if (x.look) appearance.update(x.look);
+    if (x.colors) appearance.paint(x.colors);
+    const sizes = ballModule(definition)?.ballSizes ?? [];
+    for (const [half, mm] of Object.entries(x.balls ?? {})) if (sizes.includes(mm)) setBallSize(snapshot.deviceName ?? '', half, mm);
+    if (x.balls) setBallVersion(v => v + 1);
+  };
   // Wide screens, editor below the keyboard: the page is one window tall and only the editor scrolls, so the
   // keyboard stays where it is while keys are picked and edited.
   const pinned = page === 'keymap' && panelDock === 'bottom' && wide && tall;

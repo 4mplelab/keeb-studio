@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState, type ReactNode} from 'react';
 import type {Snapshot} from '@4mplelab/keebline';
-import {collect, parse, preview, restore, type Apply, type Backup, type Part, type Sources} from '../lib/backup';
+import {ALL_PARTS, collect, parse, preview, restore, type Apply, type Backup, type Part, type Sources} from '../lib/backup';
+import {defaultColors} from '../lib/appearance';
 import {exportKeyboardHub, fromKeyboardHub, isKeyboardHub, notCarried} from '../lib/keyboard-hub';
 import {KeymapView} from './KeymapView';
 import {Btn, Card, Muted, Page, Seg} from './SettingsPages';
@@ -9,6 +10,9 @@ import {useDark} from '../lib/use-dark';
 import {useAsk} from './Dialog';
 import {readPresets, writePresets, type Preset} from '../lib/presets';
 import {Checkbox} from './ui/checkbox';
+import {definitions, matchDefinition, type KeyboardDefinition} from '../lib/definitions';
+import {shippedKeymap} from '../lib/shipped-keymap';
+import {migrate} from '../lib/migrate';
 
 interface Props {
   sources: Sources | null; apply: Apply; snapshot: Snapshot; hidden: Set<number>; outside?: Set<number>; layer: number;
@@ -17,15 +21,34 @@ interface Props {
   layout?: 'us' | 'jis';
 }
 
+interface Pending {
+  backup: Backup; lines: string[]; missing: string[]; from: string; notes?: string[];
+  /** Another keyboard's file (migrateFrom): the file as read, and whether keys left as shipped keep this keyboard's. */
+  move?: {source: KeyboardDefinition; original: Backup; keep: boolean; kept: number};
+}
+
 /** バックアップ (screen design): save to a file, restore from one (after a preview), presets, and keymap images. */
 export function BackupPage(p: Props) {
   const ask = useAsk();
   const device = p.snapshot.deviceName;
-  const [parts, setParts] = useState<Set<Part>>(new Set(['keymap', 'runtime', 'timing', 'modules']));
+  const [parts, setParts] = useState<Set<Part>>(new Set(ALL_PARTS));
   const [busy, setBusy] = useState('');
   // Errors in red; what was done (保存しました, 戻しました) in the normal text colour.
   const [message, setMessage] = useState(''), [failed, setFailed] = useState(false);
-  const [pending, setPending] = useState<{backup: Backup; lines: string[]; missing: string[]; from: string; notes?: string[]} | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
+  // Another keyboard's backup this one can take (keyboard.json migrateFrom: LisM → LisM Pro).
+  const here = definitions.find(d => d.id === p.sources?.definitionId);
+  const movable = (b: Backup) => { const from = definitions.find(d => d.id === b.keyboard.id) ?? matchDefinition(b.keyboard.deviceName); return from && here?.migrateFrom?.includes(from.id) ? from : null; };
+  const moved = (original: Backup, from: KeyboardDefinition, keep: boolean, name: string): Pending => {
+    // The old keyboard's socket keys also count as unchanged when &none or the module's default.
+    const socket = (layer: number, position: number) => from.slots.filter(x => x.positions.includes(position)).flatMap(x => {
+      const d = x.defaults?.[String(layer)]?.[String(position)];
+      return [{behavior: 'none', param1: 0, param2: 0}, ...(d ? [{behavior: d.alias, param1: d.param1, param2: d.param2}] : [])];
+    });
+    const palette = {case: (here?.colors?.case ?? defaultColors.case).map(([, c]) => c), caps: (here?.colors?.caps ?? defaultColors.caps).map(([, c]) => c)};
+    const {backup, kept} = migrate(original, p.sources!, {keep, defaults: shippedKeymap(from), socket, palette});
+    return {backup, ...preview(backup, p.sources!), from: name, move: {source: from, original, keep, kept}};
+  };
   const [format, setFormat] = useState<'own' | 'hub'>('own');
   const [presets, setPresets] = useState(() => readPresets(device));
   const [scope, setScope] = useState<'all' | 'one'>('all');
@@ -60,6 +83,8 @@ export function BackupPage(p: Props) {
       return;
     }
     const b = parse(text);
+    const from = b.keyboard.deviceName !== device ? movable(b) : null;
+    if (from) { setPending(moved(b, from, true, file.name)); return; }
     if (b.keyboard.deviceName !== device) throw Error(t`別の機種のファイルです（${b.keyboard.deviceName}）。${device} のファイルを選んでください。`);
     setPending({backup: b, ...preview(b, p.sources!), from: file.name});
   });
@@ -67,7 +92,7 @@ export function BackupPage(p: Props) {
     await restore(pending.backup, p.sources!, p.apply);
     if (pending.backup.appearance) p.onAppearance(pending.backup.appearance);
     setPending(null);
-    setMessage(t('戻しました。キーマップ・コンボなどは、下の「キーボードに保存」で確定します（モジュールの設定はもう保存されています）。'));
+    setMessage(t('戻しました。画面の右上の「キーボードに保存」で確定します。') + (pending.backup.sockets?.length ? t('付けるモジュールが変わるときは、保存したあと左右の電源を入れ直すと切り替わります。') : ''));
   });
 
   const addPreset = () => run(t('作成中…'), async () => {
@@ -108,6 +133,14 @@ export function BackupPage(p: Props) {
       {pending && (
         <section className="flex flex-col gap-3 rounded-lg border border-text bg-panel px-4 py-5 sm:px-7 sm:py-6">
           <h2 className="text-base font-bold">{t`${pending.from} から戻す前に確認してください`}</h2>
+          {pending.move && (() => { const m = pending.move, from = m.source.name, to = here?.name ?? device; return (
+            <div className="flex flex-col gap-2">
+              <p className="text-sm">{t`${from} のファイルを、${to} に移します。`}</p>
+              <Seg value={m.keep ? 'keep' : 'all'} options={[['keep', t('変えたキーだけ移す')], ['all', t`すべて ${from} のとおりにする`]]}
+                onPick={v => setPending(moved(m.original, m.source, v === 'keep', pending.from))} />
+              <Muted>{m.keep ? <>{t`${from} の初期のままのキーは、${to} の初期の割り当てを残します（スクロールの向き・電池の切り替え・ロック解除など）。`}{m.kept > 0 && <><br />{t`${to} のまま残すキー：${m.kept} か所`}</>}</> : t`キーの割り当てを、すべて ${from} のとおりにします。`}<br />{t`${to} にしかないキー・レイヤーは、いまのままです。`}</Muted>
+            </div>
+          ); })()}
           <ul className="list-disc pl-5 text-sm leading-relaxed">{pending.lines.map(l => <li key={l}>{l}</li>)}</ul>
           {pending.missing.length > 0 && <Muted>{t('この FW にない動作は戻しません：')}{pending.missing.join('、')}</Muted>}
           {pending.notes?.map(n => <Muted key={n}>{n}</Muted>)}
@@ -123,7 +156,7 @@ export function BackupPage(p: Props) {
             <Seg value={format} options={[['own', t('このアプリの形式')], ['hub', t('DYA Studio などと共通の形式')]]} onPick={setFormat} />
             {format === 'hub' ? <Muted>{t('KeyboardHub 形式（keymap.json）です。DYA Studio の「キーマップ保存/共有」→「ファイルから反映」や Abyss で読めます。キーマップ・コンボ・マクロ・モジュールの設定が入ります（タップダンスと判定時間は入りません）。')}</Muted> : (
             <div className="flex flex-col gap-2 text-sm">
-              {([['keymap', t('キーマップ（レイヤーを含む）')], ['runtime', t('コンボ・マクロ・タップダンス')], ['timing', t('判定時間')], ['modules', t('モジュールとポインターの設定')], ['appearance', t('外見（このブラウザの設定）')]] as [Part, string][]).map(([id, label]) => (
+              {([['keymap', t('キーマップ（レイヤーを含む）')], ['runtime', t('コンボ・マクロ・タップダンス')], ['timing', t('判定時間')], ['modules', t('モジュール（付けているモジュール・ポインター・エンコーダー）')], ['connection', t('接続の設定（BLE の登録は入りません）')], ['device', t('省電力・LED')], ['appearance', t('設定の画面（見た目・キーボードの色・ボールの大きさ。このブラウザの設定）')]] as [Part, string][]).map(([id, label]) => (
                 <label key={id} className="flex items-center gap-2"><Checkbox checked={parts.has(id)} onCheckedChange={() => toggle(id)} /> {label}</label>
               ))}
             </div>
@@ -140,7 +173,8 @@ export function BackupPage(p: Props) {
               <input type="file" accept=".json" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) void open(f); e.target.value = ''; }} />
             </label>
           )}
-          <Muted>{t('戻す前に、いまの設定との違いを見せます。戻すまではキーボードは変わりません。別の機種のファイルは使えません。')}<br />{t('DYA Studio の「キーマップ保存/共有」→「ファイルに保存」で作った keymap.json も読めます（移行用）。')}</Muted>
+          <Muted>{t('戻す前に、いまの設定との違いを見せます。戻すまではキーボードは変わりません。別の機種のファイルは使えません。')}<br />
+            {here?.migrateFrom?.length ? <>{t`${here.migrateFrom.map(id => definitions.find(d => d.id === id)?.name ?? id).join('、')} のファイルは、${here.name} に移せます。`}<br /></> : null}{t('DYA Studio の「キーマップ保存/共有」→「ファイルに保存」で作った keymap.json も読めます（移行用）。')}</Muted>
         </Card>
       </div>
       <Card title={t('プリセット')} aside={t('設定の組み合わせに名前を付けて、このブラウザに残します')}>

@@ -6,27 +6,39 @@ import {
 } from './runtime-behaviors.ts';
 import {listProcessors, pointerSetters, type Processor} from './pointer.ts';
 import {readRotations, readSensors, writeRotation} from './encoder.ts';
+import {
+  readConnection, readDevice, readHoldTapBackup, restoreConnection, restoreDevice, restoreHoldTaps,
+  type ConnectionBackup, type DeviceBackup, type HoldTapBackup, type SettingsApply, type SettingsSources,
+} from './backup-settings.ts';
 import {t} from './i18n.ts';
 
 /*
  * Backup file (JSON). Behavior ids are local to one firmware build, so bindings are stored with the
  * behavior's alias / name and mapped back to the ids of the keyboard being restored.
+ * Layers keep their id (the number keys like &mo use), so layers can be added and keys pointed at them.
  */
 export const FORMAT = '4mple-keeb-studio-backup';
 /** A binding by behavior alias / name. `macro`: a runtime macro by name (its slot is looked up when restoring). */
 export type Portable = {behavior: string; param1: number; param2: number; macro?: string};
 export interface Backup {
   format: typeof FORMAT; version: 1; createdAt: string; keyboard: {id?: string; deviceName: string};
-  keymap?: {layers: {name: string; bindings: Portable[]}[]};
+  /** `id`: the layer's id on the keyboard it was taken from (files from before 2026-12-14 have none: matched by order). */
+  keymap?: {layers: {id?: number; name: string; bindings: Portable[]}[]};
   combos?: (Omit<Combo, 'binding' | 'source' | 'index'> & {binding: Portable})[];
   macros?: {name: string; steps: (MacroStep extends infer S ? S extends {binding: ZmkBinding} ? Omit<S, 'binding'> & {binding: Portable} : S : never)[]}[];
   tapdances?: {name: string; taps: (Portable | null)[]}[];
   timing?: {comboMs?: number; tapMs?: number};
+  holdTaps?: HoldTapBackup;
   pointer?: Omit<Processor, 'id'>[];
   encoders?: {sensor: number; layers: {layer: number; cw: Portable & {tapMs: number}; ccw: Portable & {tapMs: number}}[]}[];
+  /** The module saved in each socket (keyboard.json slot id → module type). */
+  sockets?: {slot: string; type: string}[];
+  connection?: ConnectionBackup;
+  device?: DeviceBackup;
   appearance?: unknown;
 }
-export type Part = 'keymap' | 'runtime' | 'timing' | 'modules' | 'appearance';
+export type Part = 'keymap' | 'runtime' | 'timing' | 'modules' | 'connection' | 'device' | 'appearance';
+export const ALL_PARTS: Part[] = ['keymap', 'runtime', 'timing', 'modules', 'connection', 'device', 'appearance'];
 
 const key = (b: ZmkBehavior) => b.alias || b.name;
 const out = (behaviors: ZmkBehavior[]) => (x: ZmkBinding): Portable => ({behavior: key(behaviors.find(b => b.id === x.behaviorId) ?? {id: 0, name: '', alias: '', metadata: []}), param1: x.param1 >>> 0, param2: x.param2 >>> 0});
@@ -39,16 +51,18 @@ export const into = (behaviors: ZmkBehavior[], macroSlots?: Map<string, number>)
   return {behaviorId: b.id, param1: x.param1 >>> 0, param2: x.param2 >>> 0};
 };
 
-export interface Sources {
+export interface Sources extends SettingsSources {
   deviceName: string; definitionId?: string; layers: RawLayer[]; behaviors: ZmkBehavior[];
   combo: SettingsClient | null; macro: SettingsClient | null; tapdance: SettingsClient | null;
   pointer: SettingsClient | null; encoder: SettingsClient | null; sensors: number[]; appearance?: unknown;
+  /** The module saved in each socket (ZeroShift). */
+  sockets?: {slot: string; savedType: string | null}[];
 }
 
 export async function collect(s: Sources, parts: Set<Part>): Promise<Backup> {
   const o = out(s.behaviors);
   const b: Backup = {format: FORMAT, version: 1, createdAt: new Date().toISOString(), keyboard: {id: s.definitionId, deviceName: s.deviceName}};
-  if (parts.has('keymap')) b.keymap = {layers: s.layers.map(l => ({name: l.name, bindings: l.bindings.map(o)}))};
+  if (parts.has('keymap')) b.keymap = {layers: s.layers.map(l => ({id: l.id, name: l.name, bindings: l.bindings.map(o)}))};
   if (parts.has('runtime')) {
     if (s.combo) { const g = await readComboSettings(s.combo); b.combos = (await readCombos(s.combo, g.maxCombo)).map(({index: _i, source: _s, binding, ...c}) => ({...c, binding: o(binding)})); }
     if (s.macro) {
@@ -57,14 +71,20 @@ export async function collect(s: Sources, parts: Set<Part>): Promise<Backup> {
     }
     if (s.tapdance) b.tapdances = (await readTapDances(s.tapdance)).list.filter(t => !t.broken).map(t => ({name: t.name, taps: t.taps.map(x => (x ? o(x) : null))}));
   }
-  if (parts.has('timing')) b.timing = {comboMs: s.combo ? (await readComboSettings(s.combo)).timeoutMs : undefined, tapMs: s.tapdance ? (await readTapDances(s.tapdance)).limits.intervalMs : undefined};
+  if (parts.has('timing')) {
+    b.timing = {comboMs: s.combo ? (await readComboSettings(s.combo)).timeoutMs : undefined, tapMs: s.tapdance ? (await readTapDances(s.tapdance)).limits.intervalMs : undefined};
+    if (s.holdTap) b.holdTaps = await readHoldTapBackup(s.holdTap);
+  }
   if (parts.has('modules')) {
     if (s.pointer) b.pointer = (await listProcessors(s.pointer)).map(({id: _id, ...p}) => p);
     if (s.encoder) {
       // Only the sensors the firmware has: LisM's firmware has one (both halves' encoders), its definition names two slots.
       const has = await readSensors(s.encoder).catch(() => null);
       b.encoders = []; for (const sensor of s.sensors.filter(x => !has || has.includes(x))) b.encoders.push({sensor, layers: (await readRotations(s.encoder, sensor)).map(r => ({layer: r.layer, cw: {...o(r.cw), tapMs: r.cw.tapMs}, ccw: {...o(r.ccw), tapMs: r.ccw.tapMs}}))}); }
+    if (s.sockets) b.sockets = s.sockets.flatMap(x => (x.savedType ? [{slot: x.slot, type: x.savedType}] : []));
   }
+  if (parts.has('connection')) b.connection = await readConnection(s);
+  if (parts.has('device')) b.device = await readDevice(s);
   if (parts.has('appearance')) b.appearance = s.appearance;
   return b;
 }
@@ -76,34 +96,98 @@ export function parse(text: string): Backup {
   return b;
 }
 
+/** The layer of this keyboard each layer of the file goes to: the same id, else (files without ids) the same order. */
+const matchLayers = (b: Backup, layers: RawLayer[]) => {
+  const used = new Set<number>();
+  return (b.keymap?.layers ?? []).map((l, i) => {
+    const x = l.id !== undefined ? layers.find(y => y.id === l.id) : layers[i];
+    if (!x || used.has(x.id)) return undefined;
+    used.add(x.id); return x;
+  });
+};
+
 /** What restoring would change, in plain words, before anything is sent. */
 export function preview(b: Backup, s: Sources): {lines: string[]; missing: string[]} {
   const lines: string[] = [], missing = new Set<string>(), i = into(s.behaviors);
   if (b.keymap) {
+    const targets = matchLayers(b, s.layers), added = targets.filter(x => !x).length;
     let n = 0;
-    b.keymap.layers.forEach((l, li) => l.bindings.forEach((x, p) => { const y = i(x); const cur = s.layers[li]?.bindings[p]; if (!y) missing.add(x.behavior); else if (cur && (cur.behaviorId !== y.behaviorId || cur.param1 !== y.param1 || cur.param2 !== y.param2)) n++; }));
-    lines.push(t`キーマップ：${n} か所が変わります` + (b.keymap.layers.length > s.layers.length ? t`（ファイルのレイヤー ${b.keymap.layers.length} 個のうち、キーボードにある ${s.layers.length} 個まで）` : ''));
+    b.keymap.layers.forEach((l, li) => l.bindings.forEach((x, p) => {
+      const y = i(x), cur = targets[li]?.bindings[p];
+      if (!y) missing.add(x.behavior); else if (!targets[li] || (cur && (cur.behaviorId !== y.behaviorId || cur.param1 !== y.param1 || cur.param2 !== y.param2))) n++;
+    }));
+    lines.push(t`キーマップ：${n} か所が変わります` + (added ? t`（レイヤーを ${added} 個足します）` : ''));
   }
   if (b.combos) lines.push(t`コンボ：${b.combos.length} 個（いまのコンボは置き換えます）`);
   if (b.macros) lines.push(t`マクロ：${b.macros.length} 個（同じ名前のものは上書き）`);
   if (b.tapdances) lines.push(t`タップダンス：${b.tapdances.length} 個（同じ名前のものは上書き）`);
-  if (b.timing) lines.push(t('判定時間'));
-  if (b.pointer || b.encoders) lines.push(t('モジュールとポインターの設定'));
+  if (b.timing || b.holdTaps) lines.push(t('判定時間'));
+  if (b.pointer || b.encoders || b.sockets) lines.push(t('モジュールとポインターの設定'));
+  if (b.connection) lines.push(t('接続の設定（BLE の登録は戻りません）'));
+  if (b.device?.power) lines.push(t('省電力'));
+  if (b.device?.led) lines.push('LED');
   return {lines, missing: [...missing]};
 }
 
-export interface Apply {applyMany: (w: {layerId: number; position: number; binding: ZmkBinding}[]) => Promise<boolean>; renameLayer: (id: number, name: string) => Promise<unknown>; mark: (k: 'combo' | 'macro' | 'tapdance') => void;
+export interface Apply extends Omit<SettingsApply, 'mark'> {
+  applyMany: (w: {layerId: number; position: number; binding: ZmkBinding}[]) => Promise<boolean>; renameLayer: (id: number, name: string) => Promise<unknown>;
+  mark: (k: 'combo' | 'macro' | 'tapdance' | 'holdTap' | 'statusLed') => void;
+  /** Adds a layer at the end (kept until 「キーボードに保存」); null when the keyboard has no room. */
+  addLayer?: () => Promise<RawLayer | null>;
+  moveLayer?: (from: number, to: number) => Promise<unknown>;
   /** The trackball's settings, tried at once and kept until 「キーボードに保存」 (useModuleSettings). */
   pointer?: (requests: Record<string, unknown>[]) => Promise<void>;
   /** An encoder turn, kept until 「キーボードに保存」 (useModuleSettings). */
   turn?: (sensor: number, layer: number, direction: 'cw' | 'ccw', binding: ZmkBinding, tapMs: number) => Promise<void>;
+  /** Picks a socket's module (saved with 「キーボードに保存」), leaving its keys as restored. */
+  pickModule?: (slot: string, type: string) => void;
+}
+
+const LAYER_KEYS = ['mo', 'tog', 'to', 'sl', 'lt'];
+/** Layer numbers in keys, the trackball and the encoders, from the file's layer ids to this keyboard's. */
+export function relayer(b: Backup, ids: Map<number, number>): Backup {
+  if (![...ids].some(([a, c]) => a !== c)) return b;
+  const id = (n: number) => ids.get(n) ?? n;
+  const k = <T extends Portable | null>(x: T): T => (x && LAYER_KEYS.includes(x.behavior) ? {...x, param1: id(x.param1)} : x);
+  const mask = (m: number) => [...Array(32).keys()].reduce((r, i) => (m & (1 << i) ? r | (1 << id(i)) : r), 0) >>> 0;
+  return {
+    ...b,
+    keymap: b.keymap && {layers: b.keymap.layers.map(l => ({...l, bindings: l.bindings.map(k)}))},
+    combos: b.combos?.map(c => ({...c, binding: k(c.binding), layerMask: c.layerMask ? mask(c.layerMask) : c.layerMask})),
+    macros: b.macros?.map(m => ({...m, steps: m.steps.map(x => ('binding' in x ? {...x, binding: k(x.binding as Portable)} : x)) as never})),
+    tapdances: b.tapdances?.map(d => ({...d, taps: d.taps.map(k)})),
+    pointer: b.pointer?.map(p => ({...p, activeLayers: mask(p.activeLayers), tempLayerLayer: id(p.tempLayerLayer)})),
+    encoders: b.encoders?.map(e => ({...e, layers: e.layers.map(l => ({layer: id(l.layer), cw: k(l.cw), ccw: k(l.ccw)}))})),
+  };
 }
 
 /**
  * Writes the backup to the keyboard. Everything waits for 「キーボードに保存」 (the module settings too, through
  * `a.pointer` / `a.turn`; without them, as for a preset applied elsewhere, they are saved at once).
  */
-export async function restore(b: Backup, s: Sources, a: Apply) {
+export async function restore(file: Backup, s: Sources, a: Apply) {
+  // Layers first: the file's layers missing here are added, then put in the file's order.
+  const layers = [...s.layers], targets = matchLayers(file, layers);
+  if (file.keymap) {
+    for (const [li] of file.keymap.layers.entries()) {
+      if (targets[li] || !a.addLayer) continue;
+      const made = await a.addLayer();
+      if (!made) throw Error(t('レイヤーを足せませんでした（キーボードのレイヤーがいっぱいです）'));
+      layers.push(made); targets[li] = made;
+    }
+    if (a.moveLayer) for (const [li, x] of targets.entries()) {
+      const from = x ? layers.findIndex(y => y.id === x.id) : -1;
+      if (from < 0 || from === li || li >= layers.length) continue;
+      await a.moveLayer(from, li);
+      const [m] = layers.splice(from, 1); layers.splice(li, 0, m);
+    }
+  }
+  const ids = new Map<number, number>();
+  file.keymap?.layers.forEach((l, li) => { if (l.id !== undefined && targets[li]) ids.set(l.id, targets[li]!.id); });
+  const b = relayer(file, ids);
+  // A layer's order number in the file (connections remember layers by it) → its order here.
+  const order = (n: number) => { const x = targets[n]; const at = x ? layers.findIndex(y => y.id === x.id) : -1; return at < 0 ? n : at; };
+
   let i = into(s.behaviors);
   if (b.macros && s.macro) {
     for (const m of b.macros) {
@@ -138,17 +222,22 @@ export async function restore(b: Backup, s: Sources, a: Apply) {
     a.mark('combo');
   }
   if (b.keymap) {
-    const writes = b.keymap.layers.slice(0, s.layers.length).flatMap((l, li) => l.bindings.flatMap((x, position) => {
-      const y = i(x), layerId = s.layers[li].id, cur = s.layers[li].bindings[position];
-      return y && cur && (cur.behaviorId !== y.behaviorId || cur.param1 !== y.param1 || cur.param2 !== y.param2) ? [{layerId, position, binding: y}] : [];
-    }));
+    const writes = b.keymap.layers.flatMap((l, li) => {
+      const x = targets[li];
+      return !x ? [] : l.bindings.flatMap((p, position) => {
+        const y = i(p), cur = x.bindings[position];
+        return y && cur && (cur.behaviorId !== y.behaviorId || cur.param1 !== y.param1 || cur.param2 !== y.param2) ? [{layerId: x.id, position, binding: y}] : [];
+      });
+    });
     if (writes.length && !(await a.applyMany(writes))) throw Error(t('キーマップを書き換えられませんでした'));
-    for (const [li, l] of b.keymap.layers.slice(0, s.layers.length).entries()) if (l.name !== s.layers[li].name) await a.renameLayer(s.layers[li].id, l.name);
+    for (const [li, l] of b.keymap.layers.entries()) { const x = targets[li]; if (x && l.name !== x.name) await a.renameLayer(x.id, l.name); }
   }
   if (b.timing) {
     if (b.timing.comboMs && s.combo) { await setComboTimeout(s.combo, b.timing.comboMs); a.mark('combo'); }
     if (b.timing.tapMs && s.tapdance) { await setTapInterval(s.tapdance, b.timing.tapMs); a.mark('tapdance'); }
   }
+  if (b.holdTaps && s.holdTap) await restoreHoldTaps(b.holdTaps, s.holdTap, a);
+  if (b.sockets && a.pickModule) for (const x of b.sockets) { const cur = s.sockets?.find(y => y.slot === x.slot); if (cur && cur.savedType !== x.type) a.pickModule(x.slot, x.type); }
   if (b.pointer && s.pointer) {
     const live = await listProcessors(s.pointer);
     for (const p of b.pointer) {
@@ -166,4 +255,6 @@ export async function restore(b: Backup, s: Sources, a: Apply) {
       if (a.turn) await a.turn(e.sensor, l.layer, dir, y, l[dir].tapMs); else await writeRotation(s.encoder, e.sensor, l.layer, dir, y, l[dir].tapMs);
     }
   }
+  if (b.connection && a.stage) await restoreConnection(b.connection, s, a.stage, order);
+  if (b.device) await restoreDevice(b.device, s, a);
 }

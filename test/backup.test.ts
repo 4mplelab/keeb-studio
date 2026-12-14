@@ -74,3 +74,78 @@ test('the backup reads only the encoders the firmware has (LisM: one sensor, two
   const b = await collect(s, new Set(['modules']));
   assert.deepEqual(b.encoders?.map(e => e.sensor), [0]);
 });
+
+function full() {
+  const handlers = mockSettings();
+  const session = {find: (id: string) => (handlers[id] ? {index: 1} : undefined), custom: async (id: string, _c: unknown, r: Record<string, unknown>) => handlers[id](r), subscribe: () => () => {}};
+  const c = (k: string) => settingsClient(session as never, k as never);
+  const s = keyboard();
+  return {...s, holdTap: c('holdTap'), statusLed: c('statusLed'), ble: c('ble'), defaultLayer: c('defaultLayer'), osDetection: c('osDetection'), layoutShift: c('layoutShift'), activity: c('activity'),
+    sockets: [{slot: 'left-socket', savedType: 'trackball'}]} as Sources;
+}
+
+test('every part goes into the file and comes back: hold-taps and the LED at once (saved by the bar), connections and power staged', async () => {
+  const from = full();
+  const ht = (await from.holdTap!.call({list: {}})).value.holdTaps[0];
+  await from.holdTap!.call({set: {name: ht.name, params: {...ht.current, tappingTermMs: 321}, persist: true}});
+  const led = (await from.statusLed!.call({get: {}})).value.current;
+  await from.statusLed!.call({set: {config: {...led, brightness: 42}, persist: true}});
+  const b = parse(JSON.stringify(await collect(from, new Set(['keymap', 'timing', 'modules', 'connection', 'device']))));
+  assert.equal(b.holdTaps?.find(h => h.name === ht.name)?.params.tappingTermMs, 321);
+  assert.equal(b.device?.led?.brightness, 42);
+  assert.deepEqual(b.sockets, [{slot: 'left-socket', type: 'trackball'}]);
+  assert.ok(b.connection?.endpoints.length);
+
+  const to = {...full(), sockets: [{slot: 'left-socket', savedType: 'switch'}]};
+  // Something different on the other keyboard, so there is a connection setting to stage.
+  const usb = b.connection!.endpoints.find(e => e.usb)!; usb.layer = 1;
+  const staged: string[] = [], marked: string[] = [], picked: string[] = [], drafts: unknown[] = [];
+  await restore(b, to, {applyMany: async () => true, renameLayer: async () => {}, mark: k => marked.push(k),
+    stage: (_k, key, before, after) => { if (JSON.stringify(before) !== JSON.stringify(after)) staged.push(key); }, setDraft: (_k, r) => drafts.push(r), pickModule: (slot, type) => picked.push(`${slot}=${type}`)});
+  assert.equal((await to.holdTap!.call({list: {}})).value.holdTaps.find((h: {name: string}) => h.name === ht.name).current.tappingTermMs, 321);
+  assert.ok(marked.includes('holdTap') && marked.includes('statusLed'));
+  assert.equal((drafts[0] as {set: {config: {brightness: number}}}).set.config.brightness, 42);
+  assert.deepEqual(picked, ['left-socket=trackball']);
+  assert.ok(staged.some(k => k.startsWith('layer:')), staged.join());
+});
+
+test('layers the keyboard lacks are added, and keys that switch layers point at the added layer', async () => {
+  const kb = keyboard();
+  kb.behaviors.push({id: 9, name: 'Momentary Layer', alias: 'mo', metadata: []});
+  const file = parse(JSON.stringify({format: '4mple-keeb-studio-backup', version: 1, createdAt: '', keyboard: {deviceName: 'LisM'}, keymap: {layers: [
+    {id: 0, name: 'Base', bindings: [{behavior: 'mo', param1: 5, param2: 0}, {behavior: 'kp', param1: 0x70005, param2: 0}]},
+    {id: 5, name: 'Fn', bindings: [{behavior: 'kp', param1: 0x7003a, param2: 0}, {behavior: 'kp', param1: 0x7003b, param2: 0}]},
+  ]}}));
+  assert.match(preview(file, kb).lines[0], /レイヤーを 1 個足します/);
+  const writes: {layerId: number; position: number; binding: {behaviorId: number; param1: number}}[] = [], names: string[] = [];
+  await restore(file, kb, {applyMany: async w => { writes.push(...w as never); return true; }, renameLayer: async (id, n) => { names.push(`${id}:${n}`); }, mark: () => {},
+    addLayer: async () => ({id: 7, name: '', bindings: [{behaviorId: 0, param1: 0, param2: 0}, {behaviorId: 0, param1: 0, param2: 0}]})});
+  assert.deepEqual(writes.find(w => w.layerId === 0 && w.position === 0)?.binding, {behaviorId: 9, param1: 7, param2: 0});
+  assert.equal(writes.filter(w => w.layerId === 7).length, 2);
+  assert.ok(names.includes('7:Fn'));
+});
+
+test('layers are put in the file\'s order, and a connection\'s layer follows its layer there', async () => {
+  const kp = (code: number) => ({behaviorId: 1, param1: code, param2: 0});
+  const file = parse(JSON.stringify({format: '4mple-keeb-studio-backup', version: 1, createdAt: '', keyboard: {deviceName: 'LisM'},
+    keymap: {layers: [
+      {id: 0, name: 'Base', bindings: [{behavior: 'kp', param1: 0x70004, param2: 0}]},
+      {id: 2, name: 'X', bindings: [{behavior: 'kp', param1: 0x70006, param2: 0}]},
+      {id: 1, name: 'Fn', bindings: [{behavior: 'kp', param1: 0x70005, param2: 0}]},
+    ]},
+    // The second layer of the file (X) on USB.
+    connection: {endpoints: [{usb: true, profile: 0, layer: 1}]}}));
+  const run = async (move: boolean) => {
+    const kb = full();
+    kb.layers = [{id: 0, name: 'Base', bindings: [kp(0x70004)]}, {id: 1, name: 'Fn', bindings: [kp(0x70005)]}, {id: 2, name: 'X', bindings: [kp(0x70006)]}];
+    const moves: string[] = [], staged: Record<string, unknown> = {};
+    await restore(file, kb, {applyMany: async () => true, renameLayer: async () => {}, mark: () => {},
+      moveLayer: move ? async (from, to) => { moves.push(`${from}->${to}`); } : undefined,
+      stage: (_k, key, _b, after) => { staged[key] = after; }});
+    const usb = Object.entries(staged).find(([k]) => k.startsWith('layer:'));
+    return {moves, layer: usb?.[1]};
+  };
+  assert.deepEqual(await run(true), {moves: ['2->1'], layer: 1});
+  // Without moving, X stays third here, and the connection points at it there.
+  assert.deepEqual(await run(false), {moves: [], layer: 2});
+});

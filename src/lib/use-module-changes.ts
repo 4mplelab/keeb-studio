@@ -24,6 +24,8 @@ export function useModuleChanges(p: {
   const modules = p.definition?.modules ?? [];
   const [descriptor, setDescriptor] = useState<ZeroShiftDescriptor | null>(null);
   const [choice, setChoice] = useState<Record<string, string>>({});
+  // Sockets picked by restoring a backup: their keys are already as the file has them, so they are not rewritten.
+  const [keepKeys, setKeepKeys] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   /** Slots saved in this session, with the module saved: it starts when that half restarts. */
@@ -38,7 +40,7 @@ export function useModuleChanges(p: {
     z.describe().then(d => { if (live) setDescriptor(d); }).catch(e => { if (live) setMessage((e as Error).message); });
     return () => { live = false; };
   }, [p.zeroshift]);
-  useEffect(() => setChoice({}), [p.sockets]);
+  useEffect(() => { setChoice({}); setKeepKeys(new Set()); }, [p.sockets]);
 
   // A half restarting (the peripheral keeps the connection to the PC through the central, so nothing else tells
   // the app): read again every few seconds until each saved module runs, then stop. Each reading is two small
@@ -62,7 +64,7 @@ export function useModuleChanges(p: {
   }, [restartPending, p.sockets, watchUntil]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pending = p.sockets.filter(s => choice[s.slot.id] && choice[s.slot.id] !== s.savedType);
-  const writesFor = (s: SocketState) => socketKeyWrites(s.slot, s.savedType, choice[s.slot.id], p.layers, p.behaviors);
+  const writesFor = (s: SocketState) => keepKeys.has(s.slot.id) ? [] : socketKeyWrites(s.slot, s.savedType, choice[s.slot.id], p.layers, p.behaviors);
   const keyCount = pending.reduce((n, s) => n + writesFor(s).length, 0);
   /** For the list of unsaved changes: 「左側：トラックボール」. */
   const labels = pending.map(s => t`モジュール（${halfName[s.slot.half]}）：${moduleName(p.definition!, choice[s.slot.id])}`);
@@ -106,8 +108,8 @@ export function useModuleChanges(p: {
   return {
     available: !!p.zeroshift, failed, restartPending, watching: watchUntil > 0 && restartPending.size > 0,
     /** Read the sockets again now (the page's reload button); also starts watching again while a half is to restart. */
-    reload: () => { if (restartPending.size) setWatchUntil(Date.now() + WATCH_MS); p.onSaved(); }, descriptor, choice, pick: (slot: string, type: string) => setChoice(c => ({...c, [slot]: type})),
-    pending, writesFor, keyCount, labels, busy, message, save, revert: () => setChoice({}),
+    reload: () => { if (restartPending.size) setWatchUntil(Date.now() + WATCH_MS); p.onSaved(); }, descriptor, choice, pick: (slot: string, type: string, keys = true) => { setChoice(c => ({...c, [slot]: type})); setKeepKeys(k => { const n = new Set(k); if (keys) n.delete(slot); else n.add(slot); return n; }); },
+    pending, writesFor, keyCount, labels, busy, message, save, revert: () => { setChoice({}); setKeepKeys(new Set()); },
   };
 }
 export type ModuleChanges = ReturnType<typeof useModuleChanges>;

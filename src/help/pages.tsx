@@ -298,6 +298,7 @@ export function helpPages(): HelpPageDef[] {
           t('キーマップ・コンボなどは、「キーボードに保存」で確定します。'),
         ]} />
         <Note>{t('別の機種のファイルは使えません。DYA Studio で保存した keymap.json も読めます。')}</Note>
+        <Note>{t('LisM のファイルは LisM Pro に移せます。変えたキーだけ移すか、すべて LisM のとおりにするかを選べます。')}</Note>
       </>},
       {id: 'fw', title: t('設定が消える FW に更新するとき'), body: <>
         <Steps items={[
