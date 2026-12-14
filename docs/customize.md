@@ -29,6 +29,8 @@
 - `url`：公開する URL（末尾は `/`）。URL を共有したときのカード（OGP）の画像とリンクに使う。なければ画像なしのカードになる
 - `base`：公開する場所のパス。自分のドメインや Cloudflare Pages なら `/`、GitHub Pages のように `https://<ユーザー>.github.io/<リポジトリ>/` に置くなら `/<リポジトリ>/`
 - `links`：キーボードを選ぶ画面の下に並ぶリンク
+- `sponsor`：寄付のページの URL（GitHub Sponsors など）。GitHub・X のアイコンの左に「寄付」と出る。消すと出ない
+- `social`：GitHub・X のアイコンのリンク
 
 ## 2. 色
 

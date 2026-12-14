@@ -69,8 +69,9 @@ export function AppearancePage(p: Props) {
         </div>
       </Card>
       <ViewerHandoff />
-      {/* This app's release notes and the fine print, as on the start screen's footer. Kept quiet, at the very end. */}
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-help text-muted">
+      {/* This app's release notes and the fine print, as on the start screen's footer. Kept quiet, at the very end.
+          The links are made for the footer's columns (self-start); in this row they are centred on the icons. */}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-help text-muted *:self-center">
         <ChangelogLink /><LicenseLink /><PrivacyLink />
         <SocialLinks className="-ml-2" />
       </div>
