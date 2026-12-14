@@ -33,10 +33,7 @@ export function SiteFooter() {
   return (
     <footer className="mt-auto grid grid-cols-[1.2fr_1.1fr_1fr_1fr] gap-10 border-t border-line pt-8 max-lg:grid-cols-2 max-lg:gap-8 max-sm:grid-cols-1">
       <div className="flex flex-col gap-3">
-        <span className="flex items-center gap-2.5">
-          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={24} height={24} className="size-6" />
-          <span className="text-sm font-bold">{app.name}</span>
-        </span>
+        <span className="text-sm font-bold">{app.name}</span>
         <span className="text-help text-muted"><span className="font-mono">{appVersion}</span>{t`（${releases[0].date}）`}</span>
         <SocialLinks className="-ml-2" />
       </div>

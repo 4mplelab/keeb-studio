@@ -30,7 +30,7 @@ export function ChangelogPage() {
         </a>
         <span className="border-l border-line pl-3 text-[15px] font-bold">{t('変更点')}</span>
       </header>
-      <main className="mx-auto flex w-full max-w-[760px] flex-1 flex-col gap-12 px-5 pt-10 pb-24 tabular-nums sm:px-8 sm:pt-14">
+      <main className="mx-auto flex w-full max-w-[960px] flex-1 flex-col gap-12 px-5 pt-10 pb-24 tabular-nums sm:px-8 sm:pt-14">
         <div className="flex flex-col gap-2">
           <span className="text-[10px] tracking-[0.16em] text-muted">CHANGELOG</span>
           <h1 className="text-[24px] leading-tight font-bold tracking-[-0.01em]">{t('変更点')}</h1>
@@ -38,13 +38,13 @@ export function ChangelogPage() {
         </div>
         <div className="flex flex-col">
           {releases.map((r, i) => (
-            <section key={r.version} className="grid grid-cols-[132px_minmax(0,1fr)] gap-x-7 max-sm:grid-cols-[88px_minmax(0,1fr)] max-sm:gap-x-5">
+            <section key={r.version} className="grid grid-cols-[160px_minmax(0,1fr)] gap-x-10 max-sm:grid-cols-[88px_minmax(0,1fr)] max-sm:gap-x-5">
               <div className="flex flex-col items-start gap-1 pt-px">
                 <h2 className="font-mono text-[15px] font-medium">v{r.version}</h2>
                 <span className="text-help text-muted">{r.date}</span>
                 {i === 0 && <span className="mt-1 rounded-full border border-state-on px-2 py-1 text-[10px] leading-none text-state-on">{t('最新')}</span>}
               </div>
-              <div className="relative flex flex-col gap-[18px] border-l border-line pb-12 pl-7 max-sm:pl-5">
+              <div className="relative flex flex-col gap-[18px] border-l border-line pb-12 pl-10 max-sm:pl-5">
                 <span className={`absolute top-1.5 -left-[5px] size-[9px] rounded-full ${i === 0 ? 'bg-accent shadow-[0_0_8px_rgba(154,0,0,0.6)]' : 'bg-line'}`} />
                 {r.changes.map(c => (
                   <div key={c.kind} className="flex flex-col gap-2">
