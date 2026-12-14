@@ -10,12 +10,6 @@ export const privacyUrl = `${import.meta.env.BASE_URL}privacy`;
 /** Whether this page load is the privacy page (main.tsx shows PrivacyPage instead of the app). */
 export const isPrivacyPath = () => !!gaId && location.pathname.replace(import.meta.env.BASE_URL, '').replace(/\/$/, '') === 'privacy';
 
-/** The footer link (next to Open source licenses), only on a site with analytics. */
-export function PrivacyLink({className = ''}: {className?: string}) {
-  if (!gaId) return null;
-  return <a href={privacyUrl} target="_blank" rel="noreferrer" className={`hover:text-text hover:underline ${className}`}>{t('プライバシーポリシー')}</a>;
-}
-
 const External = ({href, children}: {href: string; children: ReactNode}) =>
   <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline">{children}<ExternalIcon className="text-muted" /></a>;
 

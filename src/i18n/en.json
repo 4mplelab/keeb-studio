@@ -1354,5 +1354,15 @@
  "設定の画面（見た目・キーボードの色・ボールの大きさ。このブラウザの設定）": "Settings page (look, keyboard colours, ball size; this browser's settings)",
  "接続の設定（BLE の登録は戻りません）": "Connection settings (BLE pairings are not restored)",
  "レイヤーを足せませんでした（キーボードのレイヤーがいっぱいです）": "Could not add a layer (the keyboard has no free layers)",
- "（レイヤーを {0} 個足します）": " (adds {0} layers)"
+ "（レイヤーを {0} 個足します）": " (adds {0} layers)",
+ "追加": "Added",
+ "変更": "Changed",
+ "修正": "Fixed",
+ "最新": "Latest",
+ "（{0}）": " ({0})",
+ "Keeb Studio の更新内容です。": "What has changed in Keeb Studio.",
+ "キーボードの FW の変更点は、「本体」のページの「変更点」から見られます。": "For changes to the keyboard's firmware, see \"What's new\" on the Device page.",
+ "最初の版です。キーマップ・コンボ・判定時間・モジュール・接続・本体・LED の設定を、ブラウザから変えられます。": "The first version. Change the keymap, combos, timing, modules, connections, device and LED settings from the browser.",
+ "設定をバックアップに保存して、あとで戻せます。LisM のバックアップは、LisM Pro にも移せます。": "Save your settings to a backup and restore them later. A LisM backup can also be moved to a LisM Pro.",
+ "この「変更点」のページを追加しました。": "Added this What's new page."
 }

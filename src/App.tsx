@@ -17,8 +17,7 @@ import {LayerBar} from './components/LayerBar';
 import {ModulePage} from './components/ModulePage';
 import {HelpButton, openHelp} from './components/HelpPage';
 import {helpTopic} from './help/pages';
-import {PrivacyLink} from './components/PrivacyPage';
-import {SocialLinks} from './components/SocialLinks';
+import {SiteFooter} from './components/SiteFooter';
 import {Header, UnlockMap, type Notice} from './components/Header';
 import {ModulePanel} from './components/ModulePanel';
 import {ComboPage} from './components/ComboPage';
@@ -879,18 +878,7 @@ function Start({onConnect, onDemo, error, lost, connecting, transport, theme, on
             <p className="text-help leading-relaxed text-muted">{t('Chirakey など、ほかのアプリがキーボードとつながっていると、つなげなかったり途中で切れたりすることがあります。')}<br />{t('ほかのアプリを切断してから、もう一度つないでください。Chirakey の場合は、「設定」の「Chirakey との連携」をオンにすると、自動で受け渡せます。')}</p>
           </div>
         )}
-        <footer className="mt-auto flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-line pt-6">
-          <nav className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px]">
-            {app.links.map(l => <a key={l.url} href={l.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:underline">{t(l.label)}<ExternalIcon className="text-muted" /></a>)}
-          </nav>
-          <span className="flex items-center gap-4 text-help text-muted">
-            {t('Chrome・Edge で動作します')}
-            {/* The third-party software in this site (made at build time); kept quiet. */}
-            <a href={`${import.meta.env.BASE_URL}licenses.txt`} target="_blank" rel="noreferrer" className="hover:text-text hover:underline">Open source licenses</a>
-            <PrivacyLink />
-            <SocialLinks className="-my-1" />
-          </span>
-        </footer>
+        <SiteFooter />
       </main>
     </div>
   );

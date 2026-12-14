@@ -1,0 +1,64 @@
+import {useEffect} from 'react';
+import {t} from '../lib/i18n';
+import {applyTheme, type Appearance} from '../lib/appearance';
+import {app} from '../lib/app-config';
+import {releases, type ChangeKind} from '../lib/changelog';
+
+export const changelogUrl = `${import.meta.env.BASE_URL}changelog`;
+/** Whether this page load is the release notes (main.tsx shows ChangelogPage instead of the app). */
+export const isChangelogPath = () => location.pathname.replace(import.meta.env.BASE_URL, '').replace(/\/$/, '') === 'changelog';
+
+const KINDS: Record<ChangeKind, {label: string; className: string}> = {
+  // 追加 in blue (never red: red is for errors); 変更・修正 stay quiet.
+  add: {label: t('追加'), className: 'bg-state-on/10 text-state-on'},
+  change: {label: t('変更'), className: 'bg-text/[0.07] text-muted'},
+  fix: {label: t('修正'), className: 'bg-text/[0.07] text-muted'},
+};
+
+/** The release notes (BASE/changelog), opened in a new tab from the start screen's footer and 設定. */
+export function ChangelogPage() {
+  useEffect(() => {
+    try { applyTheme((JSON.parse(localStorage.getItem('appearance') || '{}') as Partial<Appearance>).theme ?? 'os'); } catch { applyTheme('os'); }
+    document.title = `${t('変更点')} · ${app.name}`;
+  }, []);
+  return (
+    <div className="flex min-h-full flex-col">
+      <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-panel/85 px-5 backdrop-blur-md sm:px-8">
+        <a href={import.meta.env.BASE_URL} className="flex items-center gap-3">
+          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={28} height={28} className="size-7" />
+          <span className="text-[17px] font-bold">{app.name}</span>
+        </a>
+        <span className="border-l border-line pl-3 text-[15px] font-bold">{t('変更点')}</span>
+      </header>
+      <main className="mx-auto flex w-full max-w-[760px] flex-1 flex-col gap-12 px-5 pt-10 pb-24 tabular-nums sm:px-8 sm:pt-14">
+        <div className="flex flex-col gap-2">
+          <span className="text-[10px] tracking-[0.16em] text-muted">CHANGELOG</span>
+          <h1 className="text-[24px] leading-tight font-bold tracking-[-0.01em]">{t('変更点')}</h1>
+          <p className="text-help leading-relaxed text-muted">{t('Keeb Studio の更新内容です。')}<br />{t('キーボードの FW の変更点は、「本体」のページの「変更点」から見られます。')}</p>
+        </div>
+        <div className="flex flex-col">
+          {releases.map((r, i) => (
+            <section key={r.version} className="grid grid-cols-[132px_minmax(0,1fr)] gap-x-7 max-sm:grid-cols-[88px_minmax(0,1fr)] max-sm:gap-x-5">
+              <div className="flex flex-col items-start gap-1 pt-px">
+                <h2 className="font-mono text-[15px] font-medium">v{r.version}</h2>
+                <span className="text-help text-muted">{r.date}</span>
+                {i === 0 && <span className="mt-1 rounded-full border border-state-on px-2 py-1 text-[10px] leading-none text-state-on">{t('最新')}</span>}
+              </div>
+              <div className="relative flex flex-col gap-[18px] border-l border-line pb-12 pl-7 max-sm:pl-5">
+                <span className={`absolute top-1.5 -left-[5px] size-[9px] rounded-full ${i === 0 ? 'bg-accent shadow-[0_0_8px_rgba(154,0,0,0.6)]' : 'bg-line'}`} />
+                {r.changes.map(c => (
+                  <div key={c.kind} className="flex flex-col gap-2">
+                    <span className={`self-start rounded px-2 py-1 text-help leading-none font-medium ${KINDS[c.kind].className}`}>{KINDS[c.kind].label}</span>
+                    <ul className="flex list-disc flex-col gap-1.5 pl-[18px] text-[13px] leading-[1.8]">
+                      {c.items.map(it => <li key={it}>{it}</li>)}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      </main>
+    </div>
+  );
+}
