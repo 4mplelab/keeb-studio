@@ -8,7 +8,7 @@ type Handler = (request: Record<string, any>) => Answer;
 const processor = (id: number, name: string, extra: Record<string, unknown> = {}) => ({
   id, name, scaleMultiplier: 1, scaleDivisor: 1, rotationDegrees: 0, tempLayerEnabled: false, tempLayerLayer: 1,
   tempLayerActivationDelayMs: 50, tempLayerDeactivationDelayMs: 600, activeLayers: 0, axisSnapMode: 0,
-  xyToScrollEnabled: false, xySwapEnabled: false, xInvert: false, yInvert: false, ...extra,
+  xyToScrollEnabled: false, xySwapEnabled: false, xInvert: false, yInvert: false, activeLayersTop: true, ...extra,
 });
 
 export function mockSettings(): Record<string, Handler> {

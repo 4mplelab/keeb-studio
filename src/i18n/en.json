@@ -1409,5 +1409,15 @@
  "ヘッダーの US/JIS にマウスを乗せると、いまの接続先と色の意味が出るようにしました。": "Hovering over US/JIS in the header now shows the current connection and what the colour means.",
  "コンボ・マクロ・タップダンスの画面を整理しました。名前の変更と削除を上にまとめ、項目ごとに区切りました。": "Tidied the combo, macro and tap dance screens: renaming and deleting are at the top, and each part has its own section.",
  "タップダンスは、行を押して変え、回数ごとに削除できるようにしました。次の回数は下から追加します。": "Tap dances: click a row to change it, delete each tap count, and add the next count below.",
- "追加のボタンとリンクの見た目を揃えました。": "Add buttons and links now look the same across the app."
+ "追加のボタンとリンクの見た目を揃えました。": "Add buttons and links now look the same across the app.",
+ "横スクロールを逆向きにする": "Reverse horizontal scrolling",
+ "いまの設定：ボールを右へ → ページが右へ": "Now: ball right → page right",
+ "いまの設定：ボールを右へ → ページが左へ": "Now: ball right → page left",
+ "選んだレイヤーの間だけ、ボールがスクロールになります（いくつでも選べます）": "The ball scrolls only on the layers you choose (any number)",
+ "ほかのレイヤーに切り替えると、ポインターに戻ります。": "On other layers it moves the pointer again.",
+ "いまはどのレイヤーでもスクロールしません。": "It does not scroll on any layer now.",
+ "転がし始めはポインターで、切り替わるとスクロールになります。": "The ball moves the pointer at first, then scrolls once the layer switches.",
+ "この FW では、「{0}」を選ぶと、どのレイヤーでもスクロールになります。": "With this firmware, choosing “{0}” makes the ball scroll on every layer.",
+ "FW を最新にすると、「{0}」の間だけになります。": "Update the firmware to scroll only on “{0}”.",
+ "「{0}」は、オートマウスで切り替わるレイヤーです。": "“{0}” is the auto mouse layer."
 }

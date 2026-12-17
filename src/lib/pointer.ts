@@ -5,6 +5,12 @@ export interface Processor {
   id: number; name: string; scaleMultiplier: number; scaleDivisor: number;
   tempLayerEnabled: boolean; tempLayerLayer: number; tempLayerActivationDelayMs: number; tempLayerDeactivationDelayMs: number;
   activeLayers: number; axisSnapMode: number; xyToScrollEnabled: boolean; xInvert: boolean; yInvert: boolean;
+  /**
+   * The active layers count only while the keys are on one of them (the highest layer on, skipping the auto mouse
+   * layer): the 4mplelab fork with CONFIG_ZMK_RUNTIME_INPUT_PROCESSOR_ACTIVE_LAYERS_TOP. Otherwise (older firmware)
+   * any of them being on counts, and the default layer is always on.
+   */
+  activeLayersTop?: boolean;
 }
 
 /** All processors: ids are array indices, so ask 0, 1, 2… until the firmware says there is no more. */
@@ -58,4 +64,11 @@ export const maskLayer = (mask: number, layers: {id: number}[]) => {
 export const layerMask = (id: number | undefined, layers: {id: number}[]) => {
   const i = id === undefined ? -1 : layers.findIndex(l => l.id === id);
   return i < 0 ? NO_LAYER : layerBit(i);
+};
+/** The ids of the layers in the mask, in the list's order (bits past the list are no layer). */
+export const maskLayers = (mask: number, layers: {id: number}[]) => layersOf(mask).filter(i => i < layers.length).map(i => layers[i].id);
+/** The mask for these layer ids, or for no layer when there are none. */
+export const layersMask = (ids: number[], layers: {id: number}[]) => {
+  const mask = layers.reduce((m, l, i) => (ids.includes(l.id) ? (m | layerBit(i)) >>> 0 : m), 0);
+  return mask || NO_LAYER;
 };

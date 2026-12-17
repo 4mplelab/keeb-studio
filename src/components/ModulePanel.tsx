@@ -2,7 +2,7 @@ import {useEffect, useState, type ReactNode} from 'react';
 import {Pick} from './ui/select';
 import type {SettingsClient, ZmkBehavior, ZmkBinding} from '@4mplelab/keebline-zmk';
 import type {Slot} from '../lib/definitions';
-import {layerMask, maskLayer, pointerSetters} from '../lib/pointer';
+import {layersMask, maskLayers, pointerSetters, type Processor} from '../lib/pointer';
 import type {ModuleSettings} from '../lib/use-module-settings';
 import type {Notation} from '../lib/roles';
 import {KeyEditor} from './KeyEditor';
@@ -156,7 +156,6 @@ function PointerSettings(p: Props) {
   };
   const percent = (x: {scaleMultiplier: number; scaleDivisor: number}) => Math.round(x.scaleMultiplier * 100 / Math.max(1, x.scaleDivisor));
   const base = names.scrollDivisor ?? 60;
-  const scrollLayer = scroll ? maskLayer(scroll.activeLayers, p.layers) : undefined;
   return (
     <div className="flex flex-wrap items-start gap-5">
       <Group title={t('ポインター')} sub={t('画面の矢印の動き')}>
@@ -166,9 +165,7 @@ function PointerSettings(p: Props) {
       </Group>
       {scroll && (
         <Group title={t('スクロール')} sub={t('ボールでページを動かすとき')}>
-          <Row title={t('スクロールにするレイヤー')} sub={t('このレイヤーの間は、ボールがスクロールになります')}>
-            <LayerSelect layers={p.layers} value={scrollLayer} none={t('使わない')} onPick={id => void send(pointerSetters.activeLayers(scroll.id, layerMask(id, p.layers)))} />
-          </Row>
+          <ScrollLayers layers={p.layers} scroll={scroll} list={list} onChange={ids => void send(pointerSetters.activeLayers(scroll.id, layersMask(ids, p.layers)))} />
           <Row title={t('スクロールの速さ')} sub={t('100% が出荷時の速さ')}>
             <NumberField value={Math.round(base * 100 / Math.max(1, scroll.scaleDivisor) * scroll.scaleMultiplier)} min={10} max={400} step={10} unit="%"
               onCommit={v => void send(pointerSetters.scale(scroll.id, 1, Math.max(1, Math.round(base * 100 / v))))} />
@@ -179,6 +176,12 @@ function PointerSettings(p: Props) {
           <Row title={t('縦だけにスクロールする')} sub={t('斜めに転がしても、縦にだけ動かします')}>
             <Switch checked={scroll.axisSnapMode === 2} onCheckedChange={on => void send(pointerSetters.snap(scroll.id, on ? 2 : 0))} />
           </Row>
+          {/* The firmware has y-invert by default (the ball and the page move the other way), and no x-invert. */}
+          {scroll.axisSnapMode !== 2 && (
+            <Row title={t('横スクロールを逆向きにする')} sub={scroll.xInvert ? t('いまの設定：ボールを右へ → ページが右へ') : t('いまの設定：ボールを右へ → ページが左へ')}>
+              <Switch checked={scroll.xInvert} onCheckedChange={on => void send(pointerSetters.invert(scroll.id, on, scroll.yInvert))} />
+            </Row>
+          )}
         </Group>
       )}
       <Group title={t('オートマウスレイヤー')} sub={t('転がすと、自動でマウスのレイヤーにする')}>
@@ -190,6 +193,36 @@ function PointerSettings(p: Props) {
           <p className="py-2 text-[11px] text-muted">{t('キーを押すとすぐ元に戻ります（Shift などの修飾キーでは戻りません）。')}</p>
         </>}
       </Group>
+    </div>
+  );
+}
+
+/**
+ * The layers on which the ball scrolls, any number of them. With the newer firmware (activeLayersTop) only while the
+ * keys are on one of them; older firmware counts a layer that is merely on, and the first layer always is.
+ */
+function ScrollLayers({layers, scroll, list, onChange}: {layers: {id: number; name: string}[]; scroll: Processor; list: Processor[]; onChange: (ids: number[]) => void}) {
+  const value = maskLayers(scroll.activeLayers, layers);
+  const toggle = (id: number) => onChange(value.includes(id) ? value.filter(x => x !== id) : [...value, id]);
+  const name = (l: {id: number; name: string}) => `${layers.indexOf(l)} ${l.name}`;
+  const first = layers[0], autoMouse = layers.find(l => value.includes(l.id) && list.some(x => x.tempLayerEnabled && x.tempLayerLayer === l.id));
+  return (
+    <div className="flex flex-col gap-2 border-t border-line py-2.5">
+      <div className="flex flex-col gap-0.5"><b className="text-[13px] font-medium">{t('スクロールにするレイヤー')}</b>
+        <span className="text-[11px] text-muted">{t('選んだレイヤーの間だけ、ボールがスクロールになります（いくつでも選べます）')}</span></div>
+      <div className="flex flex-wrap gap-1.5">
+        {layers.map(l => (
+          <button key={l.id} aria-pressed={value.includes(l.id)} onClick={() => toggle(l.id)}
+            className={`rounded-md border px-2.5 py-1 text-[12px] ${value.includes(l.id) ? 'border-text bg-text text-ground' : 'border-line bg-panel hover:border-text'}`}>{name(l)}</button>
+        ))}
+      </div>
+      <span className="text-[11px] text-muted">{value.length ? t('ほかのレイヤーに切り替えると、ポインターに戻ります。') : t('いまはどのレイヤーでもスクロールしません。')}</span>
+      {!scroll.activeLayersTop && first && value.includes(first.id) && (
+        <span className="text-[11px] leading-relaxed text-accent-text">{t`この FW では、「${name(first)}」を選ぶと、どのレイヤーでもスクロールになります。`}<br />{t`FW を最新にすると、「${name(first)}」の間だけになります。`}</span>
+      )}
+      {autoMouse && (
+        <span className="text-[11px] leading-relaxed text-accent-text">{t`「${name(autoMouse)}」は、オートマウスで切り替わるレイヤーです。`}<br />{t('転がし始めはポインターで、切り替わるとスクロールになります。')}</span>
+      )}
     </div>
   );
 }
