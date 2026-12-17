@@ -1553,5 +1553,10 @@
  "両手とも最新です。": "Both halves are up to date.",
  "FW の情報を読み込んでいます…": "Reading the firmware's information…",
  "{0}のケーブルを外して、{1}を USB でつないでください。つなぐと自動で始まります（始まらないときは「{2}をつないだ」を押してください）。": "Unplug the {0} and connect the {1} over USB. It starts by itself (if it does not, press “{2} connected”).",
- "はじめての更新では、途中でブラウザの一覧から選ぶ操作があります。書き込み中のキーボードは使えないので、マウスやほかのキーボードを用意してください。": "The first update asks you to choose from the browser's list partway through. The keyboard being written cannot be used then, so have a mouse or another keyboard at hand."
+ "はじめての更新では、途中でブラウザの一覧から選ぶ操作があります。書き込み中のキーボードは使えないので、マウスやほかのキーボードを用意してください。": "The first update asks you to choose from the browser's list partway through. The keyboard being written cannot be used then, so have a mouse or another keyboard at hand.",
+ "左手を USB でつなぐと、書き込みが自動で始まるようにしました（「左手をつないだ」を押さなくても進みます）。": "The left half now starts writing by itself once it is connected over USB (no need to press “The left half is connected”).",
+ "はじめての更新の前に、途中で一覧から選ぶ操作があること（マウスかほかのキーボードが要ること）を出すようにしました。": "Before the first update, the page now says you will choose from a list partway through (a mouse or another keyboard is needed).",
+ "FW の更新が途中で止まることがあるのを直しました（右手が書き込みモードになったとき、更新が二重に始まっていました）。": "Fixed the firmware update sometimes stopping partway (it started twice when the right half switched to its bootloader).",
+ "届かなかったデータは送り直し、途中で止まった手もそのまま書き直せるようにしました。": "Data that did not get through is sent again, and a half that stopped partway can be written again as it is.",
+ "書き込み中にエラーになったとき、「やめる」「もう一度」が出るようにしました。": "“Cancel” and “Try again” now appear when writing fails."
 }

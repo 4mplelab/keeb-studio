@@ -9,6 +9,17 @@ export type ChangeKind = 'add' | 'change' | 'fix';
 export type Release = {version: string; date: string; changes: {kind: ChangeKind; items: string[]}[]};
 
 export const releases: Release[] = [
+  {version: '1.5.1', date: '2026-12-18', changes: [
+    {kind: 'add', items: [
+      t('左手を USB でつなぐと、書き込みが自動で始まるようにしました（「左手をつないだ」を押さなくても進みます）。'),
+      t('はじめての更新の前に、途中で一覧から選ぶ操作があること（マウスかほかのキーボードが要ること）を出すようにしました。'),
+    ]},
+    {kind: 'fix', items: [
+      t('FW の更新が途中で止まることがあるのを直しました（右手が書き込みモードになったとき、更新が二重に始まっていました）。'),
+      t('届かなかったデータは送り直し、途中で止まった手もそのまま書き直せるようにしました。'),
+      t('書き込み中にエラーになったとき、「やめる」「もう一度」が出るようにしました。'),
+    ]},
+  ]},
   {version: '1.5.0', date: '2026-12-18', changes: [
     {kind: 'add', items: [
       t('「本体」の画面から、USB でつないで FW を最新にできるようになりました（対応した FW のとき。LisM は v2.2.0 から）。右手 → 左手の順に書き込み、キーボードのボタンを押す必要はありません。'),
