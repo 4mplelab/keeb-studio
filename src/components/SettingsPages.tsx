@@ -375,7 +375,7 @@ export function DevicePage(p: Common & {info: SettingsClient | null; activity: S
           return <>
             <div className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-[13px]">
           <span className="text-help text-muted">{t('いまの版')}</span>
-          <span>{p.demo ? '—' : !p.info ? t('この FW では確かめられません（device-info が必要です）') : build ? <>{(v => (v ? (v.guessed ? t`${v.text}（ビルドした時刻からの推定）` : v.text) : t('不明')))(versionOf(build, release))} <span className="font-mono text-help text-muted">{t`（${build.buildTimestamp} ビルド）`}</span></> : (p.locked ? t('Studio のロックを解除すると表示します') : t('読み込んでいます…'))}</span>
+          <span>{p.demo ? '—' : !p.info ? t('この FW では確かめられません（device-info が必要です）') : build ? <>{(v => (v ? (v.guessed ? t`${v.text}（ビルドした時刻からの推定）` : v.text) : t('不明')))(versionOf(build, release))} <span className="font-mono text-help text-muted">{t`（${localDateTime(build.buildTimestamp)} ビルド）`}</span></> : (p.locked ? t('Studio のロックを解除すると表示します') : t('読み込んでいます…'))}</span>
           <span className="text-help text-muted">{t('最新の版')}</span>
           <span>{!p.definition?.firmware ? '—' : release === undefined ? t('確かめています…') : release ? <>{release.tag} <span className="font-mono text-help text-muted">（{localDate(release.published)}）</span> <a href={release.url} target="_blank" rel="noreferrer">{t('変更点')}</a></> : t('見つかりません')}</span>
         </div>
@@ -434,7 +434,7 @@ function HalvesFw({halves, drawing, release, built}: {halves: HalfInfo[]; drawin
                 {h?.source === 0 && <span className="text-help text-muted">{t('いまつないでいる側')}</span>}
               </div>
               <span className="font-mono text-[15px]">{h?.version ?? '—'}</span>
-              {h?.source === 0 && built && <span className="font-mono text-help text-muted">{t`${built} ビルド`}</span>}
+              {h?.source === 0 && built && <span className="font-mono text-help text-muted">{t`${localDateTime(built)} ビルド`}</span>}
             </div>
           </div>
         );
@@ -446,6 +446,14 @@ function HalvesFw({halves, drawing, release, built}: {halves: HalfInfo[]; drawin
 export interface UpdateRequest {wipe: boolean; central: Side; files?: Partial<Record<Side, ReadyFirmware>>; drawing?: KeyboardDrawing; /** Where firmware.json is, and the keyboard's product name. */ folder?: string | null; product?: string; /** The demo: the version it pretends to write. */ demoTag?: string}
 
 /** A warning: yellow (the warn glow), with a mark. Red stays for errors and erasing. strong: the halves may not work together. */
+/** "2026-12-17T18:49:28Z" → "2026-12-18 03:49": the firmware's build time (UTC) in the viewer's own time. */
+function localDateTime(iso: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${localDate(iso)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 /** The demo's installed version: one before the newest ("v2.1.1" → "v2.1.0", "v2.1.0" → "v2.0.0"). */
 function olderTag(tag: string) {
   const m = /^v(\d+)\.(\d+)\.(\d+)/.exec(tag);
