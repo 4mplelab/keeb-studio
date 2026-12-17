@@ -45,7 +45,8 @@ export function FirmwareUpdate({plan, onClose}: {plan: UpdatePlan; onClose: () =
 
   const {step, error} = updater;
   const peripheral = updater.peripheral ?? plan.central;
-  const busy = step.at === 'prepare' || step.at === 'reboot' || step.at === 'write';
+  // A stage that failed has stopped: 「やめる」 and 「もう一度」 show again (a failed write kept them hidden).
+  const busy = !error && (step.at === 'prepare' || step.at === 'reboot' || step.at === 'write');
   const tag = updater.firmware.right?.tag ?? updater.firmware.left?.tag ?? updater.firmware.unibody?.tag;
   const sd = updater.firmware[plan.central]?.image.start;
   const percent = step.at === 'write' && step.progress ? Math.round((step.progress.sent / step.progress.total) * 100) : 0;
@@ -106,7 +107,7 @@ export function FirmwareUpdate({plan, onClose}: {plan: UpdatePlan; onClose: () =
           {step.at === 'write' && (step.progress?.phase === 'erase' ? t`${halfName(step.side)}の前の FW を消しています。ケーブルを抜かないでください。` : t`${halfName(step.side)}に書き込んでいます。ケーブルを抜かないでください。`)}
           {'side' in step && step.side === plan.central && (step.at === 'reboot' || step.at === 'pick' || step.at === 'write') && <>{'\n'}<span className="text-help text-muted">{t`書き込みモードにすると、${halfName(plan.central)}との接続が切れて、後ろの画面はトップに戻ります。この画面はそのまま続きます。`}</span></>}
           {!plan.demo && isMac() && (step.at === 'reboot' || step.at === 'write') && <>{'\n'}<span className="text-help text-muted">{t('Mac で「ディスクの不正な取り出し」と出ることがありますが、問題ありません。')}</span></>}
-          {step.at === 'plug' && <>{t`${halfName(plan.central)}は終わりました。`}{'\n'}{t`${halfName(plan.central)}のケーブルを外して、${halfName(step.side)}を USB でつなぎ、「${halfName(step.side)}をつないだ」を押してください。`}{'\n'}<span className="text-help text-muted">{t`${halfName(plan.central)}を外しても、この画面はそのまま続きます（後ろの画面はトップのままです）。`}</span></>}
+          {step.at === 'plug' && <>{t`${halfName(plan.central)}は終わりました。`}{'\n'}{t`${halfName(plan.central)}のケーブルを外して、${halfName(step.side)}を USB でつないでください。つなぐと自動で始まります（始まらないときは「${halfName(step.side)}をつないだ」を押してください）。`}{'\n'}<span className="text-help text-muted">{t`${halfName(plan.central)}を外しても、この画面はそのまま続きます（後ろの画面はトップのままです）。`}</span></>}
           {step.at === 'done' && <>{t`両手とも ${tag ?? ''} にしました。`}{'\n'}{t`${halfName(plan.central)}をつなぎ直すと、左右の版を確かめられます。`}{plan.wipe && <>{'\n'}{t('設定を消したので、パソコンとの Bluetooth の登録もやり直してください。')}</>}</>}
         </div>
         {plan.demo && <p className="-mt-3 text-help text-muted">{t('デモです。キーボードには何も書き込みません。')}</p>}

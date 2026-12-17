@@ -14,9 +14,9 @@ function uf2(start: number, data: Uint8Array, family = 0xada52840): Uint8Array {
 }
 
 /** The bootloader's side: unframes each packet, checks its CRC and answers with an ack header. */
-function fakeBootloader() {
+function fakeBootloader({dropAck = new Set<number>(), expected = 1} = {}) {
   const packets: Uint8Array[] = [];
-  let queue: Uint8Array[] = [];
+  let queue: Uint8Array[] = [], written = 0, want = expected;
   const line: DfuLine = {
     async write(bytes) {
       assert.equal(bytes[0], 0xc0);
@@ -31,9 +31,12 @@ function fakeBootloader() {
       assert.equal(body[1] & 0x0f, 14, 'HCI packet type');
       assert.equal(body.length, 4 + len + 2);
       assert.equal(crc16(body.subarray(0, 4 + len)), body[4 + len] | (body[5 + len] << 8), 'packet CRC');
-      packets.push(body.subarray(4, 4 + len));
       const seq = body[0] & 7;
-      queue.push(Uint8Array.from([0xc0, ((seq + 1) % 8) << 3, 0, 0, 0, 0xc0]));
+      // As the bootloader does: only the expected sequence number is taken; every packet is acked with
+      // the number expected next.
+      if (seq === want) { packets.push(body.subarray(4, 4 + len)); want = (want + 1) % 8; }
+      if (dropAck.has(++written)) return; // this ack is lost on the way
+      queue.push(Uint8Array.from([0xc0, want << 3, 0, 0, 0, 0xc0]));
     },
     async read() {
       if (!queue.length) return null;
@@ -105,4 +108,24 @@ test('no answer from the bootloader stops the write', async () => {
   Date.now = () => (now += 600);
   try { await assert.rejects(serialDfu(line, {start: 0x26000, data: new Uint8Array(10)}, undefined, async () => {}), /応答/); }
   finally { Date.now = t; }
+});
+
+test('a lost ack sends the packet again, and the bootloader keeps it once', async () => {
+  const data = new Uint8Array(2048).map((_, i) => i & 0xff);
+  const {line, packets} = fakeBootloader({dropAck: new Set([4])}); // the 2nd data packet's ack
+  const warn = console.warn; console.warn = () => {};
+  const t = Date.now; let now = 0; Date.now = () => (now += 300);
+  try { await serialDfu(line, {start: 0x26000, data}, undefined, async () => {}); }
+  finally { console.warn = warn; Date.now = t; }
+  assert.deepEqual(packets.map(p => p[0]), [3, 1, 4, 4, 4, 4, 5]);
+  assert.deepEqual(new Uint8Array(packets.slice(2, 6).flatMap(p => [...p.subarray(4)])), data);
+});
+
+test('a half left in its bootloader by a broken write is written again from its own number', async () => {
+  const data = new Uint8Array(1024).map((_, i) => i & 0xff);
+  const {line, packets} = fakeBootloader({expected: 5});
+  const warn = console.warn; console.warn = () => {};
+  try { await serialDfu(line, {start: 0x26000, data}, undefined, async () => {}); }
+  finally { console.warn = warn; }
+  assert.deepEqual(packets.map(p => p[0]), [3, 1, 4, 4, 5]);
 });

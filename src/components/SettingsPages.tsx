@@ -495,7 +495,7 @@ function UpdatePanel({release, demo, locked, central, appEnd, onUpdate, latestAl
           ? <button className="rounded-md border border-line px-6 py-2.5 text-[13px] hover:border-text sm:w-60" onClick={() => onUpdate({wipe: false, central})}>{t('もう一度書き込む')}</button>
           : <button className="rounded-md bg-text px-6 py-2.5 text-[13px] font-bold text-ground sm:w-60" onClick={() => onUpdate({wipe: false, central})}>{t('最新にする')}</button>
       )}
-      <p className="border-t border-line pt-4 text-help leading-relaxed text-muted sm:col-span-2">{latestAll && <>{t('両手とも最新です。')}<br /></>}{t`USB でつないで、${name(central)} → ${name(other)}の順に書き込みます。キーボードのボタンを押す必要はありません。`}<br />{t('設定（キーマップ・コンボなど）は残ります。')}</p>
+      <p className="border-t border-line pt-4 text-help leading-relaxed text-muted sm:col-span-2">{latestAll && <>{t('両手とも最新です。')}<br /></>}{t`USB でつないで、${name(central)} → ${name(other)}の順に書き込みます。キーボードのボタンを押す必要はありません。`}<br />{t('設定（キーマップ・コンボなど）は残ります。')}<br />{t('はじめての更新では、途中でブラウザの一覧から選ぶ操作があります。書き込み中のキーボードは使えないので、マウスやほかのキーボードを用意してください。')}</p>
     </div>
     {!blocked && <div className="flex flex-col gap-2.5">
       <WipeUpdate onWipe={() => onUpdate({wipe: true, central})} />

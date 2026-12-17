@@ -1551,5 +1551,7 @@
  "もう一度「最新にする」を押してください。それでも直らないときは、「更新のしかた」の手順で書き込みます。": "Press “Update” again. If that does not help, write it with the steps in “How to update”.",
  "もう一度書き込む": "Write it again",
  "両手とも最新です。": "Both halves are up to date.",
- "FW の情報を読み込んでいます…": "Reading the firmware's information…"
+ "FW の情報を読み込んでいます…": "Reading the firmware's information…",
+ "{0}のケーブルを外して、{1}を USB でつないでください。つなぐと自動で始まります（始まらないときは「{2}をつないだ」を押してください）。": "Unplug the {0} and connect the {1} over USB. It starts by itself (if it does not, press “{2} connected”).",
+ "はじめての更新では、途中でブラウザの一覧から選ぶ操作があります。書き込み中のキーボードは使えないので、マウスやほかのキーボードを用意してください。": "The first update asks you to choose from the browser's list partway through. The keyboard being written cannot be used then, so have a mouse or another keyboard at hand."
 }

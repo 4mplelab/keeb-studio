@@ -474,9 +474,12 @@ export function App() {
   // In the header on every page, always (enabled only while something is unsaved).
   const saveBar = connected;
 
-  return (
+  // The update dialog first, in the same place as on the start screen: when the connected half reboots into its
+  // bootloader, the app goes back to the start screen, and a dialog drawn elsewhere would be a new one that starts the
+  // update a second time (two writers on one port).
+  return (<>
+    {updateOverlay}
     <div className="flex min-h-full flex-col">
-      {updateOverlay}
       <Header onHelp={() => openHelp(helpTopic(page))} appName={app.name} deviceName={snapshot.deviceName} known={!!matched} demo={transport === 'mock'}
         transport={transport === 'mock' ? null : transport} state={status?.state ?? null} statusText={statusText(status, false)}
         locked={!snapshot.demo && status?.state === 'locked'}
@@ -674,7 +677,7 @@ export function App() {
 
       {timing.panel}
       {/* A floating bar, centred at the bottom of the page. */}
-    </div>
+    </div></>
   );
 }
 
