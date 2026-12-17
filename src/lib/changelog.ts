@@ -9,6 +9,20 @@ export type ChangeKind = 'add' | 'change' | 'fix';
 export type Release = {version: string; date: string; changes: {kind: ChangeKind; items: string[]}[]};
 
 export const releases: Release[] = [
+  {version: '1.5.0', date: '2026-12-18', changes: [
+    {kind: 'add', items: [
+      t('「本体」の画面から、USB でつないで FW を最新にできるようになりました（対応した FW のとき。LisM は v2.2.0 から）。右手 → 左手の順に書き込み、キーボードのボタンを押す必要はありません。'),
+      t('設定をすべて消して最新にする操作と、FW のファイルを選んで書き込む操作を追加しました。'),
+      t('トラックボールのスクロールに「横スクロールを逆向きにする」を追加し、スクロールにするレイヤーをいくつでも選べるようにしました。'),
+    ]},
+    {kind: 'change', items: [
+      t('本体の画面の注意（左右の版が違うなど）を、黄色で出すようにしました。'),
+    ]},
+    {kind: 'fix', items: [
+      t('Studio のロック中に、本体の画面で「キーボードがエラーを返しました（1）」が出ることがあるのを直しました。'),
+      t('GitHub などにつながらないとき、「Failed to fetch」ではなく、どこにつながらないかを出すようにしました。'),
+    ]},
+  ]},
   {version: '1.4.1', date: '2026-12-14', changes: [
     {kind: 'add', items: [
       t('マクロで「押したまま」のあとに「離す」がないとき、注意を出すようにしました。'),

@@ -3,7 +3,7 @@
 //   npm run dev   (in another terminal)
 //   node scripts/help-shots.mjs                  every shot below, both themes
 //   node scripts/help-shots.mjs module backup    only these
-// HELP_BASE: the dev server (default http://localhost:5173). Pages the demo does not show (接続, 本体) are not here.
+// HELP_BASE: the dev server (default http://localhost:5173). The 接続 page, which the demo does not show, is not here.
 import {spawn, execFileSync} from 'node:child_process';
 import {mkdirSync, mkdtempSync, writeFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -46,7 +46,29 @@ const SHOTS = {
     await s.js(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n; (n = w.nextNode());) n.nodeValue = n.nodeValue.replace(/\\d{4}-\\d{2}-\\d{2}/g, 'YYYY-MM-DD'); return true; })()`);
   }},
   settings: {path: '/lism/demo/appearance', ready: `document.body.innerText.includes('キーボードの色')`},
+  // 本体 and the steps of 「最新にする」 (the demo writes nothing; it shows the first-time device choice once).
+  device: {path: '/lism/demo/device', ready: `!!${byText('button', '最新にする')}`},
+  'fw-pick': {path: '/lism/demo/device', ready: `!!${byText('button', '最新にする')}`, run: s => fwUpdate(s, 'pick')},
+  'fw-write': {path: '/lism/demo/device', ready: `!!${byText('button', '最新にする')}`, run: s => fwUpdate(s, 'write')},
+  'fw-plug': {path: '/lism/demo/device', ready: `!!${byText('button', '最新にする')}`, run: s => fwUpdate(s, 'plug')},
+  'fw-done': {path: '/lism/demo/device', ready: `!!${byText('button', '最新にする')}`, run: s => fwUpdate(s, 'done')},
 };
+
+/** Runs the demo's 「最新にする」 up to a step: pick (the browser's permission), write (the right half, partway), plug, done. */
+async function fwUpdate(s, until) {
+  await s.click(byText('button', '最新にする'));
+  await s.until(`!!${byText('button', '許可して書き込む')}`, 20000);
+  if (until === 'pick') return;
+  await s.click(byText('button', '許可して書き込む'));
+  if (until === 'write') {
+    await s.until(`/\\b[4-6]\\d%/.test(document.querySelector('[role=dialog]')?.innerText ?? '')`, 20000);
+    return;
+  }
+  await s.until(`!!${byText('button', '左手をつないだ')}`, 30000);
+  if (until === 'plug') return;
+  await s.click(byText('button', '左手をつないだ'));
+  await s.until(`!!${byText('button', '閉じる')}`, 30000);
+}
 
 const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(SHOTS);
 for (const theme of ['light', 'dark']) await shoot(theme);

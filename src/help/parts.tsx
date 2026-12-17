@@ -20,3 +20,10 @@ export const Item = ({name, children}: {name: ReactNode; children: ReactNode}) =
 export const To = ({page, children}: {page: string; children: ReactNode}) => (
   <a href={`${import.meta.env.BASE_URL}help/${page}`}>{children}</a>
 );
+/** Something the reader must not miss (yellow, as the app's notices): the first-time device choice and the like. */
+export const Important = ({children}: {children: ReactNode}) => (
+  <div className="glow glow-warn flex gap-2.5 rounded-md px-3.5 py-3 leading-relaxed">
+    <span aria-hidden="true" className="mt-[3px] flex size-[16px] flex-none items-center justify-center rounded-full border-[1.5px] border-current text-[10px] leading-none font-bold">!</span>
+    <div className="flex flex-col gap-1.5">{children}</div>
+  </div>
+);

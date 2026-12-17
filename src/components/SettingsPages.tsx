@@ -292,9 +292,9 @@ export function DevicePage(p: Common & {info: SettingsClient | null; activity: S
   // The firmware's update source first; the keyboard definition's pages for one that reports none.
   const pages = fwSource.folder ?? p.definition?.firmware?.pages;
   useEffect(() => {
-    // The demo: both halves on the newest release, so the update can be tried.
+    // The demo: both halves one release behind the newest, so the update can be tried.
     // (No release found, e.g. a private repository: a stand-in version.)
-    if (fwDemo) { setHalves(pages && release !== undefined ? (['right', 'left'] as const).map((side, source) => ({side, version: release?.tag ?? 'v1.0.0', compat: 1, source})) : null); return; }
+    if (fwDemo) { setHalves(pages && release !== undefined ? (['right', 'left'] as const).map((side, source) => ({side, version: olderTag(release?.tag ?? 'v1.1.0'), compat: 1, source})) : null); return; }
     if (!fwClient || fwIndex === undefined) { setHalves(null); return; }
     let live = true;
     readKeyboard(fwSettings(fwClient, fwIndex)).then(k => { if (live) { setHalves(k.halves); setFwSource({folder: sourceFolder(k.source), product: k.product}); } }, () => { if (live) setHalves([]); });
@@ -442,6 +442,14 @@ function HalvesFw({halves, drawing, release, built}: {halves: HalfInfo[]; drawin
 export interface UpdateRequest {wipe: boolean; central: Side; files?: Partial<Record<Side, ReadyFirmware>>; drawing?: KeyboardDrawing; /** Where firmware.json is, and the keyboard's product name. */ folder?: string | null; product?: string; /** The demo: the version it pretends to write. */ demoTag?: string}
 
 /** A warning: yellow (the warn glow), with a mark. Red stays for errors and erasing. strong: the halves may not work together. */
+/** The demo's installed version: one before the newest ("v2.1.1" → "v2.1.0", "v2.1.0" → "v2.0.0"). */
+function olderTag(tag: string) {
+  const m = /^v(\d+)\.(\d+)\.(\d+)/.exec(tag);
+  if (!m) return 'v1.0.0';
+  const [x, y, z] = m.slice(1).map(Number);
+  return z > 0 ? `v${x}.${y}.${z - 1}` : y > 0 ? `v${x}.${y - 1}.0` : `v${Math.max(0, x - 1)}.0.0`;
+}
+
 function Warn({strong, children}: {strong?: boolean; children: ReactNode}) {
   return (
     <p role={strong ? 'alert' : undefined} className={`glow glow-warn flex gap-2 rounded-md px-3 py-2 text-[12px] leading-relaxed ${strong ? 'font-bold' : ''}`}>
