@@ -25,7 +25,7 @@ import {TimingPage} from './components/TimingPage';
 import {LedPage} from './components/LedPage';
 import {ConnectionPage, DevicePage} from './components/SettingsPages';
 import {FirmwareUpdate, type UpdatePlan} from './components/FirmwareUpdate';
-import {appEndOf, fwSettings, fwUpdateIndex, requestBootloader, SOURCE_LOCAL} from './lib/lism-fw';
+import {appEndOf, fwSettings, fwUpdateIndex, localDate, readKeyboard, requestBootloader, SOURCE_LOCAL, type KeyboardFw} from './lib/lism-fw';
 import {AppearancePage} from './components/AppearancePage';
 import {BackupPage} from './components/BackupPage';
 import {PresetMenu} from './components/PresetMenu';
@@ -231,15 +231,18 @@ export function App() {
   }, [live]);
   const runtime = useRuntime(settingsOf, generation);
   const clientOf = useCallback((kind: Parameters<NonNullable<typeof settingsOf>>[0]) => settingsOf?.(kind) ?? null, [settingsOf]);
-  // What the firmware can do (zmk-feature-web-firmware-updater's features, e.g. rip-alt), read once per connection.
-  const [fwFeatures, setFwFeatures] = useState<string[]>([]);
+  // The firmware's update information (zmk-feature-web-firmware-updater: both halves' versions, features such as
+  // rip-alt, where its releases are), read once per connection: the 本体 page shows it at once. undefined while reading.
+  const [fwKb, setFwKb] = useState<KeyboardFw | null | undefined>(null);
   useEffect(() => {
     const index = live ? fwUpdateIndex(keyboard.current?.studio()) : undefined, client = clientOf('customSettings');
-    if (index === undefined || !client) { setFwFeatures([]); return; }
+    if (index === undefined || !client) { setFwKb(null); return; }
     let on = true;
-    fwSettings(client, index).list('features').then(v => { if (on) setFwFeatures(v.find(x => x.source === SOURCE_LOCAL)?.text.split(',') ?? []); }, () => {});
+    setFwKb(undefined);
+    readKeyboard(fwSettings(client, index)).then(k => { if (on) setFwKb(k); }, () => { if (on) setFwKb(null); });
     return () => { on = false; };
   }, [live, clientOf]);
+  const fwFeatures = useMemo(() => fwKb?.features ?? [], [fwKb]);
   // US/JIS (zmk-feature-endpoint-layout-shift): one client while connected and unlocked, for the header and the pages.
   // A firmware that converts US -> JIS itself (the keymap stays US): the keys are drawn with US characters.
   const hasLayoutShift = useMemo(() => !!clientOf('layoutShift'), [clientOf]);
@@ -294,7 +297,7 @@ export function App() {
     (async () => {
       const [build, release] = [await readBuild(info), await latestRelease(fw)];
       if (live && release && isOutdated(build, release)) setNotices([{id: 'fw', title: t('新しい FW があります'),
-        body: t`いま ${build.zmkConfigVersion || t('不明')} ・ 最新 ${release.tag}（${release.published.slice(0, 10)}）`, link: {label: t('更新のしかたを見る'), onClick: () => setPage('device')}}]);
+        body: t`いま ${build.zmkConfigVersion || t('不明')} ・ 最新 ${release.tag}（${localDate(release.published)}）`, link: {label: t('更新のしかたを見る'), onClick: () => setPage('device')}}]);
     })().catch(() => { /* offline or rate limited: no notice */ });
     return () => { live = false; };
   }, [clientOf, definition]);
@@ -542,7 +545,7 @@ export function App() {
         <main className="flex min-w-0 flex-[999_1_640px] flex-col gap-5 px-4 pt-5 pb-8 sm:px-8 sm:pt-7">
           <DevicePage info={clientOf('deviceInfo')} activity={clientOf('activity')} watchdog={clientOf('watchdog')} definition={definition} onBackup={() => setPage('backup')} demo={!!snapshot.demo} locked={status?.state === 'locked'} runtime={runtime}
             fw={live && !snapshot.demo ? (() => { const index = fwUpdateIndex(keyboard.current?.studio()), client = clientOf('customSettings'); return index !== undefined && client ? {client, index} : null; })() : null}
-            fwDemo={transport === 'mock'} drawing={halfDrawing}
+            fwRead={fwKb} fwDemo={transport === 'mock'} drawing={halfDrawing}
             onUpdate={o => {
               if (snapshot.demo || transport === 'mock') {
                 setUpdate({keyboard: definition?.name ?? snapshot.deviceName, drawing: o.drawing, folder: null, wipe: o.wipe, central: o.central, rebootCentral: async () => {}, demo: {tag: o.demoTag ?? ''}});

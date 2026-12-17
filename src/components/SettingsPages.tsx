@@ -15,7 +15,7 @@ import {JIS_MAP, SWAP_MAP, has, layoutShiftChanged, readLayoutShift, setEndpoint
 import {WatchdogCard} from './WatchdogCard';
 import {HalfPicture, type KeyboardDrawing} from './HalfPicture';
 import {SOFTDEVICE_NAME} from '../lib/web-firmware-updater/serial-dfu';
-import {appEndOf, checkImage, compareHalves, fetchManifest, fwSettings, imageHalf, imageOf, readKeyboard, sourceFolder, upToDate, type HalfInfo, type ReadyFirmware, type Side} from '../lib/lism-fw';
+import {appEndOf, checkImage, compareHalves, fetchManifest, imageHalf, imageOf, localDate, sourceFolder, upToDate, type HalfInfo, type KeyboardFw, type ReadyFirmware, type Side} from '../lib/lism-fw';
 
 interface Common {demo: boolean; locked: boolean}
 const blockedText = (p: Common) => (p.demo ? t('デモでは使えません。キーボードにつなぐと表示します。') : p.locked ? t('変えるには、キーボード側で Studio のロックを解除してください。') : null);
@@ -279,6 +279,8 @@ export function DevicePage(p: Common & {info: SettingsClient | null; activity: S
   onUpdate?: (o: UpdateRequest) => void;
   /** The keymap screen's drawing (keys, modules), for the halves' pictures. */
   drawing?: KeyboardDrawing;
+  /** What the firmware reported (App reads it once per connection): undefined while reading, null when unreadable. */
+  fwRead?: KeyboardFw | null;
   /** キーボードなしで試す (the mock connection): the USB update runs as a demo. */
   fwDemo?: boolean}) {
   const [build, setBuild] = useState<BuildInfo | null>(null);
@@ -295,12 +297,12 @@ export function DevicePage(p: Common & {info: SettingsClient | null; activity: S
     // The demo: both halves one release behind the newest, so the update can be tried.
     // (No release found, e.g. a private repository: a stand-in version.)
     if (fwDemo) { setHalves(pages && release !== undefined ? (['right', 'left'] as const).map((side, source) => ({side, version: olderTag(release?.tag ?? 'v1.1.0'), compat: 1, source})) : null); return; }
-    if (!fwClient || fwIndex === undefined) { setHalves(null); return; }
-    let live = true;
-    readKeyboard(fwSettings(fwClient, fwIndex)).then(k => { if (live) { setHalves(k.halves); setFwSource({folder: sourceFolder(k.source), product: k.product}); } }, () => { if (live) setHalves([]); });
-    return () => { live = false; };
+    if (!fwClient || fwIndex === undefined || p.fwRead === undefined) { setHalves(null); return; }
+    if (p.fwRead === null) { setHalves([]); return; }
+    setHalves(p.fwRead.halves);
+    setFwSource({folder: sourceFolder(p.fwRead.source), product: p.fwRead.product});
   // Not on pages: it follows what this effect reads (the firmware's source), and the demo reads the definition's.
-  }, [fwClient, fwIndex, fwDemo, p.definition, release]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fwClient, fwIndex, fwDemo, p.fwRead, p.definition, release]); // eslint-disable-line react-hooks/exhaustive-deps
   const [activity, setActivity] = useState<Activity | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -355,6 +357,8 @@ export function DevicePage(p: Common & {info: SettingsClient | null; activity: S
           // The connected half's info is enough to update: the other half is written over its own USB port, so a
           // relay that failed to bring its info back only hides its version.
           const central = halves?.find(h => h.source === 0);
+          // While App reads the firmware's information: a line, not the older firmware's layout that would come first.
+          if (!fwDemo && fwClient && fwIndex !== undefined && p.fwRead === undefined) return <p className="text-[13px] text-muted">{t('FW の情報を読み込んでいます…')}</p>;
           if (halves && central) return <>
             <SectionLabel text="CURRENT" />
             <HalvesFw halves={halves} drawing={p.drawing} release={latest} built={build?.buildTimestamp} />
@@ -373,7 +377,7 @@ export function DevicePage(p: Common & {info: SettingsClient | null; activity: S
           <span className="text-help text-muted">{t('いまの版')}</span>
           <span>{p.demo ? '—' : !p.info ? t('この FW では確かめられません（device-info が必要です）') : build ? <>{(v => (v ? (v.guessed ? t`${v.text}（ビルドした時刻からの推定）` : v.text) : t('不明')))(versionOf(build, release))} <span className="font-mono text-help text-muted">{t`（${build.buildTimestamp} ビルド）`}</span></> : (p.locked ? t('Studio のロックを解除すると表示します') : t('読み込んでいます…'))}</span>
           <span className="text-help text-muted">{t('最新の版')}</span>
-          <span>{!p.definition?.firmware ? '—' : release === undefined ? t('確かめています…') : release ? <>{release.tag} <span className="font-mono text-help text-muted">（{release.published.slice(0, 10)}）</span> <a href={release.url} target="_blank" rel="noreferrer">{t('変更点')}</a></> : t('見つかりません')}</span>
+          <span>{!p.definition?.firmware ? '—' : release === undefined ? t('確かめています…') : release ? <>{release.tag} <span className="font-mono text-help text-muted">（{localDate(release.published)}）</span> <a href={release.url} target="_blank" rel="noreferrer">{t('変更点')}</a></> : t('見つかりません')}</span>
         </div>
             {halves && (c => c === 'compat'
           ? <Warn strong>{t('左右の FW の組み合わせが合っていません。')}<br />{t('左右がつながらなかったり、一部の機能が動かなかったりします。両手を同じ版にしてください。')}</Warn>
@@ -475,7 +479,7 @@ function UpdatePanel({release, demo, locked, central, appEnd, onUpdate, latestAl
         <span className="text-[11px] font-bold tracking-[0.2em] text-muted">LATEST</span>
         <span className="font-mono text-[32px] leading-tight font-bold">{release === undefined ? '…' : release ? release.tag : '—'}</span>
         <span className="text-help text-muted">{release === undefined ? t('確かめています…') : release
-          ? <>{release.published.slice(0, 10)}{release.url && <> · <a className="link" href={release.url} target="_blank" rel="noreferrer">{t('変更点')}</a></>}</> : t('最新の版を確かめられませんでした')}</span>
+          ? <>{localDate(release.published)}{release.url && <> · <a className="link" href={release.url} target="_blank" rel="noreferrer">{t('変更点')}</a></>}</> : t('最新の版を確かめられませんでした')}</span>
       </div>
       {blocked ? <div className="max-w-[300px]"><Warn>{blocked}</Warn></div> : (
         // Both halves already run the newest: the button writes it again (to repair a half), quietly.

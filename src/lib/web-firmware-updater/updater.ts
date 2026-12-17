@@ -1,4 +1,4 @@
-// Copied from zmk-feature-web-firmware-updater web/src/core/updater.ts (9fdb475) by scripts/sync-web-firmware-updater.sh. Edit it there.
+// Copied from zmk-feature-web-firmware-updater web/src/core/updater.ts (4cffcb5) by scripts/sync-web-firmware-updater.sh. Edit it there.
 /**
  * The steps of an update over USB, without a screen: the connected half (the central, or a unibody keyboard) is asked
  * to reboot into its bootloader through the app's Studio connection, then written; a split keyboard's other half is

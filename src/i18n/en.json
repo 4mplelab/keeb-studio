@@ -1550,5 +1550,6 @@
  "途中で止まった": "It stopped partway",
  "もう一度「最新にする」を押してください。それでも直らないときは、「更新のしかた」の手順で書き込みます。": "Press “Update” again. If that does not help, write it with the steps in “How to update”.",
  "もう一度書き込む": "Write it again",
- "両手とも最新です。": "Both halves are up to date."
+ "両手とも最新です。": "Both halves are up to date.",
+ "FW の情報を読み込んでいます…": "Reading the firmware's information…"
 }

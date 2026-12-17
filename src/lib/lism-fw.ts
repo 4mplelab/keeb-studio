@@ -23,25 +23,26 @@ export function fwUpdateIndex(session: StudioSession | null | undefined): number
 export function fwSettings(client: SettingsClient, index: number, quietMs = 600, maxMs = 8000): FwSettings {
   return {
     async list(key) {
-      const found = new Map<number, string>();
+      const found = new Map<string, {key: string; source: number; text: string}>();
       let finish = () => {};
       const done = new Promise<void>(r => (finish = r));
       let quiet: ReturnType<typeof setTimeout> | undefined, responded = false;
       const restart = () => { if (!responded) return; clearTimeout(quiet); quiet = setTimeout(finish, quietMs); };
       const off = client.subscribe(n => {
         const s = n.value as {kind?: number; setting?: {customSubsystemIndex?: number; key?: string; source?: number; value?: {stringValue?: string}}} | undefined;
-        if (n.type !== 'setting' || (s?.kind ?? 0) !== NOTIFICATION_LIST_ITEM || s?.setting?.customSubsystemIndex !== index || s.setting.key !== key) return;
-        found.set(s.setting.source ?? 0, s.setting.value?.stringValue ?? '');
+        if (n.type !== 'setting' || (s?.kind ?? 0) !== NOTIFICATION_LIST_ITEM || s?.setting?.customSubsystemIndex !== index || (key !== undefined && s.setting.key !== key)) return;
+        const item = {key: s.setting.key ?? '', source: s.setting.source ?? 0, text: s.setting.value?.stringValue ?? ''};
+        found.set(`${item.key}:${item.source}`, item);
         restart();
       });
       const max = setTimeout(finish, maxMs);
       try {
-        await client.call({listSettings: {scope: {customSubsystemIndex: index, key, source: SOURCE_ALL}, requireMeta: false, requireDefault: false}});
+        await client.call({listSettings: {scope: {customSubsystemIndex: index, ...(key !== undefined ? {key} : {}), source: SOURCE_ALL}, requireMeta: false, requireDefault: false}});
         responded = true;
         restart();
         await done;
       } finally { off(); clearTimeout(quiet); clearTimeout(max); }
-      return [...found].map(([source, text]) => ({source, text}));
+      return [...found.values()];
     },
     async write(key, source, value) {
       // In memory only: the bootloader request must never stay in flash.

@@ -34,7 +34,7 @@ test('halves: same, another version, another compatibility number', () => {
   assert.equal(compareHalves([r, {...r, side: 'left', version: 'v2.1.0', compat: 2, source: 1}]), 'compat');
 });
 
-test('the module\'s settings over keebline: each key listed on every half, the peripheral one later through the relay', async () => {
+test('the module\'s settings over keebline: every key in one list, the peripheral ones later through the relay', async () => {
   let listener: ((n: {type: string | null; value: unknown}) => void) | undefined;
   const item = (source: number, key: string, text: string, index = 7) => ({type: 'setting', value: {kind: 0, setting: {customSubsystemIndex: index, key, source, value: {stringValue: text}}}});
   const values: Record<string, [number, string][]> = {
@@ -47,18 +47,22 @@ test('the module\'s settings over keebline: each key listed on every half, the p
     subscribe(l: typeof listener) { listener = l; return () => { listener = undefined; }; },
     async call(r: Record<string, unknown>) {
       requests.push(r);
-      const key = (r as {listSettings: {scope: {key: string}}}).listSettings.scope.key;
-      const [first, ...later] = values[key] ?? [];
-      if (first) listener!(item(first[0], key, first[1]));
-      listener!(item(0, key, 'another module', 8));
-      for (const [source, text] of later) setTimeout(() => listener?.(item(source, key, text)), 20);
+      // No key: every key, the central's at once, the peripheral's later through the relay.
+      for (const [key, items] of Object.entries(values)) {
+        for (const [source, text] of items) {
+          if (source === 0) listener!(item(source, key, text));
+          else setTimeout(() => listener?.(item(source, key, text)), 20);
+        }
+      }
+      listener!(item(0, 'info', 'another module', 8));
       return {type: 'status', value: {}};
     },
   };
   const kb = await readKeyboard(fwSettings(client, 7, 60));
   assert.deepEqual(kb.halves.map(h => [h.side, h.version, h.source]), [['right', 'v2.2.0', 0], ['left', 'v2.1.0', 1]]);
   assert.deepEqual([kb.features, kb.product, kb.source], [['zfu1', 'rip-alt'], 'lism', 'gh:4mplelab/zmk-config-LisM']);
-  assert.deepEqual(requests[0], {listSettings: {scope: {customSubsystemIndex: 7, key: 'info', source: 0xffffffff}, requireMeta: false, requireDefault: false}});
+  assert.equal(requests.length, 1);
+  assert.deepEqual(requests[0], {listSettings: {scope: {customSubsystemIndex: 7, source: 0xffffffff}, requireMeta: false, requireDefault: false}});
   assert.equal(listener, undefined);
 });
 
