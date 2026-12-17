@@ -24,6 +24,8 @@ import {ComboPage} from './components/ComboPage';
 import {TimingPage} from './components/TimingPage';
 import {LedPage} from './components/LedPage';
 import {ConnectionPage, DevicePage} from './components/SettingsPages';
+import {FirmwareUpdate, type UpdatePlan} from './components/FirmwareUpdate';
+import {appEndOf, fwSettings, fwUpdateIndex, requestBootloader, SOURCE_LOCAL} from './lib/lism-fw';
 import {AppearancePage} from './components/AppearancePage';
 import {BackupPage} from './components/BackupPage';
 import {PresetMenu} from './components/PresetMenu';
@@ -105,6 +107,9 @@ export function App() {
   // The connection ended without 切断 (the keyboard, the link, or another app on it): said on the start screen.
   const [lost, setLost] = useState(false);
   const wasLive = useRef(false), leaving = useRef(false);
+  /** Updating the firmware over USB: the halves reboot, which is not a lost connection. */
+  const [update, setUpdate] = useState<UpdatePlan | null>(null);
+  const updating = useRef(false); updating.current = !!update;
   const ask = useAsk();
   /** The trackpad half clicked on the keymap, shown first on the trackpad page. */
   const [trackpadSide, setTrackpadSide] = useState<'left' | 'right' | null>(null);
@@ -160,7 +165,7 @@ export function App() {
       }
       if (event.type === 'status') {
         setStatus(event);
-        if (event.state === 'disconnected') { if (wasLive.current && !leaving.current) setLost(true); wasLive.current = false; setSnapshot(s => (s?.demo ? s : null)); setSelected(null); setLoadingRest(false); rejected.current = false; }
+        if (event.state === 'disconnected') { if (wasLive.current && !leaving.current && !updating.current) setLost(true); wasLive.current = false; setSnapshot(s => (s?.demo ? s : null)); setSelected(null); setLoadingRest(false); rejected.current = false; }
       }
     }, timing.log);
     keyboard.current = kb;
@@ -226,6 +231,15 @@ export function App() {
   }, [live]);
   const runtime = useRuntime(settingsOf, generation);
   const clientOf = useCallback((kind: Parameters<NonNullable<typeof settingsOf>>[0]) => settingsOf?.(kind) ?? null, [settingsOf]);
+  // What the firmware can do (zmk-feature-web-firmware-updater's features, e.g. rip-alt), read once per connection.
+  const [fwFeatures, setFwFeatures] = useState<string[]>([]);
+  useEffect(() => {
+    const index = live ? fwUpdateIndex(keyboard.current?.studio()) : undefined, client = clientOf('customSettings');
+    if (index === undefined || !client) { setFwFeatures([]); return; }
+    let on = true;
+    fwSettings(client, index).list('features').then(v => { if (on) setFwFeatures(v.find(x => x.source === SOURCE_LOCAL)?.text.split(',') ?? []); }, () => {});
+    return () => { on = false; };
+  }, [live, clientOf]);
   // US/JIS (zmk-feature-endpoint-layout-shift): one client while connected and unlocked, for the header and the pages.
   // A firmware that converts US -> JIS itself (the keymap stays US): the keys are drawn with US characters.
   const hasLayoutShift = useMemo(() => !!clientOf('layoutShift'), [clientOf]);
@@ -304,6 +318,9 @@ export function App() {
   const drawer = useMemo(() => drawerFor(snapshot?.deviceName ?? '', definition), [snapshot?.deviceName, definition, drawerVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const entries = useMemo(() => ({macro: entryNames.rmacro, tapdance: entryNames.rtd}), [entryNames]);
   const outside = useMemo(() => new Set(definition?.outside ?? []), [definition]);
+  /** The keymap's drawing as it is now (modules in their sockets), for the halves' pictures of the firmware update. */
+  const halfDrawing = useMemo(() => (snapshot?.keys.length ? {keys: snapshot!.keys, labels: snapshot!.layers[0]?.labels, hidden: sockets?.hidden, tiles, decorations: sockets?.decorations, outside} : undefined),
+    [snapshot, sockets, tiles, outside]);
   /** The Studio session for an embedded settings UI (the trackpad's), or null in the demo / when not connected. */
   const studio = useCallback(() => { try { return keyboard.current?.studio() ?? null; } catch { return null; } }, []);
   /** The name of the tap dance / macro a binding runs, or null for other bindings. */
@@ -391,7 +408,8 @@ export function App() {
   }, [definition, setPage]);
 
   wasLive.current = !!snapshot && !snapshot.demo;
-  if (!snapshot || !shown) return <><Start onConnect={connect} onDemo={demo} error={error} lost={lost} connecting={status?.state === 'connecting'} transport={transport} theme={appearance.look.theme} onTheme={theme => appearance.update({theme})} />{timing.panel}</>;
+  const updateOverlay = update && <FirmwareUpdate plan={update} onClose={() => setUpdate(null)} />;
+  if (!snapshot || !shown) return <>{updateOverlay}<Start onConnect={connect} onDemo={demo} error={error} lost={lost} connecting={status?.state === 'connecting'} transport={transport} theme={appearance.look.theme} onTheme={theme => appearance.update({theme})} />{timing.panel}</>;
 
   const matched = definition;
   const openSocket = moduleOpen ? mods.sockets.find(s => s.slot.id === moduleOpen && s.type && s.type !== 'none') : undefined;
@@ -455,6 +473,7 @@ export function App() {
 
   return (
     <div className="flex min-h-full flex-col">
+      {updateOverlay}
       <Header onHelp={() => openHelp(helpTopic(page))} appName={app.name} deviceName={snapshot.deviceName} known={!!matched} demo={transport === 'mock'}
         transport={transport === 'mock' ? null : transport} state={status?.state ?? null} statusText={statusText(status, false)}
         locked={!snapshot.demo && status?.state === 'locked'}
@@ -521,7 +540,19 @@ export function App() {
         </main>
       ) : page === 'device' ? (
         <main className="flex min-w-0 flex-[999_1_640px] flex-col gap-5 px-4 pt-5 pb-8 sm:px-8 sm:pt-7">
-          <DevicePage info={clientOf('deviceInfo')} activity={clientOf('activity')} watchdog={clientOf('watchdog')} definition={definition} onBackup={() => setPage('backup')} demo={!!snapshot.demo} locked={status?.state === 'locked'} runtime={runtime} />
+          <DevicePage info={clientOf('deviceInfo')} activity={clientOf('activity')} watchdog={clientOf('watchdog')} definition={definition} onBackup={() => setPage('backup')} demo={!!snapshot.demo} locked={status?.state === 'locked'} runtime={runtime}
+            fw={live && !snapshot.demo ? (() => { const index = fwUpdateIndex(keyboard.current?.studio()), client = clientOf('customSettings'); return index !== undefined && client ? {client, index} : null; })() : null}
+            fwDemo={transport === 'mock'} drawing={halfDrawing}
+            onUpdate={o => {
+              if (snapshot.demo || transport === 'mock') {
+                setUpdate({keyboard: definition?.name ?? snapshot.deviceName, drawing: o.drawing, folder: null, wipe: o.wipe, central: o.central, rebootCentral: async () => {}, demo: {tag: o.demoTag ?? ''}});
+                return;
+              }
+              const index = fwUpdateIndex(keyboard.current?.studio()), client = clientOf('customSettings');
+              if (index === undefined || !client) return;
+              setUpdate({keyboard: definition?.name ?? snapshot.deviceName, drawing: o.drawing, folder: o.folder ?? null, product: o.product, files: o.files, wipe: o.wipe, central: o.central, appEnd: appEndOf(definition),
+                rebootCentral: wipe => requestBootloader(fwSettings(client, index), SOURCE_LOCAL, wipe)});
+            }} />
         </main>
       ) : page === 'led' ? (
         <main className="flex min-w-0 flex-[999_1_640px] flex-col gap-5 px-4 pt-5 pb-8 sm:px-8 sm:pt-7">
@@ -597,7 +628,7 @@ export function App() {
                 layer={{index: layer, id: layerId, name: snapshot.layers[layer]?.name ?? ''}} layers={edit.layers} behaviors={edit.behaviors} notation={notation}
                 locked={status?.state === 'locked'} demo={!!snapshot.demo}
                 bindingAt={p => (edit.ready ? edit.bindingAt(layerId, p) : undefined)} applyKey={(p, b) => void edit.apply(layerId, p, b)} codeOf={b => zmkCode(b, edit.behaviors, layerNo)}
-                encoder={encoderClient} pointer={pointerClient} ms={moduleSettings} onClose={() => setModuleOpen(null)}
+                encoder={encoderClient} pointer={pointerClient} ms={moduleSettings} features={fwFeatures} onClose={() => setModuleOpen(null)}
                 ballSizes={ballModule(definition)?.ballSizes ?? []} ballMm={ballSize(definition, snapshot.deviceName ?? '', openSocket.slot.half)}
                 onBallSize={mm => { setBallSize(snapshot.deviceName ?? '', openSocket.slot.half, mm); setBallVersion(v => v + 1); }} />
             </section>

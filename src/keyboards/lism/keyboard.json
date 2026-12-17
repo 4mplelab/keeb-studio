@@ -1005,6 +1005,7 @@
  ],
  "firmware": {
   "repo": "4mplelab/zmk-config-LisM",
+  "appEnd": "0xe4000",
   "tags": "^v([2-9]|[1-9][0-9])\\.[0-9]+\\.[0-9]+$|-dya",
   "steps": [
    "リリースのページから lism-<版>.zip を保存して開く（右手用・左手用・設定リセット用の .uf2 と、どれをどちらに書き込むかの README.txt が入っています）",

@@ -55,7 +55,13 @@ export interface KeyboardDefinition {
    * Where new firmware is released. `tags`: a regular expression the release tag must match (the newest match is
    * the latest), e.g. to leave out another branch's releases; `tag` (older): text the tag must contain.
    */
-  firmware?: {repo: string; tags?: string; tag?: string; steps?: string[]};
+  firmware?: {repo: string; tags?: string; tag?: string; steps?: string[];
+    /** GitHub Pages of the firmware (firmware.json and the .uf2 of the newest release, see the config repository's
+     * release.yml): the app updates the halves over USB from there. Release files themselves have no CORS. */
+    pages?: string;
+    /** Where the application area ends: the start of the settings storage (e.g. "0xe4000"). The app refuses a
+     * firmware image longer than that, which the bootloader would let overwrite the settings. */
+    appEnd?: string};
   /**
    * The keyboard's own behaviors (not ZMK's): by keymap alias, the name the firmware reports (`name`, matched when
    * Studio gives no alias), the そのほかの動作 group they are shown in, and each value's label (and its keymap

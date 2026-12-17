@@ -1,0 +1,51 @@
+/**
+ * Firmware update over USB for keyboards with zmk-feature-web-firmware-updater (LisM, LisM Pro). The work is the module's web
+ * parts (src/lib/web-firmware-updater/, copied by scripts/sync-web-firmware-updater.sh); this file connects them to keeb-studio's Studio
+ * session (keebline's custom settings client).
+ */
+import type {SettingsClient, StudioSession} from '@4mplelab/keebline-zmk';
+import {WEB_FIRMWARE_UPDATER_SUBSYSTEM, SOURCE_ALL, type FwSettings} from './web-firmware-updater/web-firmware-updater.ts';
+
+export * from './web-firmware-updater/web-firmware-updater.ts';
+
+const WRITE_MODE_MEMORY = 0;
+const NOTIFICATION_LIST_ITEM = 0;
+
+/** The firmware has zmk-feature-web-firmware-updater (it registers this subsystem on the central). */
+export function fwUpdateIndex(session: StudioSession | null | undefined): number | undefined {
+  return (session?.find(WEB_FIRMWARE_UPDATER_SUBSYSTEM) as {index?: number} | undefined)?.index;
+}
+
+/**
+ * The module's settings over keeb-studio's connection. A list request is answered at once by the central; a
+ * peripheral's item comes later through the relay, so the list is complete once no item arrived for a while.
+ */
+export function fwSettings(client: SettingsClient, index: number, quietMs = 600, maxMs = 8000): FwSettings {
+  return {
+    async list(key) {
+      const found = new Map<number, string>();
+      let finish = () => {};
+      const done = new Promise<void>(r => (finish = r));
+      let quiet: ReturnType<typeof setTimeout> | undefined, responded = false;
+      const restart = () => { if (!responded) return; clearTimeout(quiet); quiet = setTimeout(finish, quietMs); };
+      const off = client.subscribe(n => {
+        const s = n.value as {kind?: number; setting?: {customSubsystemIndex?: number; key?: string; source?: number; value?: {stringValue?: string}}} | undefined;
+        if (n.type !== 'setting' || (s?.kind ?? 0) !== NOTIFICATION_LIST_ITEM || s?.setting?.customSubsystemIndex !== index || s.setting.key !== key) return;
+        found.set(s.setting.source ?? 0, s.setting.value?.stringValue ?? '');
+        restart();
+      });
+      const max = setTimeout(finish, maxMs);
+      try {
+        await client.call({listSettings: {scope: {customSubsystemIndex: index, key, source: SOURCE_ALL}, requireMeta: false, requireDefault: false}});
+        responded = true;
+        restart();
+        await done;
+      } finally { off(); clearTimeout(quiet); clearTimeout(max); }
+      return [...found].map(([source, text]) => ({source, text}));
+    },
+    async write(key, source, value) {
+      // In memory only: the bootloader request must never stay in flash.
+      await client.call({writeSetting: {setting: {customSubsystemIndex: index, key, source}, value: {int32Value: value}, mode: WRITE_MODE_MEMORY}});
+    },
+  };
+}

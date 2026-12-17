@@ -21,6 +21,8 @@ interface Props {
   ms: ModuleSettings;
   /** The trackball's size for the drawing (this browser only), as on the module page. */
   ballSizes: number[]; ballMm: number; onBallSize: (mm: number) => void;
+  /** What the firmware can do (zmk-feature-web-firmware-updater's features): rip-alt, scroll layers follow the active layer. */
+  features?: string[];
   onClose: () => void;
 }
 
@@ -165,7 +167,7 @@ function PointerSettings(p: Props) {
       </Group>
       {scroll && (
         <Group title={t('スクロール')} sub={t('ボールでページを動かすとき')}>
-          <ScrollLayers layers={p.layers} scroll={scroll} list={list} onChange={ids => void send(pointerSetters.activeLayers(scroll.id, layersMask(ids, p.layers)))} />
+          <ScrollLayers layers={p.layers} scroll={scroll} list={list} followsTop={!!scroll.activeLayersTop || !!p.features?.includes('rip-alt') || p.demo} onChange={ids => void send(pointerSetters.activeLayers(scroll.id, layersMask(ids, p.layers)))} />
           <Row title={t('スクロールの速さ')} sub={t('100% が出荷時の速さ')}>
             <NumberField value={Math.round(base * 100 / Math.max(1, scroll.scaleDivisor) * scroll.scaleMultiplier)} min={10} max={400} step={10} unit="%"
               onCommit={v => void send(pointerSetters.scale(scroll.id, 1, Math.max(1, Math.round(base * 100 / v))))} />
@@ -198,10 +200,10 @@ function PointerSettings(p: Props) {
 }
 
 /**
- * The layers on which the ball scrolls, any number of them. With the newer firmware (activeLayersTop) only while the
+ * The layers on which the ball scrolls, any number of them. With the newer firmware (features rip-alt) only while the
  * keys are on one of them; older firmware counts a layer that is merely on, and the first layer always is.
  */
-function ScrollLayers({layers, scroll, list, onChange}: {layers: {id: number; name: string}[]; scroll: Processor; list: Processor[]; onChange: (ids: number[]) => void}) {
+function ScrollLayers({layers, scroll, list, followsTop, onChange}: {layers: {id: number; name: string}[]; scroll: Processor; list: Processor[]; followsTop: boolean; onChange: (ids: number[]) => void}) {
   const value = maskLayers(scroll.activeLayers, layers);
   const toggle = (id: number) => onChange(value.includes(id) ? value.filter(x => x !== id) : [...value, id]);
   const name = (l: {id: number; name: string}) => `${layers.indexOf(l)} ${l.name}`;
@@ -217,7 +219,7 @@ function ScrollLayers({layers, scroll, list, onChange}: {layers: {id: number; na
         ))}
       </div>
       <span className="text-[11px] text-muted">{value.length ? t('ほかのレイヤーに切り替えると、ポインターに戻ります。') : t('いまはどのレイヤーでもスクロールしません。')}</span>
-      {!scroll.activeLayersTop && first && value.includes(first.id) && (
+      {!followsTop && first && value.includes(first.id) && (
         <span className="text-[11px] leading-relaxed text-accent-text">{t`この FW では、「${name(first)}」を選ぶと、どのレイヤーでもスクロールになります。`}<br />{t`FW を最新にすると、「${name(first)}」の間だけになります。`}</span>
       )}
       {autoMouse && (

@@ -25,15 +25,17 @@ const cacheKey = (repo: string) => `release:v2:${repo}`;
  */
 export async function latestRelease(fw: NonNullable<KeyboardDefinition['firmware']>): Promise<Release | null> {
   try { const c = JSON.parse(localStorage.getItem(cacheKey(fw.repo)) ?? 'null'); if (c && Date.now() - c.at < 3600_000) return c.release; } catch { /* none */ }
-  const r = await fetch(`https://api.github.com/repos/${fw.repo}/releases?per_page=20`, {headers: {Accept: 'application/vnd.github+json'}});
+  // A network failure (GitHub not reachable) throws a TypeError whose text ("Failed to fetch") means nothing to people.
+  const r = await fetch(`https://api.github.com/repos/${fw.repo}/releases?per_page=20`, {headers: {Accept: 'application/vnd.github+json'}})
+    .catch(() => { throw Error(t('GitHub につながらないため、最新の版を確かめられませんでした')); });
   if (!r.ok) throw Error(t`GitHub から最新の版を確かめられませんでした（${r.status}）`);
   const list = (await r.json()) as {tag_name: string; published_at: string; html_url: string; draft: boolean; prerelease: boolean}[];
   const match = fw.tags ? new RegExp(fw.tags) : null;
   const hit = list.find(x => !x.draft && !x.prerelease && (match ? match.test(x.tag_name) : !fw.tag || x.tag_name.includes(fw.tag)));
   let release: Release | null = null;
   if (hit) {
-    const c = await fetch(`https://api.github.com/repos/${fw.repo}/commits/${encodeURIComponent(hit.tag_name)}`, {headers: {Accept: 'application/vnd.github+json'}});
-    const commit = c.ok ? await c.json() : null;
+    const c = await fetch(`https://api.github.com/repos/${fw.repo}/commits/${encodeURIComponent(hit.tag_name)}`, {headers: {Accept: 'application/vnd.github+json'}}).catch(() => null);
+    const commit = c?.ok ? await c.json() : null;
     release = {tag: hit.tag_name, published: hit.published_at, url: hit.html_url, commit: commit?.sha ?? '', committed: commit?.commit?.committer?.date ?? ''};
   }
   try { localStorage.setItem(cacheKey(fw.repo), JSON.stringify({at: Date.now(), release})); } catch { /* full */ }

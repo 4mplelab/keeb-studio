@@ -29,6 +29,8 @@ interface Props {
   kinds?: Map<number, 'macro' | 'tapdance'>;
   /** Halves always side by side, however narrow (a small picture, not for tapping keys). */
   sideBySide?: boolean;
+  /** One half only (a half's own picture): one case around all its keys, not split at the middle. */
+  single?: boolean;
   /** Keys that are not in the case (side touch): drawn outside it, the case drawn around the others only. */
   outside?: Set<number>;
 }
@@ -51,7 +53,7 @@ export const EDIT_KEYBOARD_AREA = `${KEYBOARD_AREA} lg:[--keyboard-height:var(--
 const HALF_GAP = 90;
 
 /** The keymap of one layer, drawn with Keebline's key SVG. */
-export function KeymapView({snapshot, layer, hidden, selected, decorations, onSelect, onSelectedRect, tiles, selectedTile, onTile, marked, colors, combos, kinds, outside, sideBySide}: Props) {
+export function KeymapView({snapshot, layer, hidden, selected, decorations, onSelect, onSelectedRect, tiles, selectedTile, onTile, marked, colors, combos, kinds, outside, sideBySide, single}: Props) {
   const svg = useRef<SVGSVGElement>(null);
   // Ids of this drawing's gradients and filter (several drawings can be on a page).
   const uid = useId().replace(/:/g, '');
@@ -79,7 +81,7 @@ export function KeymapView({snapshot, layer, hidden, selected, decorations, onSe
       if (colors?.caps) { style.keyFill = colors.caps; style.tap = {...style.tap, color: textOn(colors.caps)}; }
       // Free areas (trackpads) move with their half like the keys do, so they go through spread() too.
       const areas = (tiles ?? []).filter(t => t.box).map((t, i) => ({position: -1 - i, ...t.box!, r: 0, rx: 0, ry: 0}));
-      const all = spread([...snapshot.keys, ...areas], stacked), layout = all.slice(0, snapshot.keys.length), moved = all.slice(snapshot.keys.length);
+      const all = single ? [...snapshot.keys, ...areas] : spread([...snapshot.keys, ...areas], stacked), layout = all.slice(0, snapshot.keys.length), moved = all.slice(snapshot.keys.length);
       const keys = layout.filter(k => !hidden?.has(k.position));
       let a = 0;
       const tileBoxes = (tiles ?? []).flatMap(t => {
@@ -90,7 +92,9 @@ export function KeymapView({snapshot, layer, hidden, selected, decorations, onSe
         ...(decorations ?? []).map(d => ({position: -1, x: d.cx - d.w / 2, y: d.cy - d.h / 2, width: d.w, height: d.h, r: 0, rx: 0, ry: 0}))], CASE_MARGIN + 6);
       root.setAttribute('viewBox', `${box.x} ${box.y} ${box.width} ${box.height}`);
       root.replaceChildren(texture(uid));
-      for (const c of cases(keys.filter(k => !outside?.has(k.position)), tileBoxes, stacked)) root.append(...caseRect(c, colors?.case, uid));
+      const inCase = keys.filter(k => !outside?.has(k.position));
+      const caseBoxes = single ? [bounds([...inCase, ...tileBoxes.map(b => ({position: -1, x: b.x, y: b.y, width: b.w, height: b.h, r: 0, rx: 0, ry: 0}))], CASE_MARGIN)] : cases(inCase, tileBoxes, stacked);
+      for (const c of caseBoxes) root.append(...caseRect(c, colors?.case, uid));
       // Another layer: the drawing fades in (not on every redraw).
       if (shownLayer.current !== null && shownLayer.current !== layer && !lessMotion())
         root.animate([{opacity: 0.15}, {opacity: 1}], {duration: 300, easing: 'ease-out'});
@@ -181,7 +185,7 @@ export function KeymapView({snapshot, layer, hidden, selected, decorations, onSe
     return () => { dark.removeEventListener('change', draw); window.removeEventListener('theme-change', draw); resize.disconnect(); window.removeEventListener('scroll', place, true); };
     // combos / marked / colors are compared by content: callers build them on each render, and redrawing
     // reports the selected key's place, which re-renders the caller (an endless loop otherwise).
-  }, [snapshot, layer, hidden, selected, decorations, onSelect, tiles, selectedTile, onTile, markedKey, colorsKey, combosKey, kindsKey, stacked, outside]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [snapshot, layer, hidden, selected, decorations, onSelect, tiles, selectedTile, onTile, markedKey, colorsKey, combosKey, kindsKey, stacked, outside, single]); // eslint-disable-line react-hooks/exhaustive-deps
   // The width sets the size (it follows the window); the height follows the drawing, up to a limit (none when stacked).
   // overflow visible: the case's soft shadow reaches a little past the drawing's box.
   return <svg ref={svg} className={`block h-auto w-full overflow-visible ${stacked ? '' : 'max-h-[var(--keyboard-height,min(44vh,400px))]'}`} role="img" aria-label={t('キーマップ')} data-layer={layer} />;

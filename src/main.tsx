@@ -6,8 +6,12 @@ import {HelpPage, isHelpPath} from './components/HelpPage';
 import {PrivacyPage, isPrivacyPath} from './components/PrivacyPage';
 import {ChangelogPage, isChangelogPath} from './components/ChangelogPage';
 import {DialogProvider} from './components/Dialog';
-import {lang} from './lib/i18n';
+import {lang, t} from './lib/i18n';
+import {setText} from './lib/web-firmware-updater/text';
 import {TooltipProvider} from './components/ui/tooltip';
+
+// zmk-feature-web-firmware-updater's parts (src/lib/web-firmware-updater) say their messages in keeb-studio's language.
+setText((text, ...values) => (typeof text === 'string' ? t(text, ...values) : t(text, ...values)));
 import {OverflowTips} from './components/OverflowTips';
 
 document.documentElement.lang = lang;

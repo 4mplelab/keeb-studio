@@ -13,6 +13,9 @@ import type {Runtime} from '../lib/use-runtime';
 import {Switch} from './ui/switch';
 import {JIS_MAP, SWAP_MAP, has, layoutShiftChanged, readLayoutShift, setEndpointLayoutShift, swapLabel, swapPairs, withMap, type LayoutShiftEndpoint, type LayoutShiftState} from '../lib/layout-shift';
 import {WatchdogCard} from './WatchdogCard';
+import {HalfPicture, type KeyboardDrawing} from './HalfPicture';
+import {SOFTDEVICE_NAME} from '../lib/web-firmware-updater/serial-dfu';
+import {appEndOf, checkImage, compareHalves, fetchManifest, fwSettings, imageHalf, imageOf, readKeyboard, sourceFolder, type HalfInfo, type ReadyFirmware, type Side} from '../lib/lism-fw';
 
 interface Common {demo: boolean; locked: boolean}
 const blockedText = (p: Common) => (p.demo ? t('デモでは使えません。キーボードにつなぐと表示します。') : p.locked ? t('変えるには、キーボード側で Studio のロックを解除してください。') : null);
@@ -270,15 +273,42 @@ export function ConnectionPage(p: Common & {ble: SettingsClient | null; halves: 
 /** 本体 (screen design): firmware version and how to update it, power saving. */
 export function DevicePage(p: Common & {info: SettingsClient | null; activity: SettingsClient | null; watchdog: SettingsClient | null; definition: KeyboardDefinition | undefined; onBackup?: () => void;
   /** Keeps the power saving change until 「キーボードに保存」. */
-  runtime: Runtime}) {
+  runtime: Runtime;
+  /** The firmware can be updated over USB (zmk-config-LisMPro's lism_fw): its custom settings. */
+  fw?: {client: SettingsClient; index: number} | null;
+  onUpdate?: (o: UpdateRequest) => void;
+  /** The keymap screen's drawing (keys, modules), for the halves' pictures. */
+  drawing?: KeyboardDrawing;
+  /** キーボードなしで試す (the mock connection): the USB update runs as a demo. */
+  fwDemo?: boolean}) {
   const [build, setBuild] = useState<BuildInfo | null>(null);
   const [release, setRelease] = useState<Release | null | undefined>(undefined);
+  const ask = useAsk();
+  const [halves, setHalves] = useState<HalfInfo[] | null>(null);
+  // Where the firmware says its newest version is (zmk-feature-web-firmware-updater's source), and its product name.
+  const [fwSource, setFwSource] = useState<{folder: string | null; product: string}>({folder: null, product: ''});
+  const fwClient = p.fw?.client, fwIndex = p.fw?.index;
+  const fwDemo = !!(p.demo || p.fwDemo);
+  // The firmware's update source first; the keyboard definition's pages for one that reports none.
+  const pages = fwSource.folder ?? p.definition?.firmware?.pages;
+  useEffect(() => {
+    // The demo: both halves on the newest release, so the update can be tried.
+    // (No release found, e.g. a private repository: a stand-in version.)
+    if (fwDemo) { setHalves(pages && release !== undefined ? (['right', 'left'] as const).map((side, source) => ({side, version: release?.tag ?? 'v1.0.0', compat: 1, source})) : null); return; }
+    if (!fwClient || fwIndex === undefined) { setHalves(null); return; }
+    let live = true;
+    readKeyboard(fwSettings(fwClient, fwIndex)).then(k => { if (live) { setHalves(k.halves); setFwSource({folder: sourceFolder(k.source), product: k.product}); } }, () => { if (live) setHalves([]); });
+    return () => { live = false; };
+  // Not on pages: it follows what this effect reads (the firmware's source), and the demo reads the definition's.
+  }, [fwClient, fwIndex, fwDemo, p.definition, release]); // eslint-disable-line react-hooks/exhaustive-deps
   const [activity, setActivity] = useState<Activity | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
-    if (p.demo || !p.info) return;
+    // The build info needs Studio unlocked: asked while locked, the keyboard answers with an error (1, unlock
+    // required). Read it once unlocked instead.
+    if (p.demo || !p.info || p.locked) return;
     readBuild(p.info).then(setBuild).catch(e => setError((e as Error).message));
-  }, [p.info, p.demo]);
+  }, [p.info, p.demo, p.locked]);
   useEffect(() => {
     if (!p.definition?.firmware) return;
     latestRelease(p.definition.firmware).then(setRelease).catch(e => { setRelease(null); setError((e as Error).message); });
@@ -290,7 +320,21 @@ export function DevicePage(p: Common & {info: SettingsClient | null; activity: S
       setError(e => (e === t('省電力の設定を読めませんでした') ? '' : e));
     }).catch(e => setError((e as Error).message));
   }, [p.activity, p.demo, p.locked, p.runtime.version]); // eslint-disable-line react-hooks/exhaustive-deps
-  const outdated = build && release ? isOutdated(build, release) : false;
+  // A firmware that says where its newest version is (zmk-feature-web-firmware-updater's source): the newest is that list's,
+  // the one 「最新にする」 writes. An older firmware: the GitHub release, as before.
+  const [listed, setListed] = useState<Release | null | undefined>(undefined);
+  useEffect(() => {
+    if (!fwSource.folder) { setListed(undefined); return; }
+    let live = true;
+    fetchManifest(fwSource.folder, fwSource.product || undefined).then(
+      m => { if (live) setListed({tag: m.tag, published: m.published, url: '', commit: '', committed: ''}); },
+      e => { if (live) { setListed(null); setError((e as Error).message); } });
+    return () => { live = false; };
+  }, [fwSource.folder, fwSource.product]);
+  const latest = fwSource.folder ? (listed && release?.tag === listed.tag ? {...listed, url: release.url} : listed) : release;
+  const outdated = fwSource.folder
+    ? !!(listed && halves?.some(h => h.version !== listed.tag))
+    : build && release ? isOutdated(build, release) : false;
   const save = async (next: Activity) => {
     if (next.sleepMs && next.idleMs >= next.sleepMs) { setError(t('眠るまでの時間は、省電力にするまでの時間より長くしてください')); return; }
     // Shown at once; written on 「キーボードに保存」.
@@ -300,14 +344,44 @@ export function DevicePage(p: Common & {info: SettingsClient | null; activity: S
   return (
     <Page title={t('本体')}>
       {error && <p className="text-sm text-accent-text">{error}</p>}
-      <Card title={t('FW（ファームウェア）')} badge={outdated && release ? t`新しい版 ${release.tag} があります` : undefined}>
-        <div className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-[13px]">
+      <Card title={t('FW（ファームウェア）')} badge={outdated && latest ? t`新しい版 ${latest.tag} があります` : undefined}>
+        {(() => {
+          const usb = !!((p.fw || (fwDemo && halves)) && p.onUpdate && pages);
+          const update = async (o: UpdateRequest) => {
+            if (o.wipe && !(await ask.confirm({title: t('設定を消して最新にしますか？'), danger: true, ok: t('消して最新にする'),
+              body: <>{t('両手の設定をすべて消してから、最新の FW を書き込みます。')}{'\n'}{t('キーマップ・コンボ・マクロ・Bluetooth の登録なども消えます。')}{'\n'}{t('残したい設定は、先にバックアップしてください。')}</>}))) return;
+            p.onUpdate!({...o, drawing: p.drawing, folder: o.files ? null : pages ?? null, product: fwSource.product || undefined, ...(fwDemo ? {demoTag: release?.tag ?? 'v1.0.0'} : {})});
+          };
+          // The connected half's info is enough to update: the other half is written over its own USB port, so a
+          // relay that failed to bring its info back only hides its version.
+          const central = halves?.find(h => h.source === 0);
+          if (halves && central) return <>
+            <SectionLabel text="CURRENT" />
+            <HalvesFw halves={halves} drawing={p.drawing} release={latest} built={build?.buildTimestamp} />
+            {halves && (c => c === 'compat'
+          ? <Warn strong>{t('左右の FW の組み合わせが合っていません。')}<br />{t('左右がつながらなかったり、一部の機能が動かなかったりします。両手を同じ版にしてください。')}</Warn>
+          : c === 'version' ? <Warn>{t('左右の版が違います。動きますが、両手を同じ版にするのがおすすめです。')}</Warn>
+          : c === 'one' && central.relay === false ? (name => <p className="text-help text-muted">{t`${name}の版は、USB でつないだときに確かめます。`}</p>)(central.side === 'right' ? t('左手') : t('右手'))
+          : c === 'one' ? (name => <Warn>{t`${name}の版を読めませんでした。更新はそのままできます（${name}は USB でつないで書き込みます）。`}</Warn>)(central.side === 'right' ? t('左手') : t('右手')) : null)(compareHalves(halves))}
+            {usb && <>
+              <SectionLabel text="UPDATE" />
+              <UpdatePanel release={latest} demo={fwDemo} locked={!!p.locked} central={central.side} appEnd={appEndOf(p.definition)} onUpdate={update} />
+            </>}
+          </>;
+          return <>
+            <div className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-[13px]">
           <span className="text-help text-muted">{t('いまの版')}</span>
-          <span>{p.demo ? '—' : !p.info ? t('この FW では確かめられません（device-info が必要です）') : build ? <>{(v => (v ? (v.guessed ? t`${v.text}（ビルドした時刻からの推定）` : v.text) : t('不明')))(versionOf(build, release))} <span className="font-mono text-help text-muted">{t`（${build.buildTimestamp} ビルド）`}</span></> : t('読み込んでいます…')}</span>
+          <span>{p.demo ? '—' : !p.info ? t('この FW では確かめられません（device-info が必要です）') : build ? <>{(v => (v ? (v.guessed ? t`${v.text}（ビルドした時刻からの推定）` : v.text) : t('不明')))(versionOf(build, release))} <span className="font-mono text-help text-muted">{t`（${build.buildTimestamp} ビルド）`}</span></> : (p.locked ? t('Studio のロックを解除すると表示します') : t('読み込んでいます…'))}</span>
           <span className="text-help text-muted">{t('最新の版')}</span>
           <span>{!p.definition?.firmware ? '—' : release === undefined ? t('確かめています…') : release ? <>{release.tag} <span className="font-mono text-help text-muted">（{release.published.slice(0, 10)}）</span> <a href={release.url} target="_blank" rel="noreferrer">{t('変更点')}</a></> : t('見つかりません')}</span>
         </div>
-        {p.definition?.firmware?.steps && (
+            {halves && (c => c === 'compat'
+          ? <Warn strong>{t('左右の FW の組み合わせが合っていません。')}<br />{t('左右がつながらなかったり、一部の機能が動かなかったりします。両手を同じ版にしてください。')}</Warn>
+          : c === 'version' ? <Warn>{t('左右の版が違います。動きますが、両手を同じ版にするのがおすすめです。')}</Warn>
+          : c === 'one' && halves.length === 1 ? <Warn>{t('もう片方の版を読めませんでした（左右がつながっていないか、古い FW です）。')}</Warn> : null)(compareHalves(halves))}
+          </>;
+        })()}
+        {!((p.fw || (fwDemo && halves)) && p.onUpdate && pages) && p.definition?.firmware?.steps && (
           <details>
             <summary className="cursor-pointer text-[13px]">{t('更新のしかた')}</summary>
             <ol className="flex flex-col gap-2.5 pt-3.5 pl-1 text-[13px] leading-relaxed">
@@ -329,6 +403,141 @@ export function DevicePage(p: Common & {info: SettingsClient | null; activity: S
       </Card>
       <WatchdogCard client={p.watchdog} halves={p.definition?.halves} locked={!!p.locked} />
     </Page>
+  );
+}
+
+/** 「最新にする」 over USB, with the halves' own files for a test build. */
+/**
+ * Both halves side by side as on the desk (left, right), each drawn from the keyboard's own layout with its version,
+ * and whether it is the newest release. The half the app is connected to says so.
+ */
+function HalvesFw({halves, drawing, release, built}: {halves: HalfInfo[]; drawing?: KeyboardDrawing; release: Release | null | undefined; built?: string}) {
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {(['left', 'right'] as const).map(side => {
+        const h = halves.find(x => x.side === side);
+        const newest = !!(h && release && h.version === release.tag), older = !!(h && release && !newest);
+        return (
+          <div key={side} className="flex flex-col gap-3 rounded-lg border border-line bg-ground px-4 py-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-[11px] tracking-[0.14em] text-muted">{side.toUpperCase()}</span>
+              {newest ? <span className="chip chip-ok">{t('最新')}</span> : older ? <span className="chip chip-muted">{t('新しい版があります')}</span> : null}
+            </div>
+            {drawing ? <HalfPicture drawing={drawing} side={side} className="pointer-events-none mx-auto w-full max-w-[280px] py-1 [--keyboard-height:116px]" /> : <div className="h-[116px]" />}
+            <div className="flex flex-col gap-0.5">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-sm font-bold">{side === 'right' ? t('右手') : t('左手')}</span>
+                {h?.source === 0 && <span className="text-help text-muted">{t('いまつないでいる側')}</span>}
+              </div>
+              <span className="font-mono text-[15px]">{h?.version ?? '—'}</span>
+              {h?.source === 0 && built && <span className="font-mono text-help text-muted">{t`${built} ビルド`}</span>}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export interface UpdateRequest {wipe: boolean; central: Side; files?: Partial<Record<Side, ReadyFirmware>>; drawing?: KeyboardDrawing; /** Where firmware.json is, and the keyboard's product name. */ folder?: string | null; product?: string; /** The demo: the version it pretends to write. */ demoTag?: string}
+
+/** A warning: yellow (the warn glow), with a mark. Red stays for errors and erasing. strong: the halves may not work together. */
+function Warn({strong, children}: {strong?: boolean; children: ReactNode}) {
+  return (
+    <p role={strong ? 'alert' : undefined} className={`glow glow-warn flex gap-2 rounded-md px-3 py-2 text-[12px] leading-relaxed ${strong ? 'font-bold' : ''}`}>
+      <span aria-hidden="true" className="mt-[3px] flex size-[15px] flex-none items-center justify-center rounded-full border-[1.5px] border-current text-[10px] leading-none font-bold">!</span>
+      <span>{children}</span>
+    </p>
+  );
+}
+
+/** A small label over a part of a card, with a line to its right (CURRENT, UPDATE). */
+function SectionLabel({text}: {text: string}) {
+  return <div className="flex items-center gap-3 pt-1 text-[11px] font-bold tracking-[0.2em] text-muted"><span>{text}</span><span className="h-px flex-1 bg-line" /></div>;
+}
+
+/** The newest release, large, beside the two ways to update; the files of a test build under it. */
+function UpdatePanel({release, demo, locked, central, appEnd, onUpdate}: {release: Release | null | undefined; demo: boolean; locked: boolean; central: Side; appEnd?: number; onUpdate: (o: UpdateRequest) => void}) {
+  const name = (s: Side) => (s === 'right' ? t('右手') : t('左手')), other: Side = central === 'right' ? 'left' : 'right';
+  const blocked = !demo && !('serial' in navigator) ? t('Chrome か Edge で開くと、USB でつないで更新できます。')
+    : !demo && locked ? t('Studio のロックを解除すると、USB でつないで更新できます。') : '';
+  return <>
+    <div className="grid gap-5 rounded-lg border border-line bg-ground px-5 py-5 sm:grid-cols-[1fr_auto] sm:items-center sm:gap-8 sm:px-7 sm:py-6">
+      <div className="flex flex-col gap-1">
+        <span className="text-[11px] font-bold tracking-[0.2em] text-muted">LATEST</span>
+        <span className="font-mono text-[32px] leading-tight font-bold">{release === undefined ? '…' : release ? release.tag : '—'}</span>
+        <span className="text-help text-muted">{release === undefined ? t('確かめています…') : release
+          ? <>{release.published.slice(0, 10)}{release.url && <> · <a className="link" href={release.url} target="_blank" rel="noreferrer">{t('変更点')}</a></>}</> : t('最新の版を確かめられませんでした')}</span>
+      </div>
+      {blocked ? <div className="max-w-[300px]"><Warn>{blocked}</Warn></div> : (
+        <button className="rounded-md bg-text px-6 py-2.5 text-[13px] font-bold text-ground sm:w-60" onClick={() => onUpdate({wipe: false, central})}>{t('最新にする')}</button>
+      )}
+      <p className="border-t border-line pt-4 text-help leading-relaxed text-muted sm:col-span-2">{t`USB でつないで、${name(central)} → ${name(other)}の順に書き込みます。キーボードのボタンを押す必要はありません。`}<br />{t('設定（キーマップ・コンボなど）は残ります。')}</p>
+    </div>
+    {!blocked && <div className="flex flex-col gap-2.5">
+      <WipeUpdate onWipe={() => onUpdate({wipe: true, central})} />
+      <TestFiles central={central} appEnd={appEnd} onUpdate={onUpdate} />
+    </div>}
+  </>;
+}
+
+/** A closed row under the panel; opened, it shows what it is for. quiet: for the developer's test builds; danger: it erases. */
+function More({summary, quiet, danger, children}: {summary: string; quiet?: boolean; danger?: boolean; children: ReactNode}) {
+  return (
+    <details className="group">
+      <summary className={`flex cursor-pointer list-none items-center gap-2 ${quiet ? 'text-help text-muted hover:text-text' : danger ? 'text-[13px] text-accent-text/80 hover:text-accent-text' : 'text-[13px] font-bold'}`}>
+        <span className="inline-block transition-transform group-open:rotate-90">›</span>{summary}
+      </summary>
+      {children}
+    </details>
+  );
+}
+
+/** Erase the settings and write the newest: kept away from 「最新にする」, behind its own row and the confirm dialog. */
+function WipeUpdate({onWipe}: {onWipe: () => void}) {
+  return (
+    <More danger summary={t('設定をすべて消して最新にする')}>
+      <div className="mt-3 flex flex-col gap-4 rounded-lg border border-line px-5 py-5 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-help leading-relaxed text-muted">{t('キーマップなどの設定がおかしくなり、元に戻らないときに使います。')}<br />{t('両手の設定をすべて消してから、最新の FW を書き込みます。')}</p>
+        <button className="flex-none rounded-md border border-accent-text px-5 py-2 text-[13px] text-accent-text hover:bg-accent hover:text-white" onClick={onWipe}>{t('設定を消して最新にする')}</button>
+      </div>
+    </More>
+  );
+}
+
+/** A test build: one .uf2 per half, checked as it is chosen. */
+function TestFiles({central, appEnd, onUpdate}: {central: Side; appEnd?: number; onUpdate: (o: UpdateRequest) => void}) {
+  const [files, setFiles] = useState<Partial<Record<Side, ReadyFirmware>>>({});
+  const [errors, setErrors] = useState<Partial<Record<Side, string>>>({});
+  const choose = async (side: Side, file: File | undefined) => {
+    if (!file) return;
+    setFiles(f => ({...f, [side]: undefined})); setErrors(e => ({...e, [side]: undefined}));
+    try { const image = imageOf(new Uint8Array(await file.arrayBuffer())); checkImage(image, side, appEnd); setFiles(f => ({...f, [side]: {tag: imageHalf(image)?.version ?? file.name, side, name: file.name, image}})); }
+    catch (e) { setErrors(x => ({...x, [side]: (e as Error).message})); }
+  };
+  return (
+    <More quiet summary={t('FW のファイルを選んで書き込む')}>
+      <div className="mt-3 flex flex-col gap-4 rounded-lg border border-dashed border-line px-5 py-5">
+        <div className="grid gap-3 sm:grid-cols-2">
+          {(['left', 'right'] as const).map(side => {
+            const f = files[side], err = errors[side];
+            return (
+              <label key={side} className="flex cursor-pointer flex-col gap-2 rounded-md border border-line bg-panel px-4 py-3.5 hover:border-text">
+                <span className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-bold">{side === 'right' ? t('右手') : t('左手')}</span>
+                  {f ? <span className="chip chip-ok">{SOFTDEVICE_NAME[f.image.start] ?? ''}</span> : <span className="text-help text-muted">.uf2</span>}
+                </span>
+                <span className={`truncate font-mono text-help ${err ? 'text-accent-text' : f ? '' : 'text-muted'}`}>{err ?? f?.name ?? t('クリックしてファイルを選ぶ')}</span>
+                <input type="file" accept=".uf2" className="sr-only" onChange={e => void choose(side, e.target.files?.[0])} />
+              </label>
+            );
+          })}
+        </div>
+        <div className="flex justify-end">
+          <button className="rounded-md border border-line px-5 py-2 text-[13px] hover:border-text disabled:opacity-40" disabled={!files.right || !files.left} onClick={() => onUpdate({wipe: false, central, files})}>{t('選んだファイルを書き込む')}</button>
+        </div>
+      </div>
+    </More>
   );
 }
 
