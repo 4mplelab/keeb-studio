@@ -15,7 +15,7 @@ import {JIS_MAP, SWAP_MAP, has, layoutShiftChanged, readLayoutShift, setEndpoint
 import {WatchdogCard} from './WatchdogCard';
 import {HalfPicture, type KeyboardDrawing} from './HalfPicture';
 import {SOFTDEVICE_NAME} from '../lib/web-firmware-updater/serial-dfu';
-import {appEndOf, checkImage, compareHalves, fetchManifest, fwSettings, imageHalf, imageOf, readKeyboard, sourceFolder, type HalfInfo, type ReadyFirmware, type Side} from '../lib/lism-fw';
+import {appEndOf, checkImage, compareHalves, fetchManifest, fwSettings, imageHalf, imageOf, readKeyboard, sourceFolder, upToDate, type HalfInfo, type ReadyFirmware, type Side} from '../lib/lism-fw';
 
 interface Common {demo: boolean; locked: boolean}
 const blockedText = (p: Common) => (p.demo ? t('デモでは使えません。キーボードにつなぐと表示します。') : p.locked ? t('変えるには、キーボード側で Studio のロックを解除してください。') : null);
@@ -365,7 +365,7 @@ export function DevicePage(p: Common & {info: SettingsClient | null; activity: S
           : c === 'one' ? (name => <Warn>{t`${name}の版を読めませんでした。更新はそのままできます（${name}は USB でつないで書き込みます）。`}</Warn>)(central.side === 'right' ? t('左手') : t('右手')) : null)(compareHalves(halves))}
             {usb && <>
               <SectionLabel text="UPDATE" />
-              <UpdatePanel release={latest} demo={fwDemo} locked={!!p.locked} central={central.side} appEnd={appEndOf(p.definition)} onUpdate={update} />
+              <UpdatePanel release={latest} demo={fwDemo} locked={!!p.locked} central={central.side} appEnd={appEndOf(p.definition)} onUpdate={update} latestAll={upToDate(halves, latest?.tag, true)} />
             </>}
           </>;
           return <>
@@ -465,7 +465,7 @@ function SectionLabel({text}: {text: string}) {
 }
 
 /** The newest release, large, beside the two ways to update; the files of a test build under it. */
-function UpdatePanel({release, demo, locked, central, appEnd, onUpdate}: {release: Release | null | undefined; demo: boolean; locked: boolean; central: Side; appEnd?: number; onUpdate: (o: UpdateRequest) => void}) {
+function UpdatePanel({release, demo, locked, central, appEnd, onUpdate, latestAll}: {release: Release | null | undefined; demo: boolean; locked: boolean; central: Side; appEnd?: number; onUpdate: (o: UpdateRequest) => void; latestAll?: boolean}) {
   const name = (s: Side) => (s === 'right' ? t('右手') : t('左手')), other: Side = central === 'right' ? 'left' : 'right';
   const blocked = !demo && !('serial' in navigator) ? t('Chrome か Edge で開くと、USB でつないで更新できます。')
     : !demo && locked ? t('Studio のロックを解除すると、USB でつないで更新できます。') : '';
@@ -478,9 +478,12 @@ function UpdatePanel({release, demo, locked, central, appEnd, onUpdate}: {releas
           ? <>{release.published.slice(0, 10)}{release.url && <> · <a className="link" href={release.url} target="_blank" rel="noreferrer">{t('変更点')}</a></>}</> : t('最新の版を確かめられませんでした')}</span>
       </div>
       {blocked ? <div className="max-w-[300px]"><Warn>{blocked}</Warn></div> : (
-        <button className="rounded-md bg-text px-6 py-2.5 text-[13px] font-bold text-ground sm:w-60" onClick={() => onUpdate({wipe: false, central})}>{t('最新にする')}</button>
+        // Both halves already run the newest: the button writes it again (to repair a half), quietly.
+        latestAll
+          ? <button className="rounded-md border border-line px-6 py-2.5 text-[13px] hover:border-text sm:w-60" onClick={() => onUpdate({wipe: false, central})}>{t('もう一度書き込む')}</button>
+          : <button className="rounded-md bg-text px-6 py-2.5 text-[13px] font-bold text-ground sm:w-60" onClick={() => onUpdate({wipe: false, central})}>{t('最新にする')}</button>
       )}
-      <p className="border-t border-line pt-4 text-help leading-relaxed text-muted sm:col-span-2">{t`USB でつないで、${name(central)} → ${name(other)}の順に書き込みます。キーボードのボタンを押す必要はありません。`}<br />{t('設定（キーマップ・コンボなど）は残ります。')}</p>
+      <p className="border-t border-line pt-4 text-help leading-relaxed text-muted sm:col-span-2">{latestAll && <>{t('両手とも最新です。')}<br /></>}{t`USB でつないで、${name(central)} → ${name(other)}の順に書き込みます。キーボードのボタンを押す必要はありません。`}<br />{t('設定（キーマップ・コンボなど）は残ります。')}</p>
     </div>
     {!blocked && <div className="flex flex-col gap-2.5">
       <WipeUpdate onWipe={() => onUpdate({wipe: true, central})} />

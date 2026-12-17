@@ -1,4 +1,4 @@
-// Copied from zmk-feature-web-firmware-updater web/src/core/web-firmware-updater.ts (23de5f6) by scripts/sync-web-firmware-updater.sh. Edit it there.
+// Copied from zmk-feature-web-firmware-updater web/src/core/web-firmware-updater.ts (9fdb475) by scripts/sync-web-firmware-updater.sh. Edit it there.
 /**
  * zmk-feature-web-firmware-updater, the parts without a screen: what a keyboard with the module reports, where its newest
  * firmware is, the checks before writing, and the USB serial ports. Used by this module's page and by keeb-studio
@@ -481,5 +481,18 @@ export function isMac(): boolean {
   const n = navigator as Navigator & { userAgentData?: { platform?: string } };
   return /mac/i.test(
     n.userAgentData?.platform ?? n.platform ?? n.userAgent ?? ""
+  );
+}
+
+/** Every half (both of a split keyboard, read) runs `tag`. */
+export function upToDate(
+  halves: HalfInfo[],
+  tag: string | undefined,
+  split: boolean
+): boolean {
+  return (
+    !!tag &&
+    halves.length === (split ? 2 : 1) &&
+    halves.every((h) => h.version === tag)
   );
 }
