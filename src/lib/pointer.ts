@@ -5,6 +5,8 @@ export interface Processor {
   id: number; name: string; scaleMultiplier: number; scaleDivisor: number;
   tempLayerEnabled: boolean; tempLayerLayer: number; tempLayerActivationDelayMs: number; tempLayerDeactivationDelayMs: number;
   activeLayers: number; axisSnapMode: number; xyToScrollEnabled: boolean; xInvert: boolean; yInvert: boolean;
+  /** The ball's turn (0, 90, 180, 270), and up/down swapped with left/right: for a module mounted the other way. */
+  rotationDegrees?: number; xySwapEnabled?: boolean;
   /**
    * The active layers count only while the keys are on one of them (the highest layer on, skipping the auto mouse
    * layer): the 4mplelab fork with CONFIG_ZMK_RUNTIME_INPUT_PROCESSOR_ACTIVE_LAYERS_TOP. Otherwise (older firmware)
@@ -35,6 +37,8 @@ export const pointerSetters = {
   scale: (id: number, multiplier: number, divisor: number) => [{setScaleMultiplier: {id, value: multiplier}}, {setScaleDivisor: {id, value: divisor}}],
   activeLayers: (id: number, layers: number) => [{setActiveLayers: {id, layers}}],
   invert: (id: number, x: boolean, y: boolean) => [{setXInvert: {id, invert: x}}, {setYInvert: {id, invert: y}}],
+  rotation: (id: number, degrees: number) => [{setRotation: {id, value: degrees}}],
+  swap: (id: number, enabled: boolean) => [{setXySwapEnabled: {id, enabled}}],
   snap: (id: number, mode: number) => [{setAxisSnapMode: {id, mode}}],
   tempLayer: (id: number, enabled: boolean) => [{setTempLayerEnabled: {id, enabled}}],
   tempLayerLayer: (id: number, layer: number) => [{setTempLayerLayer: {id, layer}}],

@@ -26,3 +26,20 @@ export async function writeRotation(client: SettingsClient, sensor: number, laye
   const r = await client.call(direction === 'cw' ? {setLayerCwBinding: body} : {setLayerCcwBinding: body});
   if (!r.value?.success) throw Error(t('回したときの動作を保存できませんでした'));
 }
+
+/**
+ * Detents per trigger of each sensor (4mplelab's runtime-sensor-rotate fork): 1 acts on every detent, 2 on every second
+ * one… Absent (undefined) for a sensor whose firmware does not know it.
+ */
+export async function readClicks(client: SettingsClient): Promise<Map<number, number>> {
+  const r = await client.call({getSensors: {}});
+  const out = new Map<number, number>();
+  for (const s of (r.value?.sensors ?? []) as {index: number; clicks?: number}[]) if (s.clicks) out.set(s.index, s.clicks);
+  return out;
+}
+
+/** Saves at once on the keyboard. */
+export async function writeClicks(client: SettingsClient, sensor: number, clicks: number) {
+  const r = await client.call({setSensorClicks: {sensorIndex: sensor, clicks}});
+  if (!r.value?.success) throw Error(t('回す細かさを保存できませんでした'));
+}

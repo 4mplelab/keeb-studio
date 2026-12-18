@@ -6,10 +6,10 @@ import {history} from './history.ts';
 export type RuntimeKind = 'combo' | 'macro' | 'tapdance' | 'holdTap' | 'statusLed' | StagedKind;
 /**
  * Settings whose modules save every write at once (接続: per-connection layer / OS / layout, USB or BLE first;
- * 本体: power saving): the app keeps the change and writes it only on 「キーボードに保存」, like everything else.
+ * 本体: power saving, LisM Pro's own settings): the app keeps the change and writes it only on 「キーボードに保存」, like everything else.
  */
-export type StagedKind = 'connection' | 'power';
-const STAGED: RuntimeKind[] = ['connection', 'power'];
+export type StagedKind = 'connection' | 'power' | 'device';
+const STAGED: RuntimeKind[] = ['connection', 'power', 'device'];
 
 /**
  * What was read from the keyboard, kept for the session so moving between pages does not read it again
@@ -93,7 +93,7 @@ export function useRuntime(settings: ((kind: SettingsKind) => SettingsClient | n
     for (const key of [...values.current.keys()]) if (key.startsWith(`${kind}:${id}:`)) values.current.delete(key);
     invalidate(kind); setTick(n => n + 1);
   }, [invalidate]);
-  const kinds = (['combo', 'macro', 'tapdance', 'holdTap', 'statusLed', 'connection', 'power'] as const).filter(kind =>
+  const kinds = (['combo', 'macro', 'tapdance', 'holdTap', 'statusLed', 'connection', 'power', 'device'] as const).filter(kind =>
     forced.includes(kind) || [...created.current.keys()].some(e => e.startsWith(`${kind}:`))
     || [...values.current.values()].some(v => v.kind === kind && v.saved !== v.now)).join();
   const dirty = useMemo(() => (kinds ? kinds.split(',') as RuntimeKind[] : []), [kinds]);

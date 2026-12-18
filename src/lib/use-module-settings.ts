@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {SettingsClient, ZmkBinding} from '@4mplelab/keebline-zmk';
-import {readRotations, writeRotation, type Rotation} from './encoder';
+import {readClicks, readRotations, writeClicks, writeRotation, type Rotation} from './encoder';
 import {listProcessors, type Processor} from './pointer';
 import {history} from './history.ts';
 import {t} from './i18n';
@@ -14,7 +14,7 @@ type Pending = {sensor: number; layer: number; direction: 'cw' | 'ccw'; before: 
 const sameTurn = (a: Turn, b: Turn) => a.behaviorId === b.behaviorId && a.param1 === b.param1 && a.param2 === b.param2 && a.tapMs === b.tapMs;
 /** The fields this app changes, to compare with what was saved. */
 const pointerKey = (list: Processor[]) => JSON.stringify(list.map(p => [p.scaleMultiplier, p.scaleDivisor, p.activeLayers, p.xInvert, p.yInvert,
-  p.axisSnapMode, p.tempLayerEnabled, p.tempLayerLayer, p.tempLayerActivationDelayMs, p.tempLayerDeactivationDelayMs]));
+  p.axisSnapMode, p.tempLayerEnabled, p.tempLayerLayer, p.tempLayerActivationDelayMs, p.tempLayerDeactivationDelayMs, p.rotationDegrees ?? 0, !!p.xySwapEnabled]));
 
 /** Requests that set every field this app changes back to `p` (an undo). */
 const restore = (p: Processor) => [
@@ -23,6 +23,7 @@ const restore = (p: Processor) => [
   {setAxisSnapMode: {id: p.id, mode: p.axisSnapMode}}, {setTempLayerEnabled: {id: p.id, enabled: p.tempLayerEnabled}},
   {setTempLayerLayer: {id: p.id, layer: p.tempLayerLayer}}, {setTempLayerActivationDelay: {id: p.id, activationDelayMs: p.tempLayerActivationDelayMs}},
   {setTempLayerDeactivationDelay: {id: p.id, deactivationDelayMs: p.tempLayerDeactivationDelayMs}},
+  {setRotation: {id: p.id, value: p.rotationDegrees ?? 0}}, {setXySwapEnabled: {id: p.id, enabled: !!p.xySwapEnabled}},
 ];
 /** Each request in WRITE_MODE_MEMORY: tried on the keyboard at once, kept over power-off only after 「保存」. */
 const inMemory = (requests: Record<string, unknown>[]) => requests.map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, {...(v as object), writeMode: MEMORY}])));
@@ -39,10 +40,15 @@ export function useModuleSettings(pointer: SettingsClient | null, encoder: Setti
   const [pending, setPending] = useState<Pending[]>([]);
   const pendingRef = useRef(pending); pendingRef.current = pending;
   const [rotations, setRotations] = useState(new Map<number, Rotation[]>());
+  // Detents per trigger: what the keyboard has (undefined: not read; a sensor missing: the firmware cannot change it),
+  // and the changes not saved yet.
+  const [clicks, setClicksRead] = useState<Map<number, number> | undefined>(undefined);
+  const [clicksPending, setClicksPending] = useState(new Map<number, number>());
+  const clicksPendingRef = useRef(clicksPending); clicksPendingRef.current = clicksPending;
   const [busy, setBusy] = useState(false);
 
   // A new connection: nothing read or changed yet.
-  useEffect(() => { setProcessors(null); saved.current = ''; setPending([]); setRotations(new Map()); }, [pointer, encoder]);
+  useEffect(() => { setProcessors(null); saved.current = ''; setPending([]); setRotations(new Map()); setClicksRead(undefined); setClicksPending(new Map()); }, [pointer, encoder]);
 
   const loadPointer = useCallback(async () => {
     if (!pointer) return;
@@ -103,10 +109,26 @@ export function useModuleSettings(pointer: SettingsClient | null, encoder: Setti
     });
   }, [rotations, encoder]);
 
+  const loadClicks = useCallback(async () => { if (encoder) setClicksRead(await readClicks(encoder)); }, [encoder]);
+  /** A sensor's detents per trigger: the unsaved one if there is, else the keyboard's (undefined: cannot be changed). */
+  const clicksOf = useCallback((sensor: number) => clicksPending.get(sensor) ?? clicks?.get(sensor), [clicks, clicksPending]);
+  const putClicks = useCallback((sensor: number, value: number) => setClicksPending(m => {
+    const next = new Map(m);
+    if (clicks?.get(sensor) === value) next.delete(sensor); else next.set(sensor, value);
+    return next;
+  }), [clicks]);
+  const setClicks = useCallback((sensor: number, value: number) => {
+    const old = clicksOf(sensor);
+    if (old === undefined || old === value) return;
+    putClicks(sensor, value);
+    history.record({undo: async () => putClicks(sensor, old), redo: async () => putClicks(sensor, value)});
+  }, [clicksOf, putClicks]);
+
   const pointerUnsaved = !!processors && !!saved.current && pointerKey(processors) !== saved.current;
   const labels = [
     ...(pointerUnsaved ? [t('トラックボールの設定')] : []),
     ...(pending.length ? [t`エンコーダーを回したときの動作（${pending.length} か所）`] : []),
+    ...(clicksPending.size ? [t('エンコーダーの回す細かさ')] : []),
   ];
 
   /** Writes everything; the reason when it failed. */
@@ -117,17 +139,20 @@ export function useModuleSettings(pointer: SettingsClient | null, encoder: Setti
       const sensors = [...new Set(pendingRef.current.map(x => x.sensor))];
       setPending([]);
       for (const s of sensors) await loadTurns(s);
+      for (const [sensor, value] of clicksPendingRef.current) await writeClicks(encoder!, sensor, value);
+      if (clicksPendingRef.current.size) { setClicksPending(new Map()); await loadClicks(); }
       if (pointer && saved.current) { await pointer.call({saveAllSettings: {}}); const list = await listProcessors(pointer); saved.current = pointerKey(list); setProcessors(list); }
       history.clear();
       return '';
     } catch (e) { return (e as Error).message; } finally { setBusy(false); }
-  }, [encoder, pointer, loadTurns]);
+  }, [encoder, pointer, loadTurns, loadClicks]);
   const discard = useCallback(async () => {
-    setPending([]);
+    setPending([]); setClicksPending(new Map());
     if (pointer && saved.current) { await pointer.call({discardAllSettings: {}}); await loadPointer(); }
     history.clear();
   }, [pointer, loadPointer]);
 
-  return {processors, loadPointer, setPointer, applyPointer, applyTurn, rotations, loadTurns, turnOf, setTurn, unsaved: labels.length > 0, labels, busy, save, discard};
+  return {processors, loadPointer, setPointer, applyPointer, applyTurn, rotations, loadTurns, turnOf, setTurn, clicks, loadClicks, clicksOf, setClicks,
+    unsaved: labels.length > 0, labels, busy, save, discard};
 }
 export type ModuleSettings = ReturnType<typeof useModuleSettings>;

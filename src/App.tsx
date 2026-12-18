@@ -26,6 +26,10 @@ import {LedPage} from './components/LedPage';
 import {ConnectionPage, DevicePage} from './components/SettingsPages';
 import {FirmwareUpdate, type UpdatePlan} from './components/FirmwareUpdate';
 import {demoSelfUpdate} from './lib/demo-fw';
+import {customStore, memoryStore, subsystemIndex, type CustomStore} from './lib/custom-store';
+import {BLE_RADIO, demoLinks, readLinks} from './lib/ble-radio';
+import {FULL_FORGET, FULL_NOW, LISM_PRO, demoPro, fullKey} from './lib/lism-pro';
+import type {Radio} from './components/RadioCard';
 import {appEndOf, fwSelfCall, fwSettings, fwUpdateIndex, localDate, readKeyboard, requestBootloader, SELF_FEATURE, SOURCE_LOCAL, type KeyboardFw} from './lib/lism-fw';
 import {AppearancePage} from './components/AppearancePage';
 import {BackupPage} from './components/BackupPage';
@@ -244,6 +248,23 @@ export function App() {
     return () => { on = false; };
   }, [live, clientOf]);
   const fwFeatures = useMemo(() => fwKb?.features ?? [], [fwKb]);
+  // zmk-feature-ble-radio (接続: name, transmit power, link strength) and LisM Pro's own settings (本体), when the
+  // firmware has them; the demo keeps them in this browser.
+  const radio = useMemo<Radio | null>(() => {
+    if (transport === 'mock') return {store: memoryStore([{key: 'tx_power_dbm', source: 0, value: 8}, {key: 'tx_power_dbm', source: 1, value: 8}, {key: 'name', source: 0, value: ''}]), links: demoLinks()};
+    const session = live ? keyboard.current?.studio() : undefined, client = clientOf('customSettings'), index = subsystemIndex(session, BLE_RADIO);
+    return session && client && index !== undefined ? {store: customStore(client, index), links: readLinks(session)} : null;
+  }, [live, clientOf, transport]);
+  const pro = useMemo<CustomStore | null>(() => {
+    if (transport === 'mock') return definition?.id === 'lism-pro' ? memoryStore(demoPro, (key, source, value, v) => {
+      // The firmware takes the cell's voltage as 100 % (or forgets it), and clears the request.
+      if (key !== 'full_request') return;
+      if (value === FULL_NOW || value === FULL_FORGET) v.set(fullKey(v.get('battery_type', source) as number), source, value === FULL_NOW ? 1320 : 0);
+      return 0;
+    }) : null;
+    const session = live ? keyboard.current?.studio() : undefined, client = clientOf('customSettings'), index = subsystemIndex(session, LISM_PRO);
+    return session && client && index !== undefined ? customStore(client, index) : null;
+  }, [live, clientOf, transport, definition?.id]);
   // US/JIS (zmk-feature-endpoint-layout-shift): one client while connected and unlocked, for the header and the pages.
   // A firmware that converts US -> JIS itself (the keymap stays US): the keys are drawn with US characters.
   const hasLayoutShift = useMemo(() => !!clientOf('layoutShift'), [clientOf]);
@@ -493,7 +514,7 @@ export function App() {
         tools={<><LayoutShiftStatus client={layoutShift} host={hostLayout} onState={setShiftNow} locked={hasLayoutShift && !snapshot.demo && status?.state === 'locked'} os={osUsed} onConnection={() => void setPage('connection')} />
           <HeaderTools zmk={notation === 'zmk'} onZmk={on => { const n = on ? 'zmk' : 'easy'; setNotation(n); store('notation', n); }}
           os={appearance.look.os} onOs={os => appearance.update({os})} /></>}
-        save={saveBar ? <SaveBar changes={edit.changes} layerChanges={[...edit.layerChanges, ...runtime.dirty.map(k => t`${{combo: t('コンボ'), macro: t('マクロ'), tapdance: t('タップダンス'), holdTap: t('長押しの判定時間'), statusLed: 'LED', connection: t('接続の設定'), power: t('省電力')}[k]}の変更`),
+        save={saveBar ? <SaveBar changes={edit.changes} layerChanges={[...edit.layerChanges, ...runtime.dirty.map(k => t`${{combo: t('コンボ'), macro: t('マクロ'), tapdance: t('タップダンス'), holdTap: t('長押しの判定時間'), statusLed: 'LED', connection: t('接続の設定'), power: t('省電力'), device: t('本体の設定')}[k]}の変更`),
                 ...(padChanges.count > 0 ? [t`トラックパッドの設定（${padChanges.count} 項目）`] : []), ...moduleChanges.labels, ...moduleSettings.labels]}
               unsaved={unsavedAny} fromKeyboard={edit.fromKeyboard} busy={busyAny} saving={saving} justSaved={justSaved && !unsavedAny}
               onSave={once(async () => { try {
@@ -543,13 +564,14 @@ export function App() {
       ) : page === 'connection' ? (
         <main className="flex min-w-0 flex-[999_1_640px] flex-col gap-5 px-4 pt-5 pb-8 sm:px-8 sm:pt-7">
           <ConnectionPage ble={clientOf('ble')} halves={definition?.halves} demo={!!snapshot.demo} locked={status?.state === 'locked'}
-            defaultLayer={clientOf('defaultLayer')} osDetection={clientOf('osDetection')} layoutShift={layoutShift} layers={snapshot.layers} runtime={runtime} />
+            defaultLayer={clientOf('defaultLayer')} osDetection={clientOf('osDetection')} layoutShift={layoutShift} layers={snapshot.layers} runtime={runtime}
+            radio={radio} deviceName={definition?.name ?? snapshot.deviceName} />
         </main>
       ) : page === 'device' ? (
         <main className="flex min-w-0 flex-[999_1_640px] flex-col gap-5 px-4 pt-5 pb-8 sm:px-8 sm:pt-7">
           <DevicePage info={clientOf('deviceInfo')} activity={clientOf('activity')} watchdog={clientOf('watchdog')} definition={definition} onBackup={() => setPage('backup')} demo={!!snapshot.demo} locked={status?.state === 'locked'} runtime={runtime}
             fw={live && !snapshot.demo ? (() => { const index = fwUpdateIndex(keyboard.current?.studio()), client = clientOf('customSettings'); return index !== undefined && client ? {client, index} : null; })() : null}
-            fwRead={fwKb} fwDemo={transport === 'mock'} drawing={halfDrawing}
+            fwRead={fwKb} fwDemo={transport === 'mock'} drawing={halfDrawing} pro={pro}
             onUpdate={o => {
               if (snapshot.demo || transport === 'mock') {
                 setUpdate({keyboard: definition?.name ?? snapshot.deviceName, drawing: o.drawing, folder: null, wipe: o.wipe, central: o.central, rebootCentral: async () => {}, demo: {tag: o.demoTag ?? '', self: demoSelfUpdate}});

@@ -60,6 +60,7 @@ export function ModulePanel(p: Props) {
                 <span className="flex flex-col"><span className="text-sm font-medium">{r.title}</span><span className="text-help text-muted">{r.desc}</span></span>
               </button>
             ))}
+            {encoder && <Detents {...p} />}
           </div>
           <div className="flex min-w-0 flex-[999_1_400px] flex-col gap-3.5 rounded-md border border-line bg-panel px-5 py-4">
             {role.startsWith('key:') ? <SocketKey {...p} position={Number(role.slice(4))} title={roles.find(r => r.id === role)?.title ?? ''} />
@@ -116,6 +117,33 @@ function Turn(p: Props & {direction: 'cw' | 'ccw'; title: string}) {
       </>
     )}
   </>;
+}
+
+/**
+ * How many detents make one turn (4mplelab's runtime-sensor-rotate fork): for every layer, waits for 「保存」.
+ * Shown only when the firmware reports it.
+ */
+function Detents(p: Props) {
+  const sensor = p.slot.sensor;
+  const {clicks, loadClicks, clicksOf, setClicks} = p.ms;
+  useEffect(() => {
+    if (!p.encoder || p.demo || p.locked || clicks !== undefined) return;
+    loadClicks().catch(() => {});
+  }, [p.encoder, p.demo, p.locked, clicks, loadClicks]);
+  const value = sensor === undefined ? undefined : clicksOf(sensor);
+  if (p.demo || p.locked || value === undefined || sensor === undefined) return null;
+  return (
+    <div className="mt-3 flex flex-col gap-1.5 border-t border-line pt-3">
+      <span className="text-sm font-medium">{t('回す細かさ')}</span>
+      <div className="flex flex-wrap gap-1.5">
+        {[1, 2, 3, 4].map(n => (
+          <button key={n} aria-pressed={value === n} onClick={() => setClicks(sensor, n)}
+            className={`rounded-md border px-2.5 py-1 text-[12px] ${value === n ? 'border-text bg-text text-ground' : 'border-line bg-panel hover:border-text'}`}>{t`${n} カチッ`}</button>
+        ))}
+      </div>
+      <span className="text-help leading-relaxed text-muted">{t('何カチッ回すと 1 回動くか。全部のレイヤーで同じです。')}<br />{t('スクロールが速すぎるときは、2 カチッ以上にします。')}</span>
+    </div>
+  );
 }
 
 /** The ball's size, for the drawing only: the same buttons as on the module page. */
@@ -184,6 +212,21 @@ function PointerSettings(p: Props) {
               <Switch checked={scroll.xInvert} onCheckedChange={on => void send(pointerSetters.invert(scroll.id, on, scroll.yInvert))} />
             </Row>
           )}
+        </Group>
+      )}
+      {move.rotationDegrees !== undefined && (
+        <Group title={t('ボールの向き')} sub={t('モジュールを付ける向きに合わせる')}>
+          <Row title={t('回す角度')} sub={t('ボールの動きを、この角度だけ回します')}>
+            <div className="flex gap-1">
+              {[0, 90, 180, 270].map(d => (
+                <button key={d} aria-pressed={(move.rotationDegrees ?? 0) === d} onClick={() => { void send(pointerSetters.rotation(move.id, d)); if (scroll) void send(pointerSetters.rotation(scroll.id, d)); }}
+                  className={`rounded-md border px-2 py-1 text-[12px] ${(move.rotationDegrees ?? 0) === d ? 'border-text bg-text text-ground' : 'border-line bg-panel hover:border-text'}`}>{d}°</button>
+              ))}
+            </div>
+          </Row>
+          <Row title={t('上下と左右を入れ替える')} sub={t('縦に転がすと横に動きます')}>
+            <Switch checked={!!move.xySwapEnabled} onCheckedChange={on => { void send(pointerSetters.swap(move.id, on)); if (scroll) void send(pointerSetters.swap(scroll.id, on)); }} />
+          </Row>
         </Group>
       )}
       <Group title={t('オートマウスレイヤー')} sub={t('転がすと、自動でマウスのレイヤーにする')}>

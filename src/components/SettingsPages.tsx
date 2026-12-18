@@ -13,6 +13,9 @@ import type {Runtime} from '../lib/use-runtime';
 import {Switch} from './ui/switch';
 import {JIS_MAP, SWAP_MAP, has, layoutShiftChanged, readLayoutShift, setEndpointLayoutShift, swapLabel, swapPairs, withMap, type LayoutShiftEndpoint, type LayoutShiftState} from '../lib/layout-shift';
 import {WatchdogCard} from './WatchdogCard';
+import {RadioCard, type Radio} from './RadioCard';
+import {ProSettings} from './ProSettings';
+import type {CustomStore} from '../lib/custom-store';
 import {HalfPicture, type KeyboardDrawing} from './HalfPicture';
 import {SOFTDEVICE_NAME} from '../lib/web-firmware-updater/serial-dfu';
 import {demoSelfUpdate} from '../lib/demo-fw';
@@ -180,7 +183,11 @@ export function ConnectionPage(p: Common & {ble: SettingsClient | null; halves: 
   /** zmk-feature-endpoint-layout-shift: US/JIS and the Ctrl swap of each connection. */
   layoutShift: SettingsClient | null;
   /** Keeps the setting changes until 「キーボードに保存」. */
-  runtime: Runtime}) {
+  runtime: Runtime;
+  /** zmk-feature-ble-radio (BLE name, transmit power, link strength), when the firmware has it. */
+  radio?: Radio | null;
+  /** The keyboard's own name (the firmware's, shown when no name is set). */
+  deviceName: string}) {
   const ask = useAsk();
   const [state, setState] = useState<{profiles: Profile[]; max: number; priority: number; split: {isSplit: boolean; peripheralConnected: boolean} | null} | null>(null);
   const [error, setError] = useState('');
@@ -238,6 +245,8 @@ export function ConnectionPage(p: Common & {ble: SettingsClient | null; halves: 
           ))}
           <Muted>{t('キーボードだけで切り替えるには、キーマップで接続先を切り替える動作（&bt）を使います。')}<br />{t('登録を解除すると、相手側でもキーボードを削除してから登録し直してください。')}</Muted>
         </Card>
+        {p.radio && <RadioCard radio={p.radio} runtime={p.runtime} locked={p.locked} profiles={state.profiles} defaultName={p.deviceName}
+          halves={{central: t(central?.label ?? '親機'), peripheral: t(peripheral?.label ?? 'もう片方')}} />}
         {layers?.byOs && (
           <Card title={t('OS ごとのレイヤー')}>
             <div className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] items-center gap-x-5 gap-y-2.5 text-sm">
@@ -283,7 +292,9 @@ export function DevicePage(p: Common & {info: SettingsClient | null; activity: S
   /** What the firmware reported (App reads it once per connection): undefined while reading, null when unreadable. */
   fwRead?: KeyboardFw | null;
   /** キーボードなしで試す (the mock connection): the USB update runs as a demo. */
-  fwDemo?: boolean}) {
+  fwDemo?: boolean;
+  /** LisM Pro's own settings (the case magnet, side touch keys, AAAA battery), when the firmware has them. */
+  pro?: CustomStore | null}) {
   const [build, setBuild] = useState<BuildInfo | null>(null);
   const [release, setRelease] = useState<Release | null | undefined>(undefined);
   const ask = useAsk();
@@ -406,6 +417,8 @@ export function DevicePage(p: Common & {info: SettingsClient | null; activity: S
           <Muted>{t('短くすると電池が長持ちします。')}<br />{t('変更は「キーボードに保存」で保存します。')}</Muted>
         </>}
       </Card>
+      {p.pro && <ProSettings store={p.pro} runtime={p.runtime} locked={!!p.locked}
+        halves={{central: t(p.definition?.halves.find(h => h.role === 'central')?.label ?? '親機'), peripheral: t(p.definition?.halves.find(h => h.role === 'peripheral')?.label ?? 'もう片方')}} />}
       <WatchdogCard client={p.watchdog} halves={p.definition?.halves} locked={!!p.locked} />
     </Page>
   );
