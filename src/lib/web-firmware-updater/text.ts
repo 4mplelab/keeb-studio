@@ -1,4 +1,4 @@
-// Copied from zmk-feature-web-firmware-updater web/src/core/text.ts (6a17afa) by scripts/sync-web-firmware-updater.sh. Edit it there.
+// Copied from zmk-feature-web-firmware-updater web/src/core/text.ts (84ca8ea) by scripts/sync-web-firmware-updater.sh. Edit it there.
 /**
  * The words the parts show (errors, mostly), in Japanese by default. An app with its own translations passes its
  * translator to setText: keeb-studio's t, or this module's page's. A text with values is a tagged template

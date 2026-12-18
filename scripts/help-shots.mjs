@@ -48,11 +48,25 @@ const SHOTS = {
   settings: {path: '/lism/demo/appearance', ready: `document.body.innerText.includes('キーボードの色')`},
   // 本体 and the steps of 「最新にする」 (the demo writes nothing; it shows the first-time device choice once).
   device: {path: '/lism/demo/device', ready: `!!${byText('button', '最新にする')}`},
-  'fw-pick': {path: '/lism/demo/device', ready: `!!${byText('button', '最新にする')}`, run: s => fwUpdate(s, 'pick')},
-  'fw-write': {path: '/lism/demo/device', ready: `!!${byText('button', '最新にする')}`, run: s => fwUpdate(s, 'write')},
-  'fw-plug': {path: '/lism/demo/device', ready: `!!${byText('button', '最新にする')}`, run: s => fwUpdate(s, 'plug')},
-  'fw-done': {path: '/lism/demo/device', ready: `!!${byText('button', '最新にする')}`, run: s => fwUpdate(s, 'done')},
+  // A self-update version (the demo's own): the left half through the right, then the right.
+  'fw-self': {path: '/lism/demo/device', ready: `!!${byText('button', '最新にする')}`, run: s => fwSelf(s, 'write')},
+  'fw-self-done': {path: '/lism/demo/device', ready: `!!${byText('button', '最新にする')}`, run: s => fwSelf(s, 'done')},
+  // A write-mode version (?fw=mode): the bootloader, the device list, the cable change.
+  'fw-pick': {path: '/lism/demo/device?fw=mode', ready: `!!${byText('button', '最新にする')}`, run: s => fwUpdate(s, 'pick')},
+  'fw-write': {path: '/lism/demo/device?fw=mode', ready: `!!${byText('button', '最新にする')}`, run: s => fwUpdate(s, 'write')},
+  'fw-plug': {path: '/lism/demo/device?fw=mode', ready: `!!${byText('button', '最新にする')}`, run: s => fwUpdate(s, 'plug')},
+  'fw-done': {path: '/lism/demo/device?fw=mode', ready: `!!${byText('button', '最新にする')}`, run: s => fwUpdate(s, 'done')},
 };
+
+/** The demo's self-update up to a step: write (the left half through the right, partway), done. */
+async function fwSelf(s, until) {
+  await s.click(byText('button', '最新にする'));
+  if (until === 'write') {
+    await s.until(`/無線で送っています/.test(document.querySelector('[role=dialog]')?.innerText ?? '') && /\\b[4-6]\\d%/.test(document.querySelector('[role=dialog]')?.innerText ?? '')`, 30000);
+    return;
+  }
+  await s.until(`!!${byText('button', '閉じる')}`, 30000);
+}
 
 /** Runs the demo's 「最新にする」 up to a step: pick (the browser's permission), write (the right half, partway), plug, done. */
 async function fwUpdate(s, until) {

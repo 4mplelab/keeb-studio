@@ -15,7 +15,8 @@ import {JIS_MAP, SWAP_MAP, has, layoutShiftChanged, readLayoutShift, setEndpoint
 import {WatchdogCard} from './WatchdogCard';
 import {HalfPicture, type KeyboardDrawing} from './HalfPicture';
 import {SOFTDEVICE_NAME} from '../lib/web-firmware-updater/serial-dfu';
-import {appEndOf, checkImage, compareHalves, fetchManifest, imageHalf, imageOf, localDate, sourceFolder, upToDate, type HalfInfo, type KeyboardFw, type ReadyFirmware, type Side} from '../lib/lism-fw';
+import {demoSelfUpdate} from '../lib/demo-fw';
+import {appEndOf, SELF_FEATURE, checkImage, compareHalves, fetchManifest, imageHalf, imageOf, localDate, sourceFolder, upToDate, type HalfInfo, type KeyboardFw, type ReadyFirmware, type Side} from '../lib/lism-fw';
 
 interface Common {demo: boolean; locked: boolean}
 const blockedText = (p: Common) => (p.demo ? t('デモでは使えません。キーボードにつなぐと表示します。') : p.locked ? t('変えるには、キーボード側で Studio のロックを解除してください。') : null);
@@ -366,10 +367,10 @@ export function DevicePage(p: Common & {info: SettingsClient | null; activity: S
           ? <Warn strong>{t('左右の FW の組み合わせが合っていません。')}<br />{t('左右がつながらなかったり、一部の機能が動かなかったりします。両手を同じ版にしてください。')}</Warn>
           : c === 'version' ? <Warn>{t('左右の版が違います。動きますが、両手を同じ版にするのがおすすめです。')}</Warn>
           : c === 'one' && central.relay === false ? (name => <p className="text-help text-muted">{t`${name}の版は、USB でつないだときに確かめます。`}</p>)(central.side === 'right' ? t('左手') : t('右手'))
-          : c === 'one' ? (name => <Warn>{t`${name}の版を読めませんでした。更新はそのままできます（${name}は USB でつないで書き込みます）。`}</Warn>)(central.side === 'right' ? t('左手') : t('右手')) : null)(compareHalves(halves))}
+          : c === 'one' ? (name => <Warn>{t`${name}の版を読めませんでした。更新はそのままできます（届かないときは、${name}を USB でつないで書き込みます）。`}</Warn>)(central.side === 'right' ? t('左手') : t('右手')) : null)(compareHalves(halves))}
             {usb && <>
               <SectionLabel text="UPDATE" />
-              <UpdatePanel release={latest} demo={fwDemo} locked={!!p.locked} central={central.side} appEnd={appEndOf(p.definition)} onUpdate={update} latestAll={upToDate(halves, latest?.tag, true)} />
+              <UpdatePanel release={latest} demo={fwDemo} locked={!!p.locked} central={central.side} appEnd={appEndOf(p.definition)} onUpdate={update} latestAll={upToDate(halves, latest?.tag, true)} self={fwDemo ? demoSelfUpdate : !!p.fwRead?.features.includes(SELF_FEATURE)} />
             </>}
           </>;
           return <>
@@ -477,7 +478,7 @@ function SectionLabel({text}: {text: string}) {
 }
 
 /** The newest release, large, beside the two ways to update; the files of a test build under it. */
-function UpdatePanel({release, demo, locked, central, appEnd, onUpdate, latestAll}: {release: Release | null | undefined; demo: boolean; locked: boolean; central: Side; appEnd?: number; onUpdate: (o: UpdateRequest) => void; latestAll?: boolean}) {
+function UpdatePanel({release, demo, locked, central, appEnd, onUpdate, latestAll, self}: {release: Release | null | undefined; demo: boolean; locked: boolean; central: Side; appEnd?: number; onUpdate: (o: UpdateRequest) => void; latestAll?: boolean; /** The keyboard runs a self-update version. */ self?: boolean}) {
   const name = (s: Side) => (s === 'right' ? t('右手') : t('左手')), other: Side = central === 'right' ? 'left' : 'right';
   const blocked = !demo && !('serial' in navigator) ? t('Chrome か Edge で開くと、USB でつないで更新できます。')
     : !demo && locked ? t('Studio のロックを解除すると、USB でつないで更新できます。') : '';
@@ -495,7 +496,9 @@ function UpdatePanel({release, demo, locked, central, appEnd, onUpdate, latestAl
           ? <button className="rounded-md border border-line px-6 py-2.5 text-[13px] hover:border-text sm:w-60" onClick={() => onUpdate({wipe: false, central})}>{t('もう一度書き込む')}</button>
           : <button className="rounded-md bg-text px-6 py-2.5 text-[13px] font-bold text-ground sm:w-60" onClick={() => onUpdate({wipe: false, central})}>{t('最新にする')}</button>
       )}
-      <p className="border-t border-line pt-4 text-help leading-relaxed text-muted sm:col-span-2">{latestAll && <>{t('両手とも最新です。')}<br /></>}{t`USB でつないで、${name(central)} → ${name(other)}の順に書き込みます。キーボードのボタンを押す必要はありません。`}<br />{t('設定（キーマップ・コンボなど）は残ります。')}<br />{t('はじめての更新では、途中でブラウザの一覧から選ぶ操作があります。書き込み中のキーボードは使えないので、マウスやほかのキーボードを用意してください。')}</p>
+      <p className="border-t border-line pt-4 text-help leading-relaxed text-muted sm:col-span-2">{latestAll && <>{t('両手とも最新です。')}<br /></>}{self
+        ? <>{t`USB でつないだまま、${name(other)}（${name(central)}を通して）→ ${name(central)}の順に書き込みます。ケーブルの差し替えも、一覧から選ぶ操作もありません。`}<br />{t('設定（キーマップ・コンボなど）は残ります。')}</>
+        : <>{t`USB でつないで、${name(central)} → ${name(other)}の順に書き込みます。キーボードのボタンを押す必要はありません。`}<br />{t('設定（キーマップ・コンボなど）は残ります。')}<br />{t('はじめての更新では、途中でブラウザの一覧から選ぶ操作があります。書き込み中のキーボードは使えないので、マウスやほかのキーボードを用意してください。')}</>}</p>
     </div>
     {!blocked && <div className="flex flex-col gap-2.5">
       <WipeUpdate onWipe={() => onUpdate({wipe: true, central})} />

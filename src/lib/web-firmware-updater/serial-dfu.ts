@@ -1,4 +1,4 @@
-// Copied from zmk-feature-web-firmware-updater web/src/core/serial-dfu.ts (6a17afa) by scripts/sync-web-firmware-updater.sh. Edit it there.
+// Copied from zmk-feature-web-firmware-updater web/src/core/serial-dfu.ts (84ca8ea) by scripts/sync-web-firmware-updater.sh. Edit it there.
 /**
  * Writes a ZMK application to the Adafruit nRF52 bootloader over its serial (CDC) DFU, from the browser (Web Serial).
  * A port of adafruit-nrfutil's legacy serial DFU (nordicsemi/dfu/dfu_transport_serial.py, init_packet.py, package.py,

@@ -66,19 +66,25 @@ export function HelpPage() {
               className={`rounded-md px-3 py-2 text-[13px] ${p.id === page.id ? 'bg-ground font-bold text-text' : 'text-muted hover:bg-ground hover:text-text'}`}>{p.title}</a>
           ))}
         </nav>
-        <main className="flex min-w-0 max-w-[720px] flex-1 flex-col gap-10 py-10">
+        <main className="flex min-w-0 max-w-[760px] flex-1 flex-col gap-14 py-10">
           {/* Narrow screens: the pages as a list to pick from, instead of the menu on the left. */}
           <select aria-label={t('使い方のページ')} value={page.id} onChange={e => { location.href = href(e.target.value); }}
             className="rounded-md border border-line bg-panel px-3 py-2 text-[13px] md:hidden">
             {pages.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}
           </select>
-          <div className="flex flex-col gap-2">
-            <h1 className="text-[24px] leading-tight font-bold tracking-[-0.01em]">{page.title}</h1>
-            <p className="text-[13px] leading-relaxed text-muted">{page.lead}</p>
+          <div className="flex flex-col gap-3">
+            <h1 className="text-[30px] leading-tight font-bold tracking-[-0.01em]">{page.title}</h1>
+            <p className="text-[14px] leading-relaxed text-muted">{page.lead}</p>
           </div>
-          {page.sections.map(s => (
-            <section key={s.id} id={s.id} className="flex scroll-mt-20 flex-col gap-3 text-[13px] leading-[1.8] prose-links [&_a]:hover:text-text">
-              <h2 className="text-[17px] font-bold">{s.title}</h2>
+          {page.sections.map((s, n) => (
+            <section key={s.id} id={s.id} className="flex scroll-mt-20 flex-col gap-4 text-[14px] leading-[1.85] prose-links [&_a]:hover:text-text">
+              {/* As the 4mple Lab site: a numbered label and a rule above the heading. */}
+              <div className="flex items-center gap-2.5 text-[11px] font-bold tracking-[0.18em] text-muted" aria-hidden="true">
+                <span className="rounded border border-line px-1.5 py-px font-mono tracking-normal text-text">{String(n + 1).padStart(2, '0')}</span>
+                {s.id.replace(/-/g, ' ').toUpperCase()}
+                <span className="h-px flex-1 bg-line" />
+              </div>
+              <h2 className="-mt-1 text-[22px] leading-snug font-bold">{s.title}</h2>
               {s.body}
             </section>
           ))}

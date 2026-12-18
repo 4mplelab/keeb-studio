@@ -6,7 +6,10 @@
 import type {SettingsClient, StudioSession} from '@4mplelab/keebline-zmk';
 import {WEB_FIRMWARE_UPDATER_SUBSYSTEM, SOURCE_ALL, type FwSettings} from './web-firmware-updater/web-firmware-updater.ts';
 
+import type {SelfCall} from './web-firmware-updater/self-update.ts';
+
 export * from './web-firmware-updater/web-firmware-updater.ts';
+export {SELF_FEATURE} from './web-firmware-updater/self-update.ts';
 
 const WRITE_MODE_MEMORY = 0;
 const NOTIFICATION_LIST_ITEM = 0;
@@ -14,6 +17,12 @@ const NOTIFICATION_LIST_ITEM = 0;
 /** The firmware has zmk-feature-web-firmware-updater (it registers this subsystem on the central). */
 export function fwUpdateIndex(session: StudioSession | null | undefined): number | undefined {
   return (session?.find(WEB_FIRMWARE_UPDATER_SUBSYSTEM) as {index?: number} | undefined)?.index;
+}
+
+/** A raw call to the module's own subsystem (self-update). A timeout fails the call only, not the connection: the update sends it again. */
+export function fwSelfCall(session: StudioSession): SelfCall {
+  const raw = {encode: (p: Uint8Array) => p, decode: (p: Uint8Array) => p};
+  return (payload, timeoutMs) => session.custom(WEB_FIRMWARE_UPDATER_SUBSYSTEM, raw, payload, {timeoutMs, keepOpen: true}) as Promise<Uint8Array>;
 }
 
 /**

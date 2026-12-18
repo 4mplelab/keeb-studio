@@ -25,7 +25,8 @@ import {TimingPage} from './components/TimingPage';
 import {LedPage} from './components/LedPage';
 import {ConnectionPage, DevicePage} from './components/SettingsPages';
 import {FirmwareUpdate, type UpdatePlan} from './components/FirmwareUpdate';
-import {appEndOf, fwSettings, fwUpdateIndex, localDate, readKeyboard, requestBootloader, SOURCE_LOCAL, type KeyboardFw} from './lib/lism-fw';
+import {demoSelfUpdate} from './lib/demo-fw';
+import {appEndOf, fwSelfCall, fwSettings, fwUpdateIndex, localDate, readKeyboard, requestBootloader, SELF_FEATURE, SOURCE_LOCAL, type KeyboardFw} from './lib/lism-fw';
 import {AppearancePage} from './components/AppearancePage';
 import {BackupPage} from './components/BackupPage';
 import {PresetMenu} from './components/PresetMenu';
@@ -551,12 +552,15 @@ export function App() {
             fwRead={fwKb} fwDemo={transport === 'mock'} drawing={halfDrawing}
             onUpdate={o => {
               if (snapshot.demo || transport === 'mock') {
-                setUpdate({keyboard: definition?.name ?? snapshot.deviceName, drawing: o.drawing, folder: null, wipe: o.wipe, central: o.central, rebootCentral: async () => {}, demo: {tag: o.demoTag ?? ''}});
+                setUpdate({keyboard: definition?.name ?? snapshot.deviceName, drawing: o.drawing, folder: null, wipe: o.wipe, central: o.central, rebootCentral: async () => {}, demo: {tag: o.demoTag ?? '', self: demoSelfUpdate}});
                 return;
               }
               const index = fwUpdateIndex(keyboard.current?.studio()), client = clientOf('customSettings');
               if (index === undefined || !client) return;
-              setUpdate({keyboard: definition?.name ?? snapshot.deviceName, drawing: o.drawing, folder: o.folder ?? null, product: o.product, files: o.files, wipe: o.wipe, central: o.central, appEnd: appEndOf(definition),
+              const session = keyboard.current?.studio();
+              // The firmware updates itself (no bootloader, no port to pick): over this connection, the other half through it.
+              const self = session && fwKb?.features.includes(SELF_FEATURE) ? {call: fwSelfCall(session), relay: !!fwKb.central?.relay} : undefined;
+              setUpdate({keyboard: definition?.name ?? snapshot.deviceName, drawing: o.drawing, folder: o.folder ?? null, product: o.product, files: o.files, wipe: o.wipe, central: o.central, appEnd: appEndOf(definition), self,
                 rebootCentral: wipe => requestBootloader(fwSettings(client, index), SOURCE_LOCAL, wipe)});
             }} />
         </main>
