@@ -127,6 +127,9 @@ function Turn(p: Props & {direction: 'cw' | 'ccw'; title: string}) {
  * How many detents make one turn (4mplelab's runtime-sensor-rotate fork): for every layer, waits for 「保存」.
  * Shown only when the firmware reports it (the demo keeps it here).
  */
+/** Turns per action 1..4, named as sensitivity (vertical encoders have no detents to count). */
+const speeds = () => [t('高い'), t('やや高い'), t('やや低い'), t('低い')];
+
 function Detents(p: Props) {
   const sensor = p.slot.sensor;
   const {clicks, loadClicks, clicksOf, setClicks} = p.ms;
@@ -139,14 +142,14 @@ function Detents(p: Props) {
   if (p.locked || value === undefined || sensor === undefined) return null;
   return (
     <div className="mt-3 flex flex-col gap-1.5 border-t border-line pt-3">
-      <span className="text-sm font-medium">{t('回す細かさ')}</span>
+      <span className="text-sm font-medium">{t('回したときの感度')}</span>
       <div className="flex flex-wrap gap-1.5">
-        {[1, 2, 3, 4].map(n => (
-          <button key={n} aria-pressed={value === n} onClick={() => (p.demo ? setDemoValue(n) : setClicks(sensor, n))}
-            className={`rounded-md border px-2.5 py-1 text-[12px] ${value === n ? 'border-text bg-text text-ground' : 'border-line bg-panel hover:border-text'}`}>{t`${n} カチッ`}</button>
+        {speeds().map((label, i) => (
+          <button key={label} aria-pressed={value === i + 1} onClick={() => (p.demo ? setDemoValue(i + 1) : setClicks(sensor, i + 1))}
+            className={`rounded-md border px-2.5 py-1 text-[12px] ${value === i + 1 ? 'border-text bg-text text-ground' : 'border-line bg-panel hover:border-text'}`}>{label}</button>
         ))}
       </div>
-      <span className="text-help leading-relaxed text-muted">{t('何カチッ回すと 1 回動くか。全部のレイヤーで同じです。')}<br />{t('スクロールが速すぎるときは、2 カチッ以上にします。')}</span>
+      <span className="text-help leading-relaxed text-muted">{t('感度を下げるほど、たくさん回さないと動きません。全部のレイヤーで同じです。')}<br />{t('スクロールが速すぎるときや、少し触れただけで動いてしまうときは下げます。')}</span>
     </div>
   );
 }

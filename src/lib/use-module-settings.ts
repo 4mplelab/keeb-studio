@@ -128,7 +128,7 @@ export function useModuleSettings(pointer: SettingsClient | null, encoder: Setti
   const labels = [
     ...(pointerUnsaved ? [t('トラックボールの設定')] : []),
     ...(pending.length ? [t`エンコーダーを回したときの動作（${pending.length} か所）`] : []),
-    ...(clicksPending.size ? [t('エンコーダーの回す細かさ')] : []),
+    ...(clicksPending.size ? [t('エンコーダーの感度')] : []),
   ];
 
   /** Writes everything; the reason when it failed. */

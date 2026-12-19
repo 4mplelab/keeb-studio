@@ -41,5 +41,5 @@ export async function readClicks(client: SettingsClient): Promise<Map<number, nu
 /** Saves at once on the keyboard. */
 export async function writeClicks(client: SettingsClient, sensor: number, clicks: number) {
   const r = await client.call({setSensorClicks: {sensorIndex: sensor, clicks}});
-  if (!r.value?.success) throw Error(t('回す細かさを保存できませんでした'));
+  if (!r.value?.success) throw Error(t('エンコーダーの感度を保存できませんでした'));
 }
