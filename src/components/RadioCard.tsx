@@ -77,7 +77,7 @@ export function RadioCard({radio, runtime, locked, profiles, halves, defaultName
     </div>}>
       {error && <p className="text-sm text-accent-text">{error}</p>}
       {/* The links: left half, right half, the host. */}
-      <div className="flex max-w-[640px] items-center">
+      <div className="mx-auto flex w-full max-w-[520px] items-center py-3">
         {showHalf && <><Device kind="half" name={halves.peripheral} /><Wire link={half} /></>}
         <Device kind="half" name={halves.central} sub={showHalf ? t('親機') : undefined} />
         <Wire link={host} />
@@ -86,7 +86,7 @@ export function RadioCard({radio, runtime, locked, profiles, halves, defaultName
       {!items ? <Muted>{t('読み込んでいます…')}</Muted> : <>
         {tx !== undefined && (
           <Section title={t('送信出力')} aside={hasOther ? t('左右とも同じ') : undefined}>
-            <div className="flex max-w-[640px] items-center gap-4">
+            <div className="mx-auto flex w-full max-w-[520px] items-center gap-5 py-3">
               <Waves level={LOW_TO_HIGH.indexOf(tx)} />
               <Power value={tx} onPick={setTx} />
             </div>
@@ -142,7 +142,7 @@ function Wire({link}: {link?: Link}) {
   const known = link?.rssi !== undefined, level = strength(link?.rssi), weak = known && level <= 1;
   return (
     <Tip label={known ? `${link!.rssi} dBm` : undefined} delay={0}>
-      <span className="mb-5 flex min-w-[56px] flex-1 flex-col items-center gap-1">
+      <span className="mb-5 flex min-w-[48px] flex-1 flex-col items-center gap-1">
         <span className="flex h-3.5 items-end gap-[2px]" aria-hidden="true">
           {[1, 2, 3, 4].map(i => (
             <span key={i} style={{height: 2 + i * 3, ...(known && i <= Math.max(level, 1) && weak ? {background: WEAK} : {})}}
@@ -169,22 +169,33 @@ function Waves({level}: {level: number}) {
   );
 }
 
-/** The power as a slider of five stops: the battery lasts on the left, it reaches far on the right. */
+/**
+ * The power as the app's other sliders (a native range, five steps), over a wedge that grows from faint on the left
+ * (the battery lasts) to blue on the right (reaches far); the part above the current level is drawn faint.
+ */
 function Power({value, onPick}: {value: number; onPick: (v: number) => void}) {
-  const at = LOW_TO_HIGH.indexOf(value);
+  const at = Math.max(0, LOW_TO_HIGH.indexOf(value)), last = LOW_TO_HIGH.length - 1;
+  const [v, setV] = useState(at);
+  useEffect(() => setV(at), [at]);
+  const commit = (i: number) => { if (LOW_TO_HIGH[i] !== value) onPick(LOW_TO_HIGH[i]); };
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
       <div className="flex justify-between text-xs"><span>{t('電池が長持ち')}</span><span>{t('遠くまで届く')}</span></div>
-      <div className="relative mx-2.5 h-6" role="radiogroup" aria-label={t('送信出力')}>
-        <span className="absolute top-[10px] right-0 left-0 h-1 rounded-full bg-line" />
-        <span className="absolute top-[10px] left-0 h-1 rounded-full bg-text" style={{width: `${at * 25}%`}} />
-        {LOW_TO_HIGH.map((v, i) => (
-          <button key={v} role="radio" aria-checked={v === value} aria-label={dbm(v)} onClick={() => onPick(v)}
-            style={{left: `${i * 25}%`}}
-            className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 ${v === value ? 'size-5 border-text bg-text' : `size-3.5 bg-panel hover:border-text ${i <= at ? 'border-text' : 'border-line'}`}`} />
-        ))}
-      </div>
-      <span className="text-help text-muted">{dbm(value)}</span>
+      <svg viewBox="0 0 100 12" preserveAspectRatio="none" className="h-3 w-full" aria-hidden="true">
+        <defs>
+          <linearGradient id="tx-wedge" x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0" style={{stopColor: 'var(--state-on)', stopOpacity: 0.15}} />
+            <stop offset="1" style={{stopColor: 'var(--state-on)', stopOpacity: 1}} />
+          </linearGradient>
+          <clipPath id="tx-upto"><rect x="0" y="0" width={v / last * 100} height="12" /></clipPath>
+        </defs>
+        <polygon points="0,12 100,0 100,12" style={{fill: 'var(--line)'}} />
+        <polygon points="0,12 100,0 100,12" fill="url(#tx-wedge)" clipPath="url(#tx-upto)" />
+      </svg>
+      <input type="range" min={0} max={last} step={1} value={v} aria-label={t('送信出力')} aria-valuetext={dbm(LOW_TO_HIGH[v])}
+        className="w-full accent-[var(--state-on)]"
+        onChange={e => setV(Number(e.target.value))} onPointerUp={() => commit(v)} onKeyUp={() => commit(v)} />
+      <span className="text-help text-muted">{dbm(LOW_TO_HIGH[v])}</span>
     </div>
   );
 }
@@ -197,5 +208,5 @@ function Advice({links, tx}: {links: Link[]; tx: number}) {
     ? [tx < max ? t('つながりが弱めです。右に上げると途切れにくくなります。') : t('つながりが弱めです。このまま（いちばん右）にしておきます。'), true]
     : level === 2 ? [t('つながりはふつうです。途切れるようなら右に上げます。'), false]
       : [t('つながりは十分です。電池を長持ちさせたいときは、1 つずつ左に下げて、途切れないか確かめます。'), false];
-  return <p className={`max-w-[640px] rounded-md px-3 py-2 text-xs leading-relaxed ${weak ? '' : 'bg-ground'}`} style={weak ? {background: '#FBF3D6', color: '#6B5200'} : undefined}>{text}</p>;
+  return <p className={`mx-auto w-full max-w-[520px] rounded-md px-3 py-2 text-xs leading-relaxed ${weak ? '' : 'bg-ground'}`} style={weak ? {background: '#FBF3D6', color: '#6B5200'} : undefined}>{text}</p>;
 }
