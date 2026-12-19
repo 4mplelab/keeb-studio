@@ -49,8 +49,9 @@ const SHOTS = {
   }},
   ball: {path: '/lism/demo/keymap', ready: `!!${moduleOn('右側')}`, async run(s) {
     await s.click(moduleOn('右側'));
-    await s.until(`!!${leaf('ボールの向き')}`);
-    await s.js(`(${leaf('ボールの向き')}).scrollIntoView({block: 'start'}); scrollBy(0, -120); true`);
+    // センサーの向き is folded away: open it.
+    await s.until(`!![...document.querySelectorAll('main summary')].find(e => e.textContent.startsWith('センサーの向き'))`);
+    await s.js(`(() => { const x = [...document.querySelectorAll('main summary')].find(e => e.textContent.startsWith('センサーの向き')); x.parentElement.open = true; x.scrollIntoView({block: 'center'}); return true; })()`);
   }},
   connection: {path: '/lism/demo/connection', ready: `!!${byText('h2', '電波')}`},
   radio: {path: '/lism/demo/connection', ready: `!!${byText('h2', '電波')}`, async run(s) {

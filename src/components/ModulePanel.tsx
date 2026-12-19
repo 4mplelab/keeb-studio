@@ -231,27 +231,6 @@ function PointerSettings(p: Props) {
           )}
         </Group>
       )}
-      {move.rotationDegrees !== undefined && (
-        <Group title={t('ボールの向き')} sub={t('モジュールを付ける向きに合わせる')}>
-          <Row title={t('回す角度')} sub={t('ボールの動きを、この角度だけ回します')}>
-            <div className="flex gap-1">
-              {[0, 90, 180, 270].map(d => (
-                <button key={d} aria-pressed={(move.rotationDegrees ?? 0) === d} onClick={() => { void send(pointerSetters.rotation(move.id, d)); if (scroll) void send(pointerSetters.rotation(scroll.id, d)); }}
-                  className={`rounded-md border px-2 py-1 text-[12px] ${(move.rotationDegrees ?? 0) === d ? 'border-text bg-text text-ground' : 'border-line bg-panel hover:border-text'}`}>{d}°</button>
-              ))}
-            </div>
-          </Row>
-          <Row title={t('上下と左右を入れ替える')} sub={t('縦に転がすと横に動きます')}>
-            <Switch checked={!!move.xySwapEnabled} onCheckedChange={on => { void send(pointerSetters.swap(move.id, on)); if (scroll) void send(pointerSetters.swap(scroll.id, on)); }} />
-          </Row>
-        </Group>
-      )}
-      {move.rotationDegrees === undefined && fwSince('ball-direction') && (
-        <Group title={t('ボールの向き')} sub={t('モジュールを付ける向きに合わせる')}>
-          <Row title={t('回す角度')} sub={t('ボールの動きを、この角度だけ回します')} dim><FwChip feature="ball-direction" /></Row>
-          <Row title={t('上下と左右を入れ替える')} sub={t('縦に転がすと横に動きます')} dim><FwChip feature="ball-direction" /></Row>
-        </Group>
-      )}
       <Group title={t('オートマウスレイヤー')} sub={t('転がすと、自動でマウスのレイヤーにする')}>
         <Row title={t('使う')}><Switch checked={move.tempLayerEnabled} onCheckedChange={on => void send(pointerSetters.tempLayer(move.id, on))} /></Row>
         {move.tempLayerEnabled && <>
@@ -261,6 +240,30 @@ function PointerSettings(p: Props) {
           <p className="py-2 text-[11px] text-muted">{t('キーを押すとすぐ元に戻ります（Shift などの修飾キーでは戻りません）。')}</p>
         </>}
       </Group>
+      {/* センサーの向き: the official modules have the sensor fixed, so it is folded away; open when it is not the usual. */}
+      {(move.rotationDegrees !== undefined || fwSince('ball-direction')) && (
+        <details open={!!move.rotationDegrees || !!move.xySwapEnabled || undefined} className="group/sensor basis-full text-sm">
+          <summary className="cursor-pointer text-help text-muted hover:text-text">{t('センサーの向き（自作でセンサーの付け方を変えたとき）')}</summary>
+          <div className="mt-2 max-w-[460px] rounded-lg border border-line bg-panel px-[18px] py-1 [&>div:first-child]:border-t-0">
+            {move.rotationDegrees !== undefined ? <>
+              <Row title={t('回す角度')} sub={t('ボールの動きを、この角度だけ回します')}>
+                <div className="flex gap-1">
+                  {[0, 90, 180, 270].map(d => (
+                    <button key={d} aria-pressed={(move.rotationDegrees ?? 0) === d} onClick={() => { void send(pointerSetters.rotation(move.id, d)); if (scroll) void send(pointerSetters.rotation(scroll.id, d)); }}
+                      className={`rounded-md border px-2 py-1 text-[12px] ${(move.rotationDegrees ?? 0) === d ? 'border-text bg-text text-ground' : 'border-line bg-panel hover:border-text'}`}>{d}°</button>
+                  ))}
+                </div>
+              </Row>
+              <Row title={t('上下と左右を入れ替える')} sub={t('縦に転がすと横に動きます')}>
+                <Switch checked={!!move.xySwapEnabled} onCheckedChange={on => { void send(pointerSetters.swap(move.id, on)); if (scroll) void send(pointerSetters.swap(scroll.id, on)); }} />
+              </Row>
+            </> : <>
+              <Row title={t('回す角度')} sub={t('ボールの動きを、この角度だけ回します')} dim><FwChip feature="ball-direction" /></Row>
+              <Row title={t('上下と左右を入れ替える')} sub={t('縦に転がすと横に動きます')} dim><FwChip feature="ball-direction" /></Row>
+            </>}
+          </div>
+        </details>
+      )}
     </div>
   );
 }

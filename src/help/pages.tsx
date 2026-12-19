@@ -190,13 +190,13 @@ export function helpPages(): HelpPageDef[] {
         <Shot name="encoder" alt={t('エンコーダーの設定（回す向きと、回したときの感度）')} />
         <Note>{t('スクロールの量は、回したときの動作で「スクロール」を選んだときの「1 回の量」で変えます。')}</Note>
       </>},
-      {id: 'ball', title: t('ボールの向き'), body: <>
-        <p>{t`モジュールを付ける向きに合わせて、ボールの動きを回します。ボールを上に転がしてポインターが上に動かないときに使います（LisM は FW ${fwSince("ball-direction", "lism")} から）。`}</p>
+      {id: 'ball', title: t('センサーの向き（トラックボール）'), body: <>
+        <p>{t`自作でセンサーの付け方を変えたときに、ボールの動きを合わせます。4mple Lab のモジュールはセンサーの向きが決まっているので、ふだんは使いません。トラックボールの設定のいちばん下で開きます（LisM は FW ${fwSince("ball-direction", "lism")} から）。`}</p>
         <Points items={[
           <Item name={t('回す角度')}>{t('0・90・180・270° から選びます。')}</Item>,
           <Item name={t('上下と左右を入れ替える')}>{t('縦に動かすと横に動くときに使います。')}</Item>,
         ]} />
-        <Shot name="ball" alt={t('トラックボールの設定（ボールの向き）')} />
+        <Shot name="ball" alt={t('トラックボールの設定（センサーの向き）')} />
       </>},
       {id: 'trackpad', title: t('トラックパッド'), body: <>
         <p>{t('トラックパッドのある機種（LisM Pro など）は、「トラックパッド」の画面でジェスチャーや速さを変えられます。')}</p>
