@@ -1,7 +1,8 @@
 import {useEffect, useState, type ReactNode} from 'react';
 import {t} from '../lib/i18n';
 import {useAsk} from './Dialog';
-import {Btn, Card, Muted, Seg} from './SettingsPages';
+import {Card, Muted} from './SettingsPages';
+import {Tip} from './ui/tooltip';
 import type {Runtime} from '../lib/use-runtime';
 import {SOURCE_OTHER, SOURCE_THIS, valueIn, type CustomItem, type CustomStore} from '../lib/custom-store';
 import {NAME_MAX_BYTES, TX_LEVELS, nameBytes, strength, strengthLabel, type Link} from '../lib/ble-radio';
@@ -9,9 +10,16 @@ import {NAME_MAX_BYTES, TX_LEVELS, nameBytes, strength, strengthLabel, type Link
 /** zmk-feature-ble-radio, read through the app's connection (or the demo's). */
 export interface Radio {store: CustomStore; links: () => Promise<Link[]>}
 
+/** The levels from low (the battery lasts) to high (reaches far), as the slider shows them. */
+const LOW_TO_HIGH = [...TX_LEVELS].sort((a, b) => a - b);
+const dbm = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)} dBm`;
+const WEAK = '#C9A227', WEAK_TEXT = '#9A7A10';
+
 /**
- * 電波 on the 接続 page: how strong the links are (a picture, read every second while shown), the transmit power of
- * both halves, and the keyboard's BLE name. The power and the name wait for 「キーボードに保存」.
+ * 電波 on the 接続 page (screen design, 案 A): the halves and the host in a row (the other half, the half the app is
+ * connected to, the host), how strong each link is over its line (read every second while shown); the transmit power of
+ * both halves as waves and a slider, with advice from the links; and the keyboard's Bluetooth name. The power and the
+ * name wait for 「キーボードに保存」.
  */
 export function RadioCard({radio, runtime, locked, profiles, halves, defaultName}: {
   radio: Radio; runtime: Runtime; locked: boolean;
@@ -50,68 +58,142 @@ export function RadioCard({radio, runtime, locked, profiles, halves, defaultName
     await radio.store.write('tx_power_dbm', SOURCE_THIS, v);
     if (hasOther) await radio.store.write('tx_power_dbm', SOURCE_OTHER, v);
   });
+  const setName = (v: string) => runtime.stage('device', 'radio:name', nameRead, v, () => radio.store.write('name', SOURCE_THIS, v));
   const rename = async () => {
-    const n = await ask.prompt({title: t('キーボードの名前'), body: <>{t('PC やスマホの Bluetooth の一覧に出る名前です。')}<br />{t`英数字で ${NAME_MAX_BYTES} 文字まで（日本語は 5 文字まで）。`}</>, value: name ?? '', maxLength: NAME_MAX_BYTES, ok: t('名前を変える')});
+    const n = await ask.prompt({title: t('Bluetooth の名前'), body: <>{t('PC やスマホの Bluetooth の一覧に出る名前です。')}<br />{t`英数字で ${NAME_MAX_BYTES} 文字まで（日本語は 5 文字まで）。`}</>, value: name || defaultName, maxLength: NAME_MAX_BYTES, ok: t('名前を変える')});
     if (n === null) return;
     const v = n.trim();
     if (nameBytes(v) > NAME_MAX_BYTES) { setError(t`名前が長すぎます（英数字で ${NAME_MAX_BYTES} 文字、日本語で 5 文字まで）。`); return; }
     setError('');
-    runtime.stage('device', 'radio:name', nameRead, v, () => radio.store.write('name', SOURCE_THIS, v));
+    setName(v === defaultName ? '' : v);
   };
   const host = links?.find(l => l.kind === 'host'), half = links?.find(l => l.kind === 'half');
-  const hostName = host ? (host.profile !== undefined ? profiles.find(p => p.index === host.profile)?.name || t`相手 ${host.profile + 1}` : t('つないでいる相手')) : t('つないでいる相手');
+  const hostName = host?.profile !== undefined ? profiles.find(p => p.index === host.profile)?.name || t`相手 ${host.profile + 1}` : t('つないでいる相手');
+  const showHalf = !!half || hasOther;
   return (
-    <Card title={t('電波')} info={<div className="flex flex-col gap-2">
-      <p>{t('届き具合は、親機が受けている電波の強さです（dBm。0 に近いほど強い）。1 秒ごとに読みます。')}</p>
+    <Card title={t('電波')} aside={t('Bluetooth のつながり')} info={<div className="flex flex-col gap-2">
+      <p>{t('届き具合は、親機が受けている電波の強さです。1 秒ごとに読みます。')}</p>
       <p>{t('送信出力を下げると、電池が少し長持ちします。途切れるときは上げます。')}</p>
     </div>}>
       {error && <p className="text-sm text-accent-text">{error}</p>}
-      <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
-        <Node>{hostName}</Node>
+      {/* The links: left half, right half, the host. */}
+      <div className="flex max-w-[640px] items-center">
+        {showHalf && <><Device kind="half" name={halves.peripheral} /><Wire link={half} /></>}
+        <Device kind="half" name={halves.central} sub={showHalf ? t('親機') : undefined} />
         <Wire link={host} />
-        <Node strong>{halves.central}</Node>
-        {(half || hasOther) && <><Wire link={half} /><Node>{halves.peripheral}</Node></>}
+        <Device kind="host" name={host ? hostName : t('つないでいる相手')} />
       </div>
       {!items ? <Muted>{t('読み込んでいます…')}</Muted> : <>
         {tx !== undefined && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-            <span className="w-28">{t('送信出力')}</span>
-            <Seg value={tx} options={TX_LEVELS.map(v => [v, `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)} dBm`] as [number, string])} onPick={setTx} />
-            <span className="text-help text-muted">{hasOther ? t('左右とも同じにします') : ''}</span>
-          </div>
+          <Section title={t('送信出力')} aside={hasOther ? t('左右とも同じ') : undefined}>
+            <div className="flex max-w-[640px] items-center gap-4">
+              <Waves level={LOW_TO_HIGH.indexOf(tx)} />
+              <Power value={tx} onPick={setTx} />
+            </div>
+            <Advice links={[host, half].filter((l): l is Link => !!l && l.rssi !== undefined)} tx={tx} />
+          </Section>
         )}
         {name !== undefined && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-            <span className="w-28">{t('キーボードの名前')}</span>
-            <span className="font-medium">{name || defaultName}</span>
-            <Btn onClick={() => void rename()}>{t('名前を変える')}</Btn>
-            {name && <Btn onClick={() => runtime.stage('device', 'radio:name', nameRead, '', () => radio.store.write('name', SOURCE_THIS, ''))}>{t`「${defaultName}」に戻す`}</Btn>}
-          </div>
+          <Section title={t('Bluetooth の名前')}>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[15px] font-medium">{name || defaultName}</span>
+              <Tip label={t('名前を変える')}>
+                <button aria-label={t('名前を変える')} onClick={() => void rename()}
+                  className="flex size-7 items-center justify-center rounded-md border border-line text-muted hover:border-text hover:text-text">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M11 2.5l2.5 2.5L5 13.5H2.5V11z" /></svg>
+                </button>
+              </Tip>
+              {name && <button className="link text-xs text-muted" onClick={() => setName('')}>{t`「${defaultName}」に戻す`}</button>}
+            </div>
+            <Muted>{t('PC やスマホの Bluetooth の一覧に出る名前です。USB でつないだときの名前は変わりません。')}<br />
+              {t('前に登録した PC やスマホには、前の名前のまま出ることがあります。そのときは、相手側でキーボードを削除して登録し直します。')}</Muted>
+          </Section>
         )}
-        <Muted>{t('名前を変えても、前に登録した PC やスマホには前の名前のまま出ることがあります。そのときは、相手側でキーボードを削除して登録し直します。')}<br />{t('変更は「キーボードに保存」で保存します。')}</Muted>
+        <Muted>{t('変更は「キーボードに保存」で保存します。')}</Muted>
       </>}
     </Card>
   );
 }
 
-function Node({strong, children}: {strong?: boolean; children: ReactNode}) {
-  return <span className={`flex-none self-center rounded-md border px-3 py-1.5 text-[13px] ${strong ? 'border-text font-medium' : 'border-line'}`}>{children}</span>;
+function Section({title, aside, children}: {title: string; aside?: string; children: ReactNode}) {
+  return (
+    <div className="flex flex-col gap-2.5 border-t border-line pt-3.5">
+      <div className="flex items-baseline gap-2"><span className="text-[13px] font-bold">{title}</span>{aside && <span className="text-help text-muted">{aside}</span>}</div>
+      {children}
+    </div>
+  );
 }
 
-/** A link between two boxes: its bars, how strong in words, and the dBm. */
-function Wire({link}: {link?: Link}) {
-  const level = strength(link?.rssi), weak = level <= 1;
+/** A half (a keyboard) or the host (a computer), drawn so they are told apart. */
+function Device({kind, name, sub}: {kind: 'half' | 'host'; name: string; sub?: string}) {
   return (
-    <span className="flex min-w-0 flex-1 flex-col items-center gap-1 py-1">
-      <span className="flex items-end gap-[3px]" aria-hidden="true">
-        {[0, 1, 2, 3, 4].map(i => (
-          <span key={i} style={{height: 8 + i * 5}} className={`w-[7px] rounded-sm ${link?.rssi === undefined ? 'bg-line' : i <= level ? (weak ? 'bg-[#C9A227]' : 'bg-text') : 'bg-line'}`} />
-        ))}
-      </span>
-      <span className="h-px w-full bg-line max-sm:hidden" />
-      <span className={`text-help ${weak && link?.rssi !== undefined ? 'text-[#9A7A10]' : 'text-muted'}`}>
-        {link?.rssi === undefined ? t('つながっていません') : `${strengthLabel(level)} ・ ${link.rssi} dBm`}
-      </span>
+    <span className={`flex w-[88px] flex-none flex-col items-center gap-1 text-center ${kind === 'host' ? 'text-muted' : ''}`}>
+      {kind === 'half'
+        ? <svg width="50" height="30" viewBox="0 0 54 34" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><rect x="2" y="4" width="50" height="26" rx="4" /><path d="M9 12h6M19 12h6M29 12h6M39 12h6M9 20h6M19 20h6M29 20h6M39 20h6" /></svg>
+        : <svg width="42" height="30" viewBox="0 0 44 34" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><rect x="3" y="3" width="38" height="22" rx="2.5" /><path d="M16 31h12M22 25v6" /></svg>}
+      <span className={`max-w-full truncate text-[12.5px] ${kind === 'half' ? 'font-bold text-text' : 'text-text'}`}>{name}</span>
+      {sub && <span className="-mt-1 text-[10.5px] text-muted">{sub}</span>}
     </span>
   );
+}
+
+/** A link between two devices: small bars over the line, how strong in words under it (the dBm on hover). */
+function Wire({link}: {link?: Link}) {
+  const known = link?.rssi !== undefined, level = strength(link?.rssi), weak = known && level <= 1;
+  return (
+    <span className="mb-5 flex min-w-[56px] flex-1 flex-col items-center gap-1" title={known ? `${link!.rssi} dBm` : undefined}>
+      <span className="flex h-3.5 items-end gap-[2px]" aria-hidden="true">
+        {[1, 2, 3, 4].map(i => (
+          <span key={i} style={{height: 2 + i * 3, ...(known && i <= Math.max(level, 1) && weak ? {background: WEAK} : {})}}
+            className={`w-1 rounded-[1px] ${known && i <= Math.max(level, 1) ? (weak ? '' : 'bg-text') : 'bg-line'}`} />
+        ))}
+      </span>
+      <span className={`w-full border-t-2 ${known ? (weak ? '' : 'border-text') : 'border-dashed border-line'}`} style={weak ? {borderColor: WEAK} : undefined} />
+      <span className="text-[10.5px] whitespace-nowrap" style={{color: weak ? WEAK_TEXT : 'var(--muted)'}}>{known ? strengthLabel(level) : t('つながっていません')}</span>
+    </span>
+  );
+}
+
+/** The power as waves from a dot: more rings the higher it is. */
+function Waves({level}: {level: number}) {
+  return (
+    <svg width="64" height="64" viewBox="0 0 74 74" fill="none" className="flex-none" aria-hidden="true">
+      {[34, 26, 18, 10].map((r, i) => (
+        <circle key={r} cx="37" cy="37" r={r} stroke="currentColor" strokeWidth="1.6"
+          className={3 - i < level ? 'text-text' : 'text-line'} style={{opacity: 3 - i < level ? 1 - (3 - i) * 0.18 : 1}} />
+      ))}
+      <circle cx="37" cy="37" r="3.5" fill="currentColor" className="text-text" />
+    </svg>
+  );
+}
+
+/** The power as a slider of five stops: the battery lasts on the left, it reaches far on the right. */
+function Power({value, onPick}: {value: number; onPick: (v: number) => void}) {
+  const at = LOW_TO_HIGH.indexOf(value);
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+      <div className="flex justify-between text-xs"><span>{t('電池が長持ち')}</span><span>{t('遠くまで届く')}</span></div>
+      <div className="relative mx-2.5 h-6" role="radiogroup" aria-label={t('送信出力')}>
+        <span className="absolute top-[10px] right-0 left-0 h-1 rounded-full bg-line" />
+        <span className="absolute top-[10px] left-0 h-1 rounded-full bg-text" style={{width: `${at * 25}%`}} />
+        {LOW_TO_HIGH.map((v, i) => (
+          <button key={v} role="radio" aria-checked={v === value} aria-label={dbm(v)} onClick={() => onPick(v)}
+            style={{left: `${i * 25}%`}}
+            className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 ${v === value ? 'size-5 border-text bg-text' : `size-3.5 bg-panel hover:border-text ${i <= at ? 'border-text' : 'border-line'}`}`} />
+        ))}
+      </div>
+      <span className="text-help text-muted">{dbm(value)}</span>
+    </div>
+  );
+}
+
+/** What to do with the power, from the weakest link now. */
+function Advice({links, tx}: {links: Link[]; tx: number}) {
+  if (!links.length) return null;
+  const level = Math.min(...links.map(l => strength(l.rssi))), max = Math.max(...TX_LEVELS);
+  const [text, weak] = level <= 1
+    ? [tx < max ? t('つながりが弱めです。右に上げると途切れにくくなります。') : t('つながりが弱めです。このまま（いちばん右）にしておきます。'), true]
+    : level === 2 ? [t('つながりはふつうです。途切れるようなら右に上げます。'), false]
+      : [t('つながりは十分です。電池を長持ちさせたいときは、1 つずつ左に下げて、途切れないか確かめます。'), false];
+  return <p className={`max-w-[640px] rounded-md px-3 py-2 text-xs leading-relaxed ${weak ? '' : 'bg-ground'}`} style={weak ? {background: '#FBF3D6', color: '#6B5200'} : undefined}>{text}</p>;
 }

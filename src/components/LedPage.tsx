@@ -359,14 +359,14 @@ function TryButton({ms, disabled, note, onTry}: {ms: number; disabled?: boolean;
 /** Which color is kept on when several are on at once. */
 const STEADY_ORDER = () => t('ずっと点ける色が重なったときは、Studio のロック解除中 ＞ Caps Lock ＞ 充電中 ＞ 充電完了 ＞ レイヤー の順で、いちばん左の 1 つを出します。');
 
-const COLOR_NAMES = (): Record<number, string> => ({0xff0000: t('赤'), 0x00ff00: t('緑'), 0x0000ff: t('青'), 0xffff00: t('黄'), 0x00ffff: t('水色'), 0xff00ff: t('紫'), 0xffffff: t('白'), 0: t('なし')});
+const COLOR_NAMES = (): Record<number, string> => ({0xff0000: t('赤'), 0x00ff00: t('緑'), 0x0000ff: t('青'), 0xffff00: t('黄'), 0x00ffff: t('水色'), 0xff00ff: t('紫'), 0xffffff: t('白'), 0x4000ff: t('藍'), 0: t('なし')});
 const NONE_BG = 'repeating-linear-gradient(135deg, transparent 0 4px, var(--line) 4px 5px)';
 
 /**
  * A color: the current one as a small button; the choices open from it. On an on/off LED the 8 colors it
  * shows (a color it cannot show is drawn as the LED shows it); on a PWM LED also any color (the browser's picker).
  */
-function Swatch({value, pwm, label, onChange, open: openProp, onOpenChange, trigger, extra}: {
+export function Swatch({value, pwm, label, onChange, open: openProp, onOpenChange, trigger, extra}: {
   value: number; pwm: boolean; label: string; onChange: (v: number) => void;
   /** Opened from elsewhere too (a level from the bar). */ open?: boolean; onOpenChange?: (o: boolean) => void;
   /** Drawn instead of the color button. */ trigger?: (fill: CSSProperties) => ReactNode;

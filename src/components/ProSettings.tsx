@@ -4,6 +4,7 @@ import {useAsk} from './Dialog';
 import {Btn, Card, Muted, Seg} from './SettingsPages';
 import {Pick} from './ui/select';
 import {Switch} from './ui/switch';
+import {Swatch} from './LedPage';
 import type {Runtime} from '../lib/use-runtime';
 import {SOURCE_OTHER, SOURCE_THIS, valueIn, type CustomItem, type CustomStore, type CustomValue} from '../lib/custom-store';
 import {ALKALINE, FADES_MS, FULL_FORGET, FULL_NOW, HALL_DELAYS_MS, NIMH, fullKey} from '../lib/lism-pro';
@@ -37,7 +38,7 @@ export function ProSettings({store, runtime, locked, halves}: {
   /** A setting both halves share: written to each half that has it. */
   const setBoth = (key: string, v: CustomValue) => { for (const s of sources) if (read(key, s) !== undefined) set(key, s, v); };
 
-  const hall = value<boolean>('hall_sleep'), delay = value<number>('hall_delay_ms'), fade = value<number>('hall_fade_ms');
+  const hall = value<boolean>('hall_sleep'), delay = value<number>('hall_delay_ms'), fade = value<number>('hall_fade_ms'), color = value<number>('hall_color');
   const touchOn = value<boolean>('touch_enabled'), touchWake = value<boolean>('touch_wake');
   const full = async (source: number, request: number) => {
     if (request === FULL_NOW && !(await ask.confirm({title: t`${nameOf(source)}の電池を 100% にしますか？`,
@@ -65,6 +66,8 @@ export function ProSettings({store, runtime, locked, halves}: {
               <Pick label={t('LED をふわっと消す')} value={fade} onPick={v => setBoth('hall_fade_ms', v)}
                 options={(FADES_MS.includes(fade) ? FADES_MS : [...FADES_MS, fade].sort((a, b) => a - b)).map(ms => [ms, ms === 0 ? t('消さない') : t`${ms / 1000} 秒`] as const)} />
             </Row>}
+            {color !== undefined && !!fade && <Row title={t('ふわっと消すときの色')}>
+              <Swatch value={color} pwm label={t('ふわっと消すとき')} onChange={v => setBoth('hall_color', v)} /></Row>}
           </>}
         </Rows>
       </Card>
