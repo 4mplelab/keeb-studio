@@ -20,6 +20,8 @@ export interface KeyEditorProps {
   onChange: (binding: ZmkBinding, advance: boolean) => void; onClose: () => void;
   /** Where this panel opens (wide screens): switched from the panel itself, also in 設定. */
   dock?: {value: Dock; onPick: (d: Dock) => void; options?: Dock[]};
+  /** Roles not offered here (an encoder's turn is one press: no hold). */
+  exclude?: RoleId[];
 }
 export type Dock = 'bottom' | 'float' | 'dialog';
 
@@ -46,7 +48,7 @@ function DockSwitch({value, onPick, options = ['bottom', 'float', 'dialog']}: {v
 
 /** 選んだキーの役割 (screen design): the role list, then what the key does on hold and on tap. */
 export function KeyEditor(p: KeyEditorProps) {
-  const role = roleOf(p.binding, p.behaviors), list = availableRoles(p.behaviors);
+  const role = roleOf(p.binding, p.behaviors), list = availableRoles(p.behaviors).filter(r => !p.exclude?.includes(r.id) || r.id === roleOf(p.binding, p.behaviors));
   const pick = (r: RoleId) => {
     if (r === role) return;
     if (r === 'layout') { const b = p.behaviors.find(x => layoutKeyOf(x)); if (b) p.onChange({behaviorId: b.id, param1: 0, param2: 0}, false); return; }

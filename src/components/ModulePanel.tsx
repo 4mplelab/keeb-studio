@@ -2,6 +2,7 @@ import {useEffect, useState, type ReactNode} from 'react';
 import {Pick} from './ui/select';
 import type {SettingsClient, ZmkBehavior, ZmkBinding} from '@4mplelab/keebline-zmk';
 import type {Slot} from '../lib/definitions';
+import {usesOf} from '../lib/modules-view';
 import {layersMask, maskLayers, pointerSetters, type Processor} from '../lib/pointer';
 import type {ModuleSettings} from '../lib/use-module-settings';
 import type {Notation} from '../lib/roles';
@@ -11,7 +12,7 @@ import {t} from '../lib/i18n';
 import {Switch} from './ui/switch';
 
 interface Props {
-  slot: Slot; type: string; typeName: string;
+  slot: Slot; type: string; typeName: string; device: string;
   layer: {index: number; id: number; name: string}; layers: {id: number; name: string}[];
   behaviors: ZmkBehavior[]; notation: Notation; locked: boolean; demo: boolean;
   /** Key bindings of the socket keys go through the keymap editor (saved with the keymap). */
@@ -26,7 +27,10 @@ interface Props {
   onClose: () => void;
 }
 
-type RoleItem = {id: string; icon: string; title: string; desc: string};
+type RoleItem = {id: string; icon: string; title: string; desc: string; when: string};
+
+/** 「…したとき」 for a socket key's role (押す, 押し込み, 上…). */
+const whenOf = (role: string) => ({'押す': t('押したとき'), '押し込み': t('押し込んだとき'), '上': t('上に倒したとき'), '下': t('下に倒したとき'), '左': t('左に倒したとき'), '右': t('右に倒したとき')} as Record<string, string>)[role] ?? t(role);
 
 /**
  * 選んだキーの役割 for a module tile (screen design): what each part of the module does on this layer.
@@ -34,10 +38,10 @@ type RoleItem = {id: string; icon: string; title: string; desc: string};
  */
 export function ModulePanel(p: Props) {
   const encoder = p.type === 'encoder-v' || p.type === 'encoder-h';
-  const keys = Object.entries(p.slot.uses[p.type] ?? {}).map(([pos, role]) => ({id: `key:${pos}`, icon: '●', title: t(role), desc: t('キーと同じように割り当てます')}));
+  const keys: RoleItem[] = usesOf(p.slot, p.type, p.device).map(([pos, role]) => ({id: `key:${pos}`, icon: '●', title: t(role), desc: t('キーと同じように割り当てます'), when: whenOf(role)}));
   const turns: RoleItem[] = !encoder ? [] : p.type === 'encoder-v'
-    ? [{id: 'cw', icon: '↻', title: t('右に回す'), desc: t('時計回り')}, {id: 'ccw', icon: '↺', title: t('左に回す'), desc: t('反時計回り')}]
-    : [{id: 'cw', icon: '↓', title: t('下に回す'), desc: t('手前に転がす')}, {id: 'ccw', icon: '↑', title: t('上に回す'), desc: t('奥に転がす')}];
+    ? [{id: 'cw', icon: '↻', title: t('右に回す'), desc: t('時計回り'), when: t('右に回したとき')}, {id: 'ccw', icon: '↺', title: t('左に回す'), desc: t('反時計回り'), when: t('左に回したとき')}]
+    : [{id: 'cw', icon: '↓', title: t('下に回す'), desc: t('手前に転がす'), when: t('下に回したとき')}, {id: 'ccw', icon: '↑', title: t('上に回す'), desc: t('奥に転がす'), when: t('上に回したとき')}];
   const roles = [...turns, ...keys];
   const [role, setRole] = useState(roles[0]?.id ?? '');
   useEffect(() => setRole(roles[0]?.id ?? ''), [p.slot.id, p.type]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -63,8 +67,8 @@ export function ModulePanel(p: Props) {
             {encoder && <Detents {...p} />}
           </div>
           <div className="flex min-w-0 flex-[999_1_400px] flex-col gap-3.5 rounded-md border border-line bg-panel px-5 py-4">
-            {role.startsWith('key:') ? <SocketKey {...p} position={Number(role.slice(4))} title={roles.find(r => r.id === role)?.title ?? ''} />
-              : role ? <Turn {...p} direction={role as 'cw' | 'ccw'} title={roles.find(r => r.id === role)?.title ?? ''} /> : null}
+            {role.startsWith('key:') ? <SocketKey {...p} position={Number(role.slice(4))} title={roles.find(r => r.id === role)?.when ?? ''} />
+              : role ? <Turn {...p} direction={role as 'cw' | 'ccw'} title={roles.find(r => r.id === role)?.when ?? ''} /> : null}
           </div>
         </div>
       )}
@@ -75,7 +79,7 @@ export function ModulePanel(p: Props) {
 function SocketKey(p: Props & {position: number; title: string}) {
   const b = p.bindingAt(p.position);
   if (!b) return <Muted>{p.demo ? t('デモでは割り当てを変更できません。') : t('割り当てを読み込んでいます…')}</Muted>;
-  return <KeyEditor title={t`${p.title}したとき`} place="" code={p.codeOf(b)} binding={b} behaviors={p.behaviors} layers={p.layers} notation={p.notation} compact
+  return <KeyEditor title={p.title} place="" code={p.codeOf(b)} binding={b} behaviors={p.behaviors} layers={p.layers} notation={p.notation} compact
     onChange={next => p.applyKey(p.position, next)} onClose={p.onClose} />;
 }
 
@@ -106,8 +110,8 @@ function Turn(p: Props & {direction: 'cw' | 'ccw'; title: string}) {
       </div>
     ) : (
       <>
-        <KeyEditor title={t`${p.title}したとき`} place="" code={p.codeOf(own ?? {behaviorId: 0, param1: 0, param2: 0})} binding={own ?? {behaviorId: trans?.id ?? 0, param1: 0, param2: 0}}
-          behaviors={p.behaviors} layers={p.layers} notation={p.notation} compact onChange={b => write(b)} onClose={p.onClose} />
+        <KeyEditor title={p.title} place="" code={p.codeOf(own ?? {behaviorId: 0, param1: 0, param2: 0})} binding={own ?? {behaviorId: trans?.id ?? 0, param1: 0, param2: 0}}
+          exclude={['mod-tap', 'layer-tap', 'tapdance']} behaviors={p.behaviors} layers={p.layers} notation={p.notation} compact onChange={b => write(b)} onClose={p.onClose} />
         <label className="flex flex-wrap items-center gap-2 text-[13px]">{t('1 回の押す長さ')}
           <input type="number" min={0} max={1000} defaultValue={own?.tapMs ?? 0} key={own?.tapMs ?? 0} className="w-[72px] rounded-md border border-line bg-panel px-2 py-1 text-right"
             onBlur={e => { const v = Math.min(1000, Math.max(0, Math.round(Number(e.target.value) || 0))); if (own && v !== own.tapMs) write(own, v); }} /> ms
@@ -121,7 +125,7 @@ function Turn(p: Props & {direction: 'cw' | 'ccw'; title: string}) {
 
 /**
  * How many detents make one turn (4mplelab's runtime-sensor-rotate fork): for every layer, waits for 「保存」.
- * Shown only when the firmware reports it.
+ * Shown only when the firmware reports it (the demo keeps it here).
  */
 function Detents(p: Props) {
   const sensor = p.slot.sensor;
@@ -130,14 +134,15 @@ function Detents(p: Props) {
     if (!p.encoder || p.demo || p.locked || clicks !== undefined) return;
     loadClicks().catch(() => {});
   }, [p.encoder, p.demo, p.locked, clicks, loadClicks]);
-  const value = sensor === undefined ? undefined : clicksOf(sensor);
-  if (p.demo || p.locked || value === undefined || sensor === undefined) return null;
+  const [demoValue, setDemoValue] = useState(1);
+  const value = p.demo ? demoValue : sensor === undefined ? undefined : clicksOf(sensor);
+  if (p.locked || value === undefined || sensor === undefined) return null;
   return (
     <div className="mt-3 flex flex-col gap-1.5 border-t border-line pt-3">
       <span className="text-sm font-medium">{t('回す細かさ')}</span>
       <div className="flex flex-wrap gap-1.5">
         {[1, 2, 3, 4].map(n => (
-          <button key={n} aria-pressed={value === n} onClick={() => setClicks(sensor, n)}
+          <button key={n} aria-pressed={value === n} onClick={() => (p.demo ? setDemoValue(n) : setClicks(sensor, n))}
             className={`rounded-md border px-2.5 py-1 text-[12px] ${value === n ? 'border-text bg-text text-ground' : 'border-line bg-panel hover:border-text'}`}>{t`${n} カチッ`}</button>
         ))}
       </div>

@@ -18,6 +18,7 @@ export function mockSettings(): Record<string, Handler> {
   const processors = [processor(0, 'central'), processor(1, 'periph'),
     processor(2, 'scrl_c', {scaleDivisor: 60, xyToScrollEnabled: true, yInvert: true, activeLayers: 0x80}),
     processor(3, 'scrl_p', {scaleDivisor: 60, xyToScrollEnabled: true, yInvert: true, activeLayers: 0x80})];
+  const clicks = [1, 1]; // detents per trigger (4mplelab's fork)
   const empty = {behaviorId: 0, param1: 0, param2: 0, tapMs: 0};
   const setter = (field: string, key: string) => (r: Record<string, any>) => {
     const p = processors[r.id]; if (!p) return {type: 'error', value: {message: 'no such processor'}};
@@ -181,7 +182,8 @@ export function mockSettings(): Record<string, Handler> {
     },
     cormoran_rsr: request => {
       const [kind, r] = Object.entries(request)[0] as [string, any];
-      if (kind === 'getSensors') return {type: 'getSensors', value: {sensors: [{index: 0, name: 'left'}, {index: 1, name: 'right'}]}};
+      if (kind === 'getSensors') return {type: 'getSensors', value: {sensors: [{index: 0, name: 'left', clicks: clicks[0]}, {index: 1, name: 'right', clicks: clicks[1]}]}};
+      if (kind === 'setSensorClicks') { clicks[r.sensorIndex] = r.clicks; return {type: kind, value: {success: true}}; }
       if (kind === 'getAllLayerBindings') return {type: kind, value: {bindings: Array.from({length: 8}, (_, layer) => ({layer, cwBinding: rotations.get(`${r.sensorIndex}/${layer}`)?.cw ?? empty, ccwBinding: rotations.get(`${r.sensorIndex}/${layer}`)?.ccw ?? empty}))}};
       const key = `${r.sensorIndex}/${r.layer}`, cur = rotations.get(key) ?? {cw: empty, ccw: empty};
       rotations.set(key, kind === 'setLayerCwBinding' ? {...cur, cw: r.binding} : {...cur, ccw: r.binding});

@@ -17,6 +17,24 @@ export function setBallSize(device: string, half: string, mm: number) {
   try { localStorage.setItem(ballKey(device, half), String(mm)); } catch { /* per-viewer convenience */ }
 }
 
+/**
+ * Whether the vertical encoder can be pushed: the board takes either, the one 4mple Lab sells has no push. The firmware
+ * does not know, so each viewer says so per socket (browser only); without it, its push key is not shown.
+ */
+const pushKey = (device: string, half: string) => `encoder-push:${device}:${half}`;
+export const hasPushChoice = (type: string | null) => type === 'encoder-v';
+export function encoderPush(device: string, half: string): boolean {
+  try { return localStorage.getItem(pushKey(device, half)) === '1'; } catch { return false; }
+}
+export function setEncoderPush(device: string, half: string, on: boolean) {
+  try { localStorage.setItem(pushKey(device, half), on ? '1' : '0'); } catch { /* per-viewer convenience */ }
+}
+/** The socket keys a module uses (position → role), less the push of an encoder that has none. */
+export function usesOf(slot: Slot, type: string, device: string): [number, string][] {
+  const all = Object.entries(slot.uses[type] ?? {}).map(([p, role]) => [Number(p), role] as [number, string]);
+  return hasPushChoice(type) && !encoderPush(device, slot.half) ? all.filter(([, role]) => role !== '押し込み') : all;
+}
+
 const modulesOf = (definition: KeyboardDefinition | undefined): ModuleType[] => definition?.modules ?? [];
 export const typeOfMode = (definition: KeyboardDefinition | undefined, mode: number | undefined) => modulesOf(definition).find(m => m.zeroshiftMode === mode)?.type ?? null;
 export const moduleName = (definition: KeyboardDefinition | undefined, type: string | null) => t(modulesOf(definition).find(m => m.type === type)?.name ?? '不明');
@@ -32,7 +50,7 @@ export function socketView(definition: KeyboardDefinition | undefined, keys: Key
   if (!definition) return {hidden, roles, tiles, grow, decorations: [] as Decoration[]};
   for (const {slot, type} of sockets) {
     if (!type) continue;
-    for (const [p, role] of Object.entries(slot.uses[type] ?? {})) roles.set(Number(p), `${t(slot.label)}・${t(role)}`);
+    for (const [p, role] of usesOf(slot, type, device)) roles.set(p, `${t(slot.label)}・${t(role)}`);
     if (!keys[slot.position]) continue;
     // A key switch module is just a key: its key stays as it is, drawn like the others (no tile).
     for (const p of slot.positions) if (!(type === 'switch' && p === slot.position)) hidden.add(p);

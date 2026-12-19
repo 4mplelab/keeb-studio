@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import type {KeyboardDefinition} from '../lib/definitions';
-import {ballModule, ballSize, moduleName as nameOf, setBallSize, type SocketState} from '../lib/modules-view';
+import {ballModule, ballSize, encoderPush, hasPushChoice, moduleName as nameOf, setBallSize, setEncoderPush, type SocketState} from '../lib/modules-view';
+import {Switch} from './ui/switch';
 import type {ModuleChanges} from '../lib/use-module-changes';
 import {ModuleIcon} from './ModuleIcon';
 import {t} from '../lib/i18n';
@@ -85,8 +86,16 @@ export function ModulePage(p: Props) {
                 <Detail>
                   <span className="flex flex-col gap-1.5 text-[13px]">
                     <span>{picked === 'encoder-v' ? t('↻　右に回す ・ ↺　左に回す') : t('↑　上に回す ・ ↓　下に回す')}</span>
-                    <span>{t('●　押し込む')}</span>
+                    {(!hasPushChoice(picked) || encoderPush(p.device, s.slot.half)) && <span>{t('●　押し込む')}</span>}
                   </span>
+                  {hasPushChoice(picked) && <>
+                    <label className="flex items-center justify-between gap-4 border-t border-line pt-3 text-sm">
+                      <span className="flex flex-col gap-0.5"><span className="font-medium">{t('押し込みのあるエンコーダー')}</span>
+                        <span className="text-help text-muted">{t('4mple Lab で頒布しているエンコーダーは、押し込みがありません。')}</span></span>
+                      <Switch checked={encoderPush(p.device, s.slot.half)} onCheckedChange={on => { setEncoderPush(p.device, s.slot.half, on); setBall(v => v + 1); p.onBallChange(); }} />
+                    </label>
+                    <span className="text-help leading-relaxed text-muted">{t('押し込みのあるものを付けたときだけオンにします。オフのときは、キーマップに押し込みを出しません。')}<br />{t('FW の設定は変わりません（このブラウザに保存）。')}</span>
+                  </>}
                 </Detail>
               )}
               {choice[s.slot.id] && choice[s.slot.id] !== s.savedType && (

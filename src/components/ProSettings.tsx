@@ -9,8 +9,8 @@ import {SOURCE_OTHER, SOURCE_THIS, valueIn, type CustomItem, type CustomStore, t
 import {ALKALINE, FADES_MS, FULL_FORGET, FULL_NOW, HALL_DELAYS_MS, NIMH, fullKey} from '../lib/lism-pro';
 
 /**
- * LisM Pro's own settings on the 本体 page (zmk-config-LisMPro, "simplelab__lism_pro"): the case magnet, the side touch
- * keys and the AAAA battery. Settings both halves share are written to both; they wait for 「キーボードに保存」. Taking
+ * LisM Pro's own settings on the 本体 page (zmk-config-LisMPro, "simplelab__lism_pro"): the case magnet (背面を合わせて切る), the side
+ * touch keys and the AAAA (単 6) battery. Settings both halves share are written to both; they wait for 「キーボードに保存」. Taking
  * the battery's 100 % is done at once (the firmware reads the voltage then).
  */
 export function ProSettings({store, runtime, locked, halves}: {
@@ -53,11 +53,11 @@ export function ProSettings({store, runtime, locked, halves}: {
   return <>
     {error && <p className="text-sm text-accent-text">{error}</p>}
     {hall !== undefined && (
-      <Card title={t('ケースの磁石で切る')} info={<p>{t('ケースにしまうと、磁石に反応して電源を切ります。ケースから出すと起動します。')}<br />{t('USB につないでいる間は切りません。')}</p>}>
+      <Card title={t('背面を合わせて切る')} info={<p>{t('左右の背面を合わせると、電源を切ります。離すと起動します。')}<br />{t('USB につないでいる間は切りません。')}</p>}>
         <Rows>
           <Row title={t('使う')}><Switch checked={hall} onCheckedChange={on => setBoth('hall_sleep', on)} /></Row>
           {hall && <>
-            {delay !== undefined && <Row title={t('切るまでの時間')} sub={t('磁石に近づいてから')}>
+            {delay !== undefined && <Row title={t('切るまでの時間')} sub={t('背面を合わせてから')}>
               <Pick label={t('切るまでの時間')} value={delay} onPick={v => setBoth('hall_delay_ms', v)}
                 options={(HALL_DELAYS_MS.includes(delay) ? HALL_DELAYS_MS : [...HALL_DELAYS_MS, delay].sort((a, b) => a - b)).map(ms => [ms, t`${ms / 1000} 秒`] as const)} />
             </Row>}
@@ -80,7 +80,7 @@ export function ProSettings({store, runtime, locked, halves}: {
       </Card>
     )}
     {read('battery_type') !== undefined && (
-      <Card title={t('単 4 電池')} info={<p>{t('電池の種類で、残量の目安の出し方が変わります。')}<br />{t('残量が実際とずれるときは、満タンの電池を入れて「100% にする」を押します。')}</p>}>
+      <Card title={t('単 6 電池')} info={<p>{t('電池の種類で、残量の目安の出し方が変わります。')}<br />{t('残量が実際とずれるときは、満タンの電池を入れて「100% にする」を押します。')}</p>}>
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-5 gap-y-3 text-sm">
           {sources.map(source => {
             const type = value<number>('battery_type', source) ?? NIMH, mv = read<number>(fullKey(read<number>('battery_type', source) ?? NIMH), source) ?? 0;

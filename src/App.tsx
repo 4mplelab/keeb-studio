@@ -656,7 +656,7 @@ export function App() {
         <div className={`flex flex-col gap-4 ${pinned ? 'min-h-[240px] flex-1 overflow-y-auto pb-6' : ''}`}>
           {openSocket && (
             <section className="flex flex-col gap-4 surface rounded-lg border border-line bg-panel px-4 py-5 sm:px-7 sm:py-6">
-              <ModulePanel slot={openSocket.slot} type={openSocket.type!} typeName={moduleName(definition, openSocket.type)}
+              <ModulePanel slot={openSocket.slot} type={openSocket.type!} device={snapshot.deviceName ?? ''} key={`${openSocket.slot.id}:${ballVersion}`} typeName={moduleName(definition, openSocket.type)}
                 layer={{index: layer, id: layerId, name: snapshot.layers[layer]?.name ?? ''}} layers={edit.layers} behaviors={edit.behaviors} notation={notation}
                 locked={status?.state === 'locked'} demo={!!snapshot.demo}
                 bindingAt={p => (edit.ready ? edit.bindingAt(layerId, p) : undefined)} applyKey={(p, b) => void edit.apply(layerId, p, b)} codeOf={b => zmkCode(b, edit.behaviors, layerNo)}

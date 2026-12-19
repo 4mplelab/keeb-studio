@@ -26,10 +26,10 @@ const KNOWN: Record<string, Meta> = {
     {param1: [{name: 'Clear', constant: 0}, {name: 'Next', constant: 1}, {name: 'Previous', constant: 2}, {name: 'Clear All', constant: 4}], param2: []},
     {param1: [{name: 'Select', constant: 3}, {name: 'Disconnect', constant: 5}], param2: [{name: 'Profile', range: {min: 0, max: 4}}]},
   ]},
-  // A hold-tap reports its hold behavior's first choices as param1 and its tap behavior's as param2 (here &none).
-  bt_hold: {displayName: 'BT Hold', metadata: [{param1: [{name: 'Clear', constant: 0}, {name: 'Next', constant: 1}, {name: 'Previous', constant: 2}, {name: 'Clear All', constant: 4}], param2: []}]},
   mt: {displayName: 'Mod-Tap', metadata: [{param1: hid, param2: hid}]},
   msc: {displayName: 'Mouse Scroll', metadata: [{param1: [{name: 'Scroll', range: {min: 0, max: 0xffffffff}}], param2: []}]},
+  // A hold-tap reports its hold behavior's first choices as param1 and its tap behavior's as param2 (here &none).
+  bt_hold: {displayName: 'BT Hold', metadata: [{param1: [{name: 'Clear', constant: 0}, {name: 'Next', constant: 1}, {name: 'Previous', constant: 2}, {name: 'Clear All', constant: 4}], param2: []}]},
   studio_unlock: {displayName: 'Studio Unlock', metadata: []},
   rmacro: {displayName: 'Runtime Macro', metadata: [{param1: [{name: 'Slot', range: {min: 0, max: 7}}], param2: []}]},
   rtd: {displayName: 'runtime_tapdance', metadata: [{param1: [{name: 'ID', range: {min: 0, max: 15}}], param2: []}]},
