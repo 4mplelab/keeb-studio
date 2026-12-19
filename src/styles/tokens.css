@@ -5,11 +5,12 @@
   --ground: #F0F0F0; --panel: #FAFAFA; --text: #222222; --muted: #6B6B6B;
   --line: #DADADA; --accent: #9A0000; --accent-text: #9A0000;
   --key-fill: #FFFFFF; --key-stroke: #C8C8C8;
-  /* The hold label's colour on keys (設定 → 長押しの文字). --hold-text picks one; blue by default. */
-  --hold-blue: #1F6FB2; --hold-red: #9A0000; --hold-green: #2E7D32; --hold-orange: #B45309;
-  --hold-text: var(--hold-blue);
-  /* Macros and tap dances (the ▶ / ⋯ marks on keys, the legend, the key editor): the same in light and dark. */
-  --kind-text: #C27A12;
+  /* The legend's colours (設定 → 凡例の色): each item picks one of these, or a colour of its own (set on <html>). */
+  --legend-blue: #1F6FB2; --legend-red: #9A0000; --legend-green: #2E7D32; --legend-orange: #B45309;
+  --legend-yellow: #C27A12; --legend-purple: #5B4BB7; --legend-teal: #2B8FA3;
+  /* Hold labels, combos, the ▶ / ⋯ marks of macros and tap dances, the frame of side touch keys. */
+  --hold-text: var(--legend-blue); --combo-text: var(--legend-purple);
+  --macro-text: var(--legend-yellow); --tapdance-text: var(--legend-yellow); --outside-text: var(--legend-teal);
   /* A state that is on (the header's JIS, a key the Ctrl swap changes): blue, since red reads as an error. */
   --state-on: #2F6FD6;
   /* Depth: a faint light at the top of the page; cards with a thin top highlight and soft layered shadows. */
@@ -23,7 +24,7 @@
     --ground: #181818; --panel: #222222; --text: #E8E8E8; --muted: #9A9A9A;
     --line: #383838; --accent: #9A0000; --accent-text: #E87979;
     --key-fill: #2C2C2C; --key-stroke: #4A4A4A;
-    --hold-blue: #8ECFFF; --hold-red: #E87979; --hold-green: #8FD694; --hold-orange: #FFC880;
+    --legend-blue: #8ECFFF; --legend-red: #E87979; --legend-green: #8FD694; --legend-orange: #FFC880; --legend-purple: #A89BF0;
     --state-on: #7FB2FF;
     --ground-hi: #222222;
     --surface-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px -16px rgba(0, 0, 0, 0.6);
@@ -34,7 +35,7 @@
   --ground: #181818; --panel: #222222; --text: #E8E8E8; --muted: #9A9A9A;
   --line: #383838; --accent: #9A0000; --accent-text: #E87979;
   --key-fill: #2C2C2C; --key-stroke: #4A4A4A;
-  --hold-blue: #8ECFFF; --hold-red: #E87979; --hold-green: #8FD694; --hold-orange: #FFC880;
+  --legend-blue: #8ECFFF; --legend-red: #E87979; --legend-green: #8FD694; --legend-orange: #FFC880; --legend-purple: #A89BF0;
     --state-on: #7FB2FF;
   --ground-hi: #222222;
   --surface-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px -16px rgba(0, 0, 0, 0.6);
@@ -143,13 +144,11 @@ input[type="range"]:hover::-webkit-slider-thumb, input[type="range"]:active::-we
 
 /* Combos of keys apart (KeymapView): a tinted tag with a dashed edge; all of a combo's tags (and a label between keys) filled and its keys
  * framed while one is pointed at. */
-.combo-tag rect { fill: color-mix(in srgb, #5B4BB7 16%, var(--panel)); stroke: #5B4BB7; stroke-width: 1.5; stroke-dasharray: 4 2.5; transition: fill .15s; }
-.combo-tag text { fill: #5B4BB7; transition: fill .15s; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .combo-tag text { fill: #A89BF0; } }
-:root[data-theme="dark"] .combo-tag text { fill: #A89BF0; }
-:root .combo-tag.combo-hot rect { fill: #5B4BB7; stroke-dasharray: none; }
-:root:root .combo-tag.combo-hot text { fill: #fff; }
-:root .combo-mark.combo-hot rect { fill: #5B4BB7; }
-:root:root .combo-mark.combo-hot text { fill: #fff; }
-.combo-ring { fill: none; stroke: #5B4BB7; stroke-width: 3.5; opacity: 0; transition: opacity .15s; }
+.combo-tag rect { fill: color-mix(in srgb, var(--combo-text) 16%, var(--panel)); stroke: var(--combo-text); stroke-width: 1.5; stroke-dasharray: 4 2.5; transition: fill .15s; }
+.combo-tag text { fill: var(--combo-text); transition: fill .15s; }
+:root .combo-tag.combo-hot rect { fill: var(--combo-text); stroke-dasharray: none; }
+:root:root .combo-tag.combo-hot text { fill: var(--panel); }
+:root .combo-mark.combo-hot rect { fill: var(--combo-text); }
+:root:root .combo-mark.combo-hot text { fill: var(--panel); }
+.combo-ring { fill: none; stroke: var(--combo-text); stroke-width: 3.5; opacity: 0; transition: opacity .15s; }
 .combo-ring.combo-hot { opacity: 1; }

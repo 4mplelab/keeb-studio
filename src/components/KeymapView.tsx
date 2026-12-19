@@ -38,7 +38,7 @@ export interface Tile {id: string; position: number; label: string; icon: string
   /** Drawn faint and not clickable (its module is not there: no trackpad settings on the keyboard). */ disabled?: boolean}
 /** The box the keyboard is drawn in: the same size and place on every page that shows it (keymap, combos, macros). */
 /** The frame of keys outside the case (side touch), also used by the legend under the keymap. */
-export const OUTSIDE_COLOR = '#2B8FA3';
+export const OUTSIDE_COLOR = 'var(--outside-text)'; // 設定 → 凡例の色
 /** A key whose behavior the firmware does not have: amber (a warning, not an error). */
 const UNKNOWN_COLOR = '#D9930D';
 export const KEYBOARD_AREA = 'mx-auto w-full max-w-[var(--keyboard-width,1120px)] px-2 py-3'; // size: 外見 → キーボードの大きさ
@@ -194,14 +194,14 @@ export function KeymapView({snapshot, layer, hidden, selected, decorations, onSe
 const NS = 'http://www.w3.org/2000/svg';
 const CASE_MARGIN = 22;
 
-/** A combo's output as a small purple label at the middle of its keys. */
+/** A combo's output as a small label (in the combo colour) at the middle of its keys. */
 function comboMark(keys: Key[], label: string, fill: string, id: number): SVGGElement {
   const cx = keys.reduce((s, k) => s + k.x + k.width / 2, 0) / keys.length, cy = keys.reduce((s, k) => s + k.y + k.height / 2, 0) / keys.length;
   const w = Math.max(30, 12 + label.length * 13), g = document.createElementNS(NS, 'g');
   const r = document.createElementNS(NS, 'rect');
-  Object.entries({x: cx - w / 2, y: cy - 15, width: w, height: 30, rx: 7, fill, stroke: '#5B4BB7', 'stroke-width': 2.5}).forEach(([k, v]) => r.setAttribute(k, String(v)));
+  Object.entries({x: cx - w / 2, y: cy - 15, width: w, height: 30, rx: 7, fill, stroke: 'var(--combo-text)', 'stroke-width': 2.5}).forEach(([k, v]) => r.setAttribute(k, String(v)));
   const text = document.createElementNS(NS, 'text');
-  Object.entries({x: cx, y: cy + 6, 'text-anchor': 'middle', 'font-size': 17, 'font-weight': 700, fill: '#5B4BB7'}).forEach(([k, v]) => text.setAttribute(k, String(v)));
+  Object.entries({x: cx, y: cy + 6, 'text-anchor': 'middle', 'font-size': 17, 'font-weight': 700, fill: 'var(--combo-text)'}).forEach(([k, v]) => text.setAttribute(k, String(v)));
   text.textContent = label;
   g.append(r, text); g.style.pointerEvents = 'none';
   g.dataset.comboTag = String(id); g.classList.add('combo-mark');
@@ -210,11 +210,12 @@ function comboMark(keys: Key[], label: string, fill: string, id: number): SVGGEl
 
 /** The marks of keys that run a macro or a tap dance, also used by the legend under the keymap. */
 export const KIND_MARK = {macro: '▶', tapdance: '⋯'} as const;
-export const KIND_COLOR = '#C27A12';
+/** Their colours (設定 → 凡例の色). */
+export const KIND_COLOR = {macro: 'var(--macro-text)', tapdance: 'var(--tapdance-text)'} as const;
 
 function kindMark(key: Key, kind: 'macro' | 'tapdance', padding: number): SVGTextElement {
   const t = document.createElementNS(NS, 'text');
-  Object.entries({x: key.x + padding + 9, y: key.y + padding + 19, 'font-size': kind === 'macro' ? 16 : 24, 'font-weight': 700, fill: KIND_COLOR,
+  Object.entries({x: key.x + padding + 9, y: key.y + padding + 19, 'font-size': kind === 'macro' ? 16 : 24, 'font-weight': 700, fill: KIND_COLOR[kind],
     transform: `rotate(${key.r / 100} ${key.rx} ${key.ry})`}).forEach(([k, v]) => t.setAttribute(k, String(v)));
   t.textContent = KIND_MARK[kind]; t.style.pointerEvents = 'none';
   return t;

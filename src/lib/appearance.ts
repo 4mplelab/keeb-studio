@@ -7,13 +7,35 @@ import type {Os} from './os.ts';
  * os 'auto': the OS of the connection the keyboard is on (detected by the keyboard), else this computer's.
  * motion 'os': less motion when the OS asks for it (Mac: 視差効果を減らす); 'reduce' / 'full' decide here instead.
  */
-export interface Appearance {theme: 'light' | 'dark' | 'os'; layout: 'us' | 'jis'; size: KeyboardSize; os: Os | 'auto'; motion: Motion; hold: HoldColor}
-/** The colour of the hold label on keys (the layer of &lt, the modifier of &mt). */
-export type HoldColor = 'blue' | 'red' | 'green' | 'orange';
-export const holdColors: [HoldColor, string][] = [['blue', t('青')], ['red', t('赤')], ['green', t('緑')], ['orange', t('オレンジ')]];
-/** Sets --hold-text (read by the key drawing and the keymap legend) and redraws the keyboards. */
-export function applyHold(hold: HoldColor) {
-  document.documentElement.style.setProperty('--hold-text', `var(--hold-${holdColors.some(([c]) => c === hold) ? hold : 'blue'})`);
+export interface Appearance {theme: 'light' | 'dark' | 'os'; layout: 'us' | 'jis'; size: KeyboardSize; os: Os | 'auto'; motion: Motion;
+  /** The hold label's colour as saved before 凡例の色 (kept so it is read once more). */ hold?: LegendColor;
+  legend?: Partial<Record<LegendItem, LegendColor>>}
+
+/**
+ * 凡例の色: what the keymap marks in colour (the hold label of &lt / &mt, combos, the ▶ / ⋯ of macros and tap
+ * dances, the frame of side touch keys). Each is one of the app's colours (lighter in dark) or a colour of its own.
+ */
+export type LegendItem = 'hold' | 'combo' | 'macro' | 'tapdance' | 'outside';
+/** A colour of the app ('blue'…, --legend-blue…) or '#rrggbb'. */
+export type LegendColor = string;
+export const legendColors: [string, string][] = [['blue', t('青')], ['red', t('赤')], ['green', t('緑')], ['orange', t('オレンジ')], ['yellow', t('山吹')], ['purple', t('紫')], ['teal', t('青緑')]];
+export const legendDefaults: Record<LegendItem, string> = {hold: 'blue', combo: 'purple', macro: 'yellow', tapdance: 'yellow', outside: 'teal'};
+const legendVar: Record<LegendItem, string> = {hold: '--hold-text', combo: '--combo-text', macro: '--macro-text', tapdance: '--tapdance-text', outside: '--outside-text'};
+const isHex = (c: string) => /^#[0-9a-f]{6}$/i.test(c);
+/** The colour an item has: the saved one (the old hold setting too), else the app's. */
+export const legendOf = (look: Appearance, item: LegendItem): LegendColor => {
+  const c = look.legend?.[item] ?? (item === 'hold' ? look.hold : undefined);
+  return c && (isHex(c) || legendColors.some(([id]) => id === c)) ? c : legendDefaults[item];
+};
+/** The name of an app colour (青…), or undefined for a colour of its own. */
+export const legendName = (c: LegendColor) => legendColors.find(([id]) => id === c)?.[1];
+/** Sets the legend's colours on <html> (read by the key drawing, the legend and the key editor) and redraws the keyboards. */
+export function applyLegend(look: Appearance) {
+  const root = document.documentElement.style;
+  for (const item of Object.keys(legendVar) as LegendItem[]) {
+    const c = legendOf(look, item);
+    root.setProperty(legendVar[item], isHex(c) ? c : `var(--legend-${c})`);
+  }
   window.dispatchEvent(new Event('theme-change'));
 }
 export type Motion = 'os' | 'reduce' | 'full';
@@ -64,12 +86,12 @@ export function lessMotion(): boolean {
 }
 
 export function useAppearance(device: string) {
-  const [look, setLook] = useState<Appearance>(() => read(KEY, {theme: 'os', layout: 'us', size: 'm', os: 'auto', motion: 'os', hold: 'blue'} as Appearance));
+  const [look, setLook] = useState<Appearance>(() => read(KEY, {theme: 'os', layout: 'us', size: 'm', os: 'auto', motion: 'os'} as Appearance));
   const [colors, setColors] = useState<KeyboardColors>({});
   useEffect(() => applyTheme(look.theme), [look.theme]);
   useEffect(() => applySize(look.size), [look.size]);
   useEffect(() => applyMotion(look.motion), [look.motion]);
-  useEffect(() => applyHold(look.hold), [look.hold]);
+  useEffect(() => applyLegend(look), [look.legend, look.hold]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => setColors(device ? read(colorsKey(device), {}) : {}), [device]);
   const update = useCallback((next: Partial<Appearance>) => setLook(l => { const v = {...l, ...next}; write(KEY, v); return v; }), []);
   const paint = useCallback((next: KeyboardColors) => setColors(c => { const v = {...c, ...next}; if (device) write(colorsKey(device), v); return v; }), [device]);

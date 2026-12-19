@@ -6,12 +6,12 @@ import type {CSSProperties} from 'react';
  *   - keys you pick: key caps (a 1px edge and a 2px drop below; the chosen key filled, its drop too)
  *   - values in the summary that you press to choose what to change: flat frames (no drop), the chosen one filled
  *   - kinds: tiles with a picture, no background or frame until hovered; the chosen one framed
- * Colour: only hold (設定 → 長押しの文字, --hold-text) and macros / tap dances (--kind-text). The rest stays monotone.
+ * Colour: only hold, macros and tap dances, in their colours of 設定 → 凡例の色 (--hold-text…). The rest stays monotone.
  */
-export type Tone = 'text' | 'hold' | 'macro';
+export type Tone = 'text' | 'hold' | 'macro' | 'tapdance';
 
 /** The tone's colour, and a faint tint of it on the panel (the chosen value's ground). */
-export const toneColor = (tone: Tone) => tone === 'hold' ? 'var(--hold-text)' : tone === 'macro' ? 'var(--kind-text)' : 'var(--text)';
+export const toneColor = (tone: Tone) => tone === 'text' ? 'var(--text)' : `var(--${tone}-text)`;
 export const toneTint = (tone: Tone) => `color-mix(in srgb, ${toneColor(tone)} 12%, var(--panel))`;
 
 /** A key cap button's look: `on` fills it (with the text colour, or a tint of the hold colour for a modifier on hold). */

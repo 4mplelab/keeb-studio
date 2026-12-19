@@ -11,8 +11,8 @@ export const isChangelogPath = () => location.pathname.replace(import.meta.env.B
 const KINDS: Record<ChangeKind, {label: string; className: string}> = {
   // 追加 blue, 変更 orange, 修正 green (never red: red is for errors).
   add: {label: t('追加'), className: 'bg-state-on/10 text-state-on'},
-  change: {label: t('変更'), className: 'bg-[color-mix(in_srgb,var(--hold-orange)_12%,transparent)] text-[var(--hold-orange)]'},
-  fix: {label: t('修正'), className: 'bg-[color-mix(in_srgb,var(--hold-green)_12%,transparent)] text-[var(--hold-green)]'},
+  change: {label: t('変更'), className: 'bg-[color-mix(in_srgb,var(--legend-orange)_12%,transparent)] text-[var(--legend-orange)]'},
+  fix: {label: t('修正'), className: 'bg-[color-mix(in_srgb,var(--legend-green)_12%,transparent)] text-[var(--legend-green)]'},
 };
 
 /** The release notes (BASE/changelog), opened in a new tab from the start screen's footer and 設定. */

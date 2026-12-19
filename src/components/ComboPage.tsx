@@ -669,7 +669,7 @@ function Row({on, add, disabled, onClick, children}: {on?: boolean; add?: boolea
   );
 }
 function Cap({accent, children}: {accent?: boolean; children: ReactNode}) {
-  return <span className={`inline-flex h-7 min-w-7 items-center justify-center rounded border px-1.5 text-[13px] font-medium ${accent ? 'border-[#5B4BB7] text-[#5B4BB7]' : 'border-line bg-panel'}`}>{children}</span>;
+  return <span className={`inline-flex h-7 min-w-7 items-center justify-center rounded border px-1.5 text-[13px] font-medium ${accent ? 'border-[var(--combo-text)] text-[var(--combo-text)]' : 'border-line bg-panel'}`}>{children}</span>;
 }
 function Pill({on, add, onClick, children}: {on?: boolean; add?: boolean; onClick: () => void; children: ReactNode}) {
   return <button onClick={onClick} className={`rounded-full border px-3 py-1 text-xs ${on ? 'border-text bg-text text-ground' : `border-line bg-panel hover:border-text ${add ? 'add' : ''}`}`}>{children}</button>;

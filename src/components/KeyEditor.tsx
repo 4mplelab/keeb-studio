@@ -56,7 +56,7 @@ function DockSwitch({value, onPick, options = ['bottom', 'float', 'dialog']}: {v
 }
 
 /** The colour of a role's icon: hold roles in the hold colour, macros and tap dances in theirs. */
-const roleTone = (id: RoleId): Tone => id === 'mod-tap' || id === 'layer-tap' ? 'hold' : id === 'macro' || id === 'tapdance' ? 'macro' : 'text';
+const roleTone = (id: RoleId): Tone => id === 'mod-tap' || id === 'layer-tap' ? 'hold' : id === 'macro' || id === 'tapdance' ? id : 'text';
 
 /** One role: its icon, name and what it does (the list, and the drop-down of a narrow panel). */
 function RoleRow({r, on, easy}: {r: Role; on: boolean; easy: boolean}) {
@@ -302,16 +302,16 @@ function Detail(p: KeyEditorProps & {role: RoleId}) {
         </div>
       );
       return body(
-        name !== undefined && summary([{pre: t('押すと'), value: `${what}「${name}」`, tone: 'macro'}], KIND_MARK[kind], undefined, 'macro'),
+        name !== undefined && summary([{pre: t('押すと'), value: `${what}「${name}」`, tone: kind}], KIND_MARK[kind], undefined, kind),
         list.length ? (
           <div key="list" className="flex flex-col gap-3">
-            <Sec tone="macro">{t`実行する${what}`}</Sec>
+            <Sec tone={kind}>{t`実行する${what}`}</Sec>
             <div className="flex flex-wrap gap-2">
               {list.map(([n, label]) => { const on = b.param1 === n; return (
                 <button key={n} aria-pressed={on} onClick={() => set({...b, param1: n, param2: 0}, true)}
                   className={`flex min-h-12 items-center gap-2.5 rounded-[11px] bg-[var(--key-fill)] py-2.5 pr-3.5 pl-2.5 ${on ? 'border-2' : 'border border-line hover:border-muted'}`}
-                  style={on ? {borderColor: toneColor('macro')} : undefined}>
-                  <span className="flex size-7 items-center justify-center rounded-lg text-[11px]" style={{background: toneTint('macro'), color: toneColor('macro')}}>{KIND_MARK[kind]}</span>
+                  style={on ? {borderColor: toneColor(kind)} : undefined}>
+                  <span className="flex size-7 items-center justify-center rounded-lg text-[11px]" style={{background: toneTint(kind), color: toneColor(kind)}}>{KIND_MARK[kind]}</span>
                   <b className="text-[13px] font-semibold">{easy ? label : `${n} ${label}`}</b>
                 </button>
               ); })}

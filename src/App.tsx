@@ -36,7 +36,7 @@ import {BackupPage} from './components/BackupPage';
 import {PresetMenu} from './components/PresetMenu';
 import {KeyboardPicture} from './components/KeyboardPicture';
 import {ExternalIcon} from './components/ExternalIcon';
-import {holdColors, useAppearance, type Appearance} from './lib/appearance';
+import {legendName, legendOf, useAppearance, type Appearance} from './lib/appearance';
 import {isOutdated, latestRelease, readBuild, watchBattery} from './lib/device';
 import {useRuntime} from './lib/use-runtime';
 import {definitionAt, go, keyboardPath, readRoute, type Page} from './lib/route';
@@ -643,9 +643,9 @@ export function App() {
           {/* Legend and the trial input, on one line. */}
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-line pt-2.5 text-help text-muted">
             <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <span><span className="font-medium" style={{color: 'var(--hold-text)'}}>{t`${holdColors.find(([c]) => c === appearance.look.hold)?.[1] ?? t('青')}字`}</span>{easy ? t('：長押ししたとき') : t('：hold')}</span>
-              {<span className="flex items-center gap-1.5"><span className="rounded border-2 border-[#5B4BB7] px-1 text-[11px] font-bold text-[#5B4BB7]">(</span>{t('コンボ')}</span>}
-              {(['macro', 'tapdance'] as const).map(k => <span key={k} className="flex items-center gap-1.5"><span className="font-bold" style={{color: KIND_COLOR}}>{KIND_MARK[k]}</span>{k === 'macro' ? t('マクロ') : t('タップダンス')}</span>)}
+              <span><span className="font-medium" style={{color: 'var(--hold-text)'}}>{(n => n ? t`${n}字` : t('この色の字'))(legendName(legendOf(appearance.look, 'hold')))}</span>{easy ? t('：長押ししたとき') : t('：hold')}</span>
+              {<span className="flex items-center gap-1.5"><span className="rounded border-2 border-[var(--combo-text)] px-1 text-[11px] font-bold text-[var(--combo-text)]">(</span>{t('コンボ')}</span>}
+              {(['macro', 'tapdance'] as const).map(k => <span key={k} className="flex items-center gap-1.5"><span className="font-bold" style={{color: KIND_COLOR[k]}}>{KIND_MARK[k]}</span>{k === 'macro' ? t('マクロ') : t('タップダンス')}</span>)}
               {outside.size > 0 && <span className="flex items-center gap-1.5"><span className="inline-block h-[14px] w-[7px] rounded-sm border-2" style={{borderColor: OUTSIDE_COLOR}} />{t('側面のタッチ')}</span>}
             </span>
             <input aria-label={t('試し打ち')} placeholder={t('試し打ち：ここに打って確かめる')} className="w-60 rounded-md border border-line bg-ground px-3 py-1.5 text-[13px] text-text" />

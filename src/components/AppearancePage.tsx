@@ -1,8 +1,8 @@
 import {useState, type ReactNode} from 'react';
 import type {Snapshot} from '@4mplelab/keebline';
-import {defaultColors, holdColors, type Appearance, type KeyboardColors} from '../lib/appearance';
+import {defaultColors, legendColors, legendOf, type Appearance, type KeyboardColors, type LegendItem} from '../lib/appearance';
 import type {Notation} from '../lib/roles';
-import {KeymapView, type Tile} from './KeymapView';
+import {KIND_MARK, KeymapView, type Tile} from './KeymapView';
 import {Card, Choice, Page} from './SettingsPages';
 import type {Dock} from './KeyEditor';
 import {lang, setLang, t} from '../lib/i18n';
@@ -36,14 +36,10 @@ export function AppearancePage(p: Props) {
         </div>
         <Swatches title={t('ケース')} list={cases} value={p.colors.case} onPick={c => p.onColors({case: c})} />
         <Swatches title={t('キーキャップ')} list={caps} value={p.colors.caps} onPick={c => p.onColors({caps: c})} />
-        {/* The label above a key's letter when holding it does something else (&lt's layer, &mt's modifier). */}
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          <Label info={t('長押ししたときの動作（レイヤーや修飾キー）を、キーの上に表示する文字の色です。')}>{t('長押しの文字')}</Label>
-          <Choice label={t('長押しの文字')} value={p.look.hold ?? 'blue'} options={holdColors} onPick={hold => p.onLook({hold})} />
-        </div>
         <span className="text-help text-muted">{t('ショップの色名から選べます。「元に戻す」で、アプリの色に合わせた表示に戻ります。')}</span>
         <button className="self-start rounded-md border border-line px-3 py-1.5 text-xs hover:border-text" onClick={() => p.onColors({case: undefined, caps: undefined})}>{t('元に戻す')}</button>
       </Card>
+      <LegendCard look={p.look} onLook={p.onLook} outside={!!p.outside?.size} />
       <Card title={t('アプリ')}>
         <div className="grid grid-cols-[180px_minmax(0,1fr)] items-center gap-x-5 gap-y-4 text-sm max-sm:grid-cols-1">
           <span>{t('言語')}</span><Choice label={t('言語')} value={lang} options={[['ja', '日本語'], ['en', 'English']]} onPick={setLang} />
@@ -106,6 +102,43 @@ function ViewerHandoff() {
           <span className="text-help leading-relaxed text-muted">{t('はじめてつなぐとき、Chrome が「ローカルネットワークへのアクセス」の許可を求めます。許可してください。')}<br />{t('許可しなかったときは、サイトの設定（アドレスバーの左のアイコン）から変えられます。')}</span>
         </span>
       </div>
+    </Card>
+  );
+}
+
+/**
+ * 凡例の色: what the keymap marks in colour, each with a sample of its mark, the app's colours (lighter in dark) and
+ * a colour of its own. Side touch only for a keyboard that has it.
+ */
+function LegendCard({look, onLook, outside}: {look: Appearance; onLook: (next: Partial<Appearance>) => void; outside: boolean}) {
+  const items: [LegendItem, string, ReactNode][] = [
+    ['hold', t('長押しの文字'), <span className="text-[13px] font-semibold" style={{color: 'var(--hold-text)'}}>Shift</span>],
+    ['combo', t('コンボ'), <span className="rounded border-2 border-[var(--combo-text)] px-1 text-[11px] font-bold text-[var(--combo-text)]">(</span>],
+    ['macro', t('マクロ'), <span className="text-[15px] font-bold" style={{color: 'var(--macro-text)'}}>{KIND_MARK.macro}</span>],
+    ['tapdance', t('タップダンス'), <span className="text-[18px] leading-none font-bold" style={{color: 'var(--tapdance-text)'}}>{KIND_MARK.tapdance}</span>],
+    ...(outside ? [['outside', t('側面のタッチ'), <span className="inline-block h-[16px] w-[8px] rounded-sm border-2" style={{borderColor: 'var(--outside-text)'}} />] as [LegendItem, string, ReactNode]] : []),
+  ];
+  const pick = (item: LegendItem, c: string) => onLook({legend: {...look.legend, [item]: c}});
+  // A colour of the app as #rrggbb (for the picker's start), in the theme shown now.
+  const hexOf = (c: string) => c.startsWith('#') ? c : getComputedStyle(document.documentElement).getPropertyValue(`--legend-${c}`).trim() || '#000000';
+  return (
+    <Card title={t('凡例の色')} info={t('キーマップの図と、その下の凡例で色を付けているものの色です。暗いテーマでは、用意した色は少し明るくなります。')}>
+      <div className="grid grid-cols-[150px_minmax(0,1fr)] items-center gap-x-5 gap-y-4 text-sm max-sm:grid-cols-1 max-sm:gap-y-2">
+        {items.map(([item, name, sample]) => { const now = legendOf(look, item); return (
+          <div key={item} className="contents">
+            <span className="flex items-center gap-2.5"><span className="flex w-9 justify-center">{sample}</span>{name}</span>
+            <div className="flex flex-wrap items-center gap-2.5 max-sm:mb-2">
+              {legendColors.map(([id, label]) => (
+                <Tip key={id} label={label}><button aria-label={t`${name}：${label}`} aria-pressed={now === id} onClick={() => pick(item, id)} style={{background: `var(--legend-${id})`}}
+                  className={`size-7 rounded-full ${now === id ? 'shadow-[0_0_0_3px_var(--panel),0_0_0_5px_var(--text)]' : ''}`} /></Tip>
+              ))}
+              <label className={`flex items-center gap-1.5 rounded-full py-0.5 pr-1 pl-2.5 text-help ${now.startsWith('#') ? 'text-text ring-2 ring-text' : 'text-muted'}`}>{t('ほかの色')}
+                <input type="color" value={hexOf(now)} onChange={e => pick(item, e.target.value)} aria-label={t`${name}の色を選ぶ`} className="h-6 w-8 cursor-pointer bg-transparent" /></label>
+            </div>
+          </div>
+        ); })}
+      </div>
+      <button className="self-start rounded-md border border-line px-3 py-1.5 text-xs hover:border-text" onClick={() => onLook({legend: undefined, hold: undefined})}>{t('元に戻す')}</button>
     </Card>
   );
 }

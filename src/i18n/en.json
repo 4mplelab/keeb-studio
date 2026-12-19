@@ -844,7 +844,6 @@
  "オレンジ": "Orange",
  "{0}字": "{0} text",
  "長押しの文字": "Hold label",
- "長押ししたときの動作（レイヤーや修飾キー）を、キーの上に表示する文字の色です。": "The colour of the label above a key that shows what holding it does (a layer or a modifier).",
  "種類": "Kind",
  "クリック": "Click",
  "ボタン": "Button",
@@ -1776,5 +1775,10 @@
  "キーを探す（例：esc、音量）": "Find a key (e.g. esc, volume)",
  "すべての種類から探しています": "Searching every kind",
  "矢印": "Arrows",
- "F キー": "F keys"
+ "F キー": "F keys",
+ "この色の字": "Text in this colour",
+ "凡例の色": "Legend colours",
+ "キーマップの図と、その下の凡例で色を付けているものの色です。暗いテーマでは、用意した色は少し明るくなります。": "The colours of what the keymap drawing and its legend mark. In the dark theme, the preset colours are a little lighter.",
+ "山吹": "Amber",
+ "青緑": "Teal"
 }
