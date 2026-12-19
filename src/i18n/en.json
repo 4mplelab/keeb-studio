@@ -957,7 +957,6 @@
  "記録を消す": "Delete records",
  "{0}の記録をすべて消しますか？": "Delete all records of {0}?",
  "{0} 件": "{0}",
- "起動 {0} 回目・起動から {1}": "Boot {0}, {1} after start",
  "{0} 秒": "{0} s",
  "{0} 分": "{0} min",
  "{0} 時間 {1} 分": "{0} h {1} min",
@@ -1854,5 +1853,6 @@
  "縦に長い形です。横の動きが遅いようです。": "The shape is tall: sideways movement seems slow.",
  "縦と横の速さをそろえる": "Match up/down and sideways speed",
  "トラックボールに「縦と横の速さ」を追加しました（対応した FW のとき。LisM は v2.3.0 から）。センサーが斜めに付いていて縦か横の動きが小さいときに、ボールで円を描いて測り、遅いほうを速くしてそろえられます。": "Added Up/down and sideways speed to the trackball (with a supporting FW; LisM v2.3.0 and later). When the sensor is mounted at a slant and one direction moves less, measure by rolling circles with the ball and speed up the slower one to match.",
- "同じだけ転がしても縦と横で動きの大きさが違うとき（センサーが斜めに付いている 19 mm のボールなど）に、遅いほうを速くします。「ボールを転がして測る」を押し、枠の中を押してからボールで大きな円を何回か描くと、形からそろえます。": "When rolling the same amount moves up/down and sideways differently (such as a 19 mm ball whose sensor is mounted at a slant), speeds up the slower one. Press Measure by rolling the ball, press inside the box, then roll a few large circles: the shape sets it."
+ "同じだけ転がしても縦と横で動きの大きさが違うとき（センサーが斜めに付いている 19 mm のボールなど）に、遅いほうを速くします。「ボールを転がして測る」を押し、枠の中を押してからボールで大きな円を何回か描くと、形からそろえます。": "When rolling the same amount moves up/down and sideways differently (such as a 19 mm ball whose sensor is mounted at a slant), speeds up the slower one. Press Measure by rolling the ball, press inside the box, then roll a few large circles: the shape sets it.",
+ "{0} 件目・起動から {1}": "Record {0}, {1} after start"
 }

@@ -58,7 +58,7 @@ export function WatchdogCard({client, halves, locked}: {client: SettingsClient |
                         const d = describe(i);
                         return (
                           <li key={i.id} className="grid grid-cols-[200px_minmax(0,1fr)] gap-x-5 gap-y-0.5 px-3.5 py-2.5 text-[13px] max-sm:grid-cols-1">
-                            <span className="text-help text-muted">{t`起動 ${i.bootOrdinal} 回目・起動から ${minutes(i.uptimeS)}`}</span>
+                            <span className="text-help text-muted">{t`${i.bootOrdinal} 件目・起動から ${minutes(i.uptimeS)}`}</span>
                             <span className="flex flex-col gap-0.5"><span>{d.title}</span><span className="font-mono text-help text-muted">{d.detail}</span></span>
                           </li>
                         );

@@ -7,6 +7,7 @@ import {t} from './i18n';
  * peripheral, whose answer comes later as a notification (DeferredResponse → PeripheralResponse).
  */
 export interface Incident {
+  /** bootOrdinal: counted by the module only when a record is made (not every start), so it numbers the records. */
   id: number; source: number; type: 0 | 1 | 2; bootOrdinal: number; uptimeS: number;
   freeze?: {channelId: number; queueName: string};
   fatal?: {reason: number; pc: number; lr: number; threadName: string};
