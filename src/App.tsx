@@ -255,6 +255,12 @@ export function App() {
     const session = live ? keyboard.current?.studio() : undefined, client = clientOf('customSettings'), index = subsystemIndex(session, BLE_RADIO);
     return session && client && index !== undefined ? {store: customStore(client, index), links: readLinks(session)} : null;
   }, [live, clientOf, transport]);
+  // The trackball sensor's settings (4mplelab's PAW3222 driver: the Y speed), when the firmware has them.
+  const paw = useMemo<CustomStore | null>(() => {
+    if (transport === 'mock') return demoOldFw ? null : memoryStore([{key: 'y_percent', source: 0, value: 100}, {key: 'y_percent', source: 1, value: 100}]);
+    const session = live ? keyboard.current?.studio() : undefined, client = clientOf('customSettings'), index = subsystemIndex(session, 'simplelab__paw3222');
+    return session && client && index !== undefined ? customStore(client, index) : null;
+  }, [live, clientOf, transport]);
   const pro = useMemo<CustomStore | null>(() => {
     if (transport === 'mock') return definition?.id === 'lism-pro' ? memoryStore(demoPro, (key, source, value, v) => {
       // The firmware takes the cell's voltage as 100 % (or forgets it), and clears the request.
@@ -472,7 +478,7 @@ export function App() {
     combo: runtime.clients.combo, macro: runtime.clients.macro, tapdance: runtime.clients.tapdance, pointer: pointerClient, encoder: encoderClient,
     sensors: [...new Set((definition?.slots ?? []).flatMap(x => (x.sensor === undefined ? [] : [x.sensor])))],
     holdTap: runtime.clients.holdTap, statusLed: runtime.clients.statusLed, ble: clientOf('ble'), defaultLayer: clientOf('defaultLayer'), osDetection: clientOf('osDetection'),
-    layoutShift, activity: clientOf('activity'), radio: radio?.store ?? null, pro, sockets: mods.sockets.map(x => ({slot: x.slot.id, savedType: x.savedType})),
+    layoutShift, activity: clientOf('activity'), radio: radio?.store ?? null, pro, paw, sockets: mods.sockets.map(x => ({slot: x.slot.id, savedType: x.savedType})),
     // Browser settings: the look, the keyboard's colours and each half's ball size.
     appearance: {look: appearance.look, colors: appearance.colors, balls: Object.fromEntries((['left', 'right'] as const).map(h => [h, ballSize(definition, snapshot.deviceName ?? '', h)])),
       pushes: Object.fromEntries((['left', 'right'] as const).map(h => [h, encoderPush(snapshot.deviceName ?? '', h)]))}} : null;
@@ -665,6 +671,7 @@ export function App() {
                 locked={status?.state === 'locked'} demo={!!snapshot.demo}
                 bindingAt={p => (edit.ready ? edit.bindingAt(layerId, p) : undefined)} applyKey={(p, b) => void edit.apply(layerId, p, b)} codeOf={b => zmkCode(b, edit.behaviors, layerNo)}
                 encoder={encoderClient} pointer={pointerClient} ms={moduleSettings} features={fwFeatures} onClose={() => setModuleOpen(null)}
+                paw={paw} pawSource={openSocket.slot.half === (definition?.halves.find(h => h.role === 'central')?.id ?? 'right') ? 0 : 1} stage={runtime.stage}
                 ballSizes={ballModule(definition)?.ballSizes ?? []} ballMm={ballSize(definition, snapshot.deviceName ?? '', openSocket.slot.half)}
                 onBallSize={mm => { setBallSize(snapshot.deviceName ?? '', openSocket.slot.half, mm); setBallVersion(v => v + 1); }} />
             </section>

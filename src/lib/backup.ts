@@ -32,6 +32,8 @@ export interface Backup {
   pointer?: Omit<Processor, 'id'>[];
   /** `clicks`: the encoder's turn sensitivity (detents per action), when the firmware has it. */
   encoders?: {sensor: number; clicks?: number; layers: {layer: number; cw: Portable & {tapMs: number}; ccw: Portable & {tapMs: number}}[]}[];
+  /** The trackball sensor's Y speed against X, each half's (the PAW3222 driver's custom setting). */
+  ballRatio?: {source: number; value: number}[];
   /** The module saved in each socket (keyboard.json slot id → module type). */
   sockets?: {slot: string; type: string}[];
   connection?: ConnectionBackup;
@@ -83,6 +85,7 @@ export async function collect(s: Sources, parts: Set<Part>): Promise<Backup> {
       const has = await readSensors(s.encoder).catch(() => null);
       const clicks = await readClicks(s.encoder).catch(() => new Map<number, number>());
       b.encoders = []; for (const sensor of s.sensors.filter(x => !has || has.includes(x))) b.encoders.push({sensor, clicks: clicks.get(sensor), layers: (await readRotations(s.encoder, sensor)).map(r => ({layer: r.layer, cw: {...o(r.cw), tapMs: r.cw.tapMs}, ccw: {...o(r.ccw), tapMs: r.ccw.tapMs}}))}); }
+    if (s.paw) { const r = (await s.paw.list().catch(() => [])).flatMap(i => (i.key === 'y_percent' && typeof i.value === 'number' ? [{source: i.source, value: i.value}] : [])); if (r.length) b.ballRatio = r; }
     if (s.sockets) b.sockets = s.sockets.flatMap(x => (x.savedType ? [{slot: x.slot, type: x.savedType}] : []));
   }
   if (parts.has('connection')) b.connection = await readConnection(s);
@@ -124,7 +127,7 @@ export function preview(b: Backup, s: Sources): {lines: string[]; missing: strin
   if (b.macros) lines.push(t`マクロ：${b.macros.length} 個（同じ名前のものは上書き）`);
   if (b.tapdances) lines.push(t`タップダンス：${b.tapdances.length} 個（同じ名前のものは上書き）`);
   if (b.timing || b.holdTaps) lines.push(t('判定時間'));
-  if (b.pointer || b.encoders || b.sockets) lines.push(t('モジュールとポインターの設定'));
+  if (b.pointer || b.encoders || b.sockets || b.ballRatio) lines.push(t('モジュールとポインターの設定'));
   if (b.connection) lines.push(t('接続の設定（BLE の登録は戻りません）'));
   if (b.connection?.radio) lines.push(t('電波（送信出力・Bluetooth の名前）'));
   if (b.device?.power) lines.push(t('省電力'));
@@ -264,6 +267,13 @@ export async function restore(file: Backup, s: Sources, a: Apply) {
     for (const e of b.encoders) for (const l of e.layers) for (const dir of ['cw', 'ccw'] as const) {
       const y = i(l[dir]); if (!y) continue;
       if (a.turn) await a.turn(e.sensor, l.layer, dir, y, l[dir].tapMs); else await writeRotation(s.encoder, e.sensor, l.layer, dir, y, l[dir].tapMs);
+    }
+  }
+  if (b.ballRatio && s.paw && a.stage) {
+    const store = s.paw, now = await store.list().catch(() => []);
+    for (const x of b.ballRatio) {
+      const cur = now.find(i => i.key === 'y_percent' && i.source === x.source)?.value;
+      if (cur !== undefined && cur !== x.value) a.stage('device', `paw:y_percent:${x.source}`, cur, x.value, () => store.write('y_percent', x.source, x.value));
     }
   }
   if (b.connection && a.stage) await restoreConnection(b.connection, s, a.stage, order);

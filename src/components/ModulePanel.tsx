@@ -13,6 +13,8 @@ import {FwChip, NeedsFw} from './FwSince';
 import {fwSince} from '../lib/fw-since';
 import {demoOldFw} from '../lib/demo-fw';
 import {Switch} from './ui/switch';
+import {BallRatio} from './BallRatio';
+import type {CustomStore} from '../lib/custom-store';
 
 interface Props {
   slot: Slot; type: string; typeName: string; device: string;
@@ -25,6 +27,10 @@ interface Props {
   ms: ModuleSettings;
   /** The trackball's size for the drawing (this browser only), as on the module page. */
   ballSizes: number[]; ballMm: number; onBallSize: (mm: number) => void;
+  /** The trackball sensor's settings (the driver's custom settings: the Y speed), and which half's (0: the one the app is on). */
+  paw?: CustomStore | null; pawSource?: number;
+  /** Keeps a setting change until 「キーボードに保存」 (Runtime.stage). */
+  stage?: (kind: 'device', key: string, before: unknown, after: unknown, write: () => Promise<unknown>) => void;
   /** What the firmware can do (zmk-feature-web-firmware-updater's features): rip-alt, scroll layers follow the active layer. */
   features?: string[];
   onClose: () => void;
@@ -186,6 +192,9 @@ function PointerSettings(p: Props) {
   const [error, setError] = useState('');
   const names = p.slot.pointer;
   const {processors: list, loadPointer} = p.ms;
+  const moveNow = list?.find(x => x.name === names?.processor);
+  const [sensorOpen, setSensorOpen] = useState<boolean | undefined>(undefined);
+  const opened = sensorOpen ?? (!!moveNow?.rotationDegrees || !!moveNow?.xySwapEnabled);
   useEffect(() => {
     if (!p.pointer || p.locked || list) return;
     loadPointer().then(() => setError(''), e => setError((e as Error).message));
@@ -209,6 +218,8 @@ function PointerSettings(p: Props) {
         <Row title={t('ポインターの速さ')} sub={t('ボールを転がしたときの矢印の速さ')}>
           <NumberField value={percent(move)} min={10} max={400} step={10} unit="%" onCommit={v => void send(pointerSetters.speed(move.id, v))} />
         </Row>
+        {/* Up/down against sideways: also how the pointer moves, so in this card. */}
+        <BallRatio store={p.paw ?? null} source={p.pawSource ?? 0} stage={p.stage} />
       </Group>
       {scroll && (
         <Group title={t('スクロール')} sub={t('ボールでページを動かすとき')}>
@@ -240,9 +251,10 @@ function PointerSettings(p: Props) {
           <p className="py-2 text-[11px] text-muted">{t('キーを押すとすぐ元に戻ります（Shift などの修飾キーでは戻りません）。')}</p>
         </>}
       </Group>
-      {/* 動く向きの調整: the official modules have the sensor fixed, so it is folded away; open when it is not the usual. */}
+      {/* 動く向きの調整: the official modules have the sensor fixed, so it is folded away; open when it is not the usual
+          (and kept open once opened, also when it is set back). */}
       {(move.rotationDegrees !== undefined || fwSince('ball-direction')) && (
-        <details open={!!move.rotationDegrees || !!move.xySwapEnabled || undefined} className="group/sensor basis-full text-sm">
+        <details open={opened} onToggle={e => setSensorOpen((e.target as HTMLDetailsElement).open)} className="group/sensor basis-full text-sm">
           <summary className="cursor-pointer text-help text-muted hover:text-text">{t('動く向きの調整（センサーの付け方に合わせる）')}</summary>
           <div className="mt-2 max-w-[540px] rounded-lg border border-line bg-panel px-[18px] py-1 [&>div:first-child]:border-t-0">
             {move.rotationDegrees !== undefined ? <>
@@ -297,7 +309,7 @@ function Muted({children}: {children: ReactNode}) { return <p className="text-sm
 function Group({title, sub, children}: {title: string; sub: string; children: ReactNode}) {
   return (
     <div className="min-w-0 flex-[1_1_300px] surface rounded-lg border border-line bg-panel px-[18px] pt-1 pb-2">
-      <div className="flex items-baseline gap-2.5 pt-3.5 pb-1.5"><b className="text-[15px]">{title}</b><span className="text-help text-muted">{sub}</span></div>
+      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 pt-3.5 pb-1.5"><b className="text-[15px] whitespace-nowrap">{title}</b><span className="text-help text-muted">{sub}</span></div>
       {children}
     </div>
   );

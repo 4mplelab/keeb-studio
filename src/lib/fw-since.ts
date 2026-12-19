@@ -8,14 +8,14 @@ import {definitionAt, go, readRoute} from './route';
  * features keep their plain note.
  */
 export type FwFeature =
-  | 'radio' | 'encoder-sensitivity' | 'ball-direction' | 'self-update' | 'fw-update' | 'scroll-layers' | 'layout-shift'
+  | 'radio' | 'encoder-sensitivity' | 'ball-direction' | 'ball-ratio' | 'self-update' | 'fw-update' | 'scroll-layers' | 'layout-shift'
   | 'combo' | 'macro' | 'tapdance' | 'hold-tap' | 'connection' | 'encoder' | 'trackball' | 'led' | 'power' | 'watchdog' | 'device-info';
 export interface FwRelease {version: string; /** Released on (none: the next version, not out yet). */ date?: string; items: string[]; features: FwFeature[]}
 
 export const fwReleases: Record<string, {name: string; releases: FwRelease[]}> = {
   lism: {name: 'LisM', releases: [
-    {version: 'v2.3.0', items: [t('電波（届き具合・送信出力・Bluetooth の名前）'), t('エンコーダーの回したときの感度'), t('動く向きの調整（トラックボール）')],
-      features: ['radio', 'encoder-sensitivity', 'ball-direction']},
+    {version: 'v2.3.0', items: [t('電波（届き具合・送信出力・Bluetooth の名前）'), t('エンコーダーの回したときの感度'), t('動く向きの調整（トラックボール）'), t('縦と横の速さ（トラックボール）')],
+      features: ['radio', 'encoder-sensitivity', 'ball-direction', 'ball-ratio']},
     {version: 'v2.2.2', date: '2026-12-18', items: [t('FW の自己更新（ケーブルを差し替えずに、左手 → 右手の順に更新）')], features: ['self-update']},
     {version: 'v2.2.0', date: '2026-12-18', items: [t('「本体」から FW を最新にする（USB）'), t('スクロールにするレイヤーが、そのレイヤーの間だけ効く')], features: ['fw-update', 'scroll-layers']},
     {version: 'v2.1.0', date: '2026-12-13', items: [t('JIS 設定の PC への対応（接続先ごとの US/JIS と Ctrl の入れ替え）')], features: ['layout-shift']},

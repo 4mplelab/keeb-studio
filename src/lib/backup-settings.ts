@@ -32,6 +32,8 @@ export interface SettingsSources {
   osDetection?: SettingsClient | null; layoutShift?: SettingsClient | null; activity?: SettingsClient | null;
   /** zmk-feature-ble-radio and LisM Pro's settings, when the firmware has them. */
   radio?: CustomStore | null; pro?: CustomStore | null;
+  /** The trackball sensor's settings (the PAW3222 driver's custom setting). */
+  paw?: CustomStore | null;
 }
 /** Keeps a change until 「キーボードに保存」 (Runtime.stage), with the same keys the 接続 / 本体 pages use. */
 export type Stage = (kind: 'connection' | 'power' | 'device', key: string, before: unknown, after: unknown, write: () => Promise<unknown>) => void;
