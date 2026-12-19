@@ -26,7 +26,8 @@ export interface KeyEditorProps {
   /** Opens コンボ・マクロ on that macro / tap dance (null: none chosen), to add, change or delete one there. */
   onOpenEntry?: (kind: 'macro' | 'tapdance', n: number | null) => void;
   /** `advance`: the tap key was chosen, so the selection may move to the next key. */
-  onChange: (binding: ZmkBinding, advance: boolean) => void; onClose: () => void;
+  onChange: (binding: ZmkBinding, advance: boolean) => void;
+  /** The close button (none inside a module's panel, which has its own). */ onClose?: () => void;
   /** Where this panel opens (wide screens): switched from the panel itself, also in 設定. */
   dock?: {value: Dock; onPick: (d: Dock) => void; options?: Dock[]};
   /** A short note beside the title (an encoder's turn: it is one press each time). */
@@ -130,9 +131,9 @@ export function KeyEditor(p: KeyEditorProps) {
         {!easy && <code className="rounded bg-ground px-2 py-0.5 font-mono text-[13px]">{p.code}</code>}
         <span className="ml-auto flex items-center gap-3 self-center">
           {p.dock && <DockSwitch {...p.dock} />}
-          <button className="flex size-7 items-center justify-center rounded-md text-muted hover:bg-ground hover:text-text" onClick={p.onClose} aria-label={t('閉じる')}>
+          {p.onClose && <button className="flex size-7 items-center justify-center rounded-md text-muted hover:bg-ground hover:text-text" onClick={p.onClose} aria-label={t('閉じる')}>
             <svg width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" /></svg>
-          </button>
+          </button>}
         </span>
       </div>
       {p.binding.behaviorId === -1 && (
