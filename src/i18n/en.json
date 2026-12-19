@@ -1720,7 +1720,6 @@
  "キーと同じように選べます。ただし、長押しで別のキー・長押しでレイヤー・タップダンスは選べません（回したときは長押しがないため）。": "Choose it as for a key, except Hold for another key, Hold for a layer and tap dances (turning has no hold).",
  "垂直エンコーダーは、「モジュール」の画面で押し込みの有無を選びます。4mple Lab で頒布しているエンコーダーは押し込みがないので、初めはオフです。オフのときは、キーマップに押し込みを出しません（このブラウザに保存）。": "For the vertical encoder, choose on the Modules screen whether it has a push switch. The encoders 4mple Lab sells have none, so it starts off. While off, the keymap does not show the push (saved in this browser).",
  "スクロールの量は、回したときの動作で「スクロール」を選んだときの「1 回の量」で変えます。": "To change how far it scrolls, choose Scroll for what turning does and change Amount per step.",
- "0・90・180・270° から選びます。": "Choose 0, 90, 180 or 270°.",
  "縦に動かすと横に動くときに使います。": "Use it when moving up and down moves the pointer sideways.",
  "届き具合": "Signal",
  "左手・右手（親機）・つないでいる相手を並べ、その間の線の上に強さを出します。親機が受けている電波の強さで、1 秒ごとに読みます。マウスを乗せると dBm で出ます。弱いときは黄色になります。": "The left half, the right half (central) and the connected device are shown side by side, with the strength over each line. It is the signal the central receives, read every second. Hover to see it in dBm. It turns yellow when weak.",
@@ -1828,11 +1827,12 @@
  "設定の画面（見た目・キーボードの色・ボールの大きさ・エンコーダーの押し込みの有無。このブラウザの設定）": "Settings page (look, keyboard colours, ball size, whether encoders can be pressed; this browser's settings)",
  "電波（送信出力・Bluetooth の名前）": "Radio (transmit power, Bluetooth name)",
  "古い FW のときの電波のカード（v2.3.0 から使える）": "The Radio card with an older firmware (available from v2.3.0)",
- "センサーの向き（自作でセンサーの付け方を変えたとき）": "Sensor direction (when you mounted the sensor differently yourself)",
- "センサーの向き（トラックボール）": "Sensor direction (trackball)",
- "トラックボールに「センサーの向き」を追加しました（対応した FW のとき。LisM は v2.3.0 から）。自作でセンサーの付け方を変えたときに、ボールの動きを 90° ずつ回したり、上下と左右を入れ替えたりできます。ふだんは閉じています。": "Added Sensor direction to the trackball (with a supporting FW; LisM v2.3.0 and later). If you mounted the sensor differently yourself, turn the ball's movement by 90° steps or swap up/down and left/right. Folded away by default.",
- "使い方のページに、電波・LisM Pro の設定・エンコーダー・センサーの向きの説明を追加しました。": "Added Radio, LisM Pro settings, encoders and Sensor direction to the help pages.",
- "自作でセンサーの付け方を変えたときに、ボールの動きを合わせます。4mple Lab のモジュールはセンサーの向きが決まっているので、ふだんは使いません。トラックボールの設定のいちばん下で開きます（LisM は FW {0} から）。": "Matches the ball's movement when you mounted the sensor differently yourself. 4mple Lab's modules have the sensor fixed, so you rarely need it. Open it at the bottom of the trackball settings (LisM: FW {0} and later).",
- "トラックボールの設定（センサーの向き）": "Trackball settings (sensor direction)",
- "モジュール（付けているモジュール・ポインター・センサーの向き・エンコーダーと感度）": "Modules (the modules on, the pointer, sensor direction, encoders and their sensitivity)"
+ "動く向きの調整（センサーの付け方に合わせる）": "Movement direction (match how the sensor is mounted)",
+ "モジュール（付けているモジュール・ポインター・動く向き・エンコーダーと感度）": "Modules (the modules on, the pointer, movement direction, encoders and their sensitivity)",
+ "トラックボールに「動く向きの調整」を追加しました（対応した FW のとき。LisM は v2.3.0 から）。センサーの付け方に合わせて、ボールの動きを 1° 単位で回したり（押すと 45° ずつ）、上下と左右を入れ替えたりできます。ふだんは閉じています。": "Added Movement direction to the trackball (with a supporting FW; LisM v2.3.0 and later). To match how the sensor is mounted, turn the ball's movement by 1° (45° steps when clicked) or swap up/down and left/right. Folded away by default.",
+ "使い方のページに、電波・LisM Pro の設定・エンコーダー・動く向きの調整の説明を追加しました。": "Added Radio, LisM Pro settings, encoders and Movement direction to the help pages.",
+ "動く向きの調整（トラックボール）": "Movement direction (trackball)",
+ "センサーの付け方に合わせて、ボールを転がした向きとポインターの動く向きをそろえます。トラックボールの設定のいちばん下で開きます（LisM は FW {0} から）。": "Lines up the direction you roll the ball with the direction the pointer moves, to match how the sensor is mounted. Open it at the bottom of the trackball settings (LisM: FW {0} and later).",
+ "ドラッグすると 1° ずつ、押すと 45° ずつ動きます。少し斜めに付いたセンサーは、ドラッグで合わせます。": "Drag to move it 1° at a time; click to move it in 45° steps. Drag to match a sensor mounted a little askew.",
+ "トラックボールの設定（動く向きの調整）": "Trackball settings (movement direction)"
 }

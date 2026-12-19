@@ -56,9 +56,15 @@ export function useModuleSettings(pointer: SettingsClient | null, encoder: Setti
     if (!saved.current) saved.current = pointerKey(list);
     setProcessors(list);
   }, [pointer]);
-  const send = useCallback(async (requests: Record<string, unknown>[]) => {
-    for (const r of inMemory(requests)) await pointer!.call(r);
-    await loadPointer();
+  // One change at a time, in the order made: quick clicks must not cross (an older read-back arriving last).
+  const queue = useRef(Promise.resolve());
+  const send = useCallback((requests: Record<string, unknown>[]) => {
+    const run = queue.current.then(async () => {
+      for (const r of inMemory(requests)) await pointer!.call(r);
+      await loadPointer();
+    });
+    queue.current = run.catch(() => {});
+    return run;
   }, [pointer, loadPointer]);
   /** A trackball change: `requests` from pointerSetters, `before` the processor as it was. */
   const setPointer = useCallback(async (requests: Record<string, unknown>[], before: Processor) => {

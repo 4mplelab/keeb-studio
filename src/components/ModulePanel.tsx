@@ -1,4 +1,4 @@
-import {useEffect, useState, type ReactNode} from 'react';
+import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {Pick} from './ui/select';
 import type {SettingsClient, ZmkBehavior, ZmkBinding} from '@4mplelab/keebline-zmk';
 import type {Slot} from '../lib/definitions';
@@ -240,19 +240,14 @@ function PointerSettings(p: Props) {
           <p className="py-2 text-[11px] text-muted">{t('キーを押すとすぐ元に戻ります（Shift などの修飾キーでは戻りません）。')}</p>
         </>}
       </Group>
-      {/* センサーの向き: the official modules have the sensor fixed, so it is folded away; open when it is not the usual. */}
+      {/* 動く向きの調整: the official modules have the sensor fixed, so it is folded away; open when it is not the usual. */}
       {(move.rotationDegrees !== undefined || fwSince('ball-direction')) && (
         <details open={!!move.rotationDegrees || !!move.xySwapEnabled || undefined} className="group/sensor basis-full text-sm">
-          <summary className="cursor-pointer text-help text-muted hover:text-text">{t('センサーの向き（自作でセンサーの付け方を変えたとき）')}</summary>
-          <div className="mt-2 max-w-[460px] rounded-lg border border-line bg-panel px-[18px] py-1 [&>div:first-child]:border-t-0">
+          <summary className="cursor-pointer text-help text-muted hover:text-text">{t('動く向きの調整（センサーの付け方に合わせる）')}</summary>
+          <div className="mt-2 max-w-[540px] rounded-lg border border-line bg-panel px-[18px] py-1 [&>div:first-child]:border-t-0">
             {move.rotationDegrees !== undefined ? <>
               <Row title={t('回す角度')} sub={t('ボールの動きを、この角度だけ回します')}>
-                <div className="flex gap-1">
-                  {[0, 90, 180, 270].map(d => (
-                    <button key={d} aria-pressed={(move.rotationDegrees ?? 0) === d} onClick={() => { void send(pointerSetters.rotation(move.id, d)); if (scroll) void send(pointerSetters.rotation(scroll.id, d)); }}
-                      className={`rounded-md border px-2 py-1 text-[12px] ${(move.rotationDegrees ?? 0) === d ? 'border-text bg-text text-ground' : 'border-line bg-panel hover:border-text'}`}>{d}°</button>
-                  ))}
-                </div>
+                <AngleSlider value={move.rotationDegrees ?? 0} onCommit={d => { void send(pointerSetters.rotation(move.id, d)); if (scroll) void send(pointerSetters.rotation(scroll.id, d)); }} />
               </Row>
               <Row title={t('上下と左右を入れ替える')} sub={t('縦に転がすと横に動きます')}>
                 <Switch checked={!!move.xySwapEnabled} onCheckedChange={on => { void send(pointerSetters.swap(move.id, on)); if (scroll) void send(pointerSetters.swap(scroll.id, on)); }} />
@@ -334,5 +329,32 @@ function LayerSelect({layers, value, none, onPick}: {layers: {id: number; name: 
     // -1 stands for "none" (layer ids are 0 and up).
     <Pick label={none ?? t('レイヤー')} value={value ?? -1} onPick={v => onPick(v < 0 ? undefined : v)}
       options={[...(none ? [[-1, none] as const] : []), ...layers.map((l, i) => [l.id, `${i} ${l.name}`] as const)]} />
+  );
+}
+
+/**
+ * The angle the ball's movement is turned by, −180〜180°: dragged, 1° at a time (a sensor mounted a little askew);
+ * clicked without dragging, it goes to the nearest 45° (a module turned by quarters). Sent when let go, not while
+ * dragging. The arrow keys move it 1° at a time.
+ */
+function AngleSlider({value, onCommit}: {value: number; onCommit: (degrees: number) => void}) {
+  const [v, setV] = useState(value);
+  // The angle last sent: the keyboard's read-back is shown only once it has caught up with it.
+  const sent = useRef<number | null>(null);
+  useEffect(() => { if (sent.current === null || sent.current === value) { sent.current = null; setV(value); } }, [value]);
+  const down = useRef<number | null>(null), moved = useRef(false);
+  const commit = (d: number) => { const x = Math.max(-180, Math.min(180, Math.round(d))); setV(x); if (x !== (sent.current ?? value)) { sent.current = x; onCommit(x); } };
+  return (
+    <div className="flex items-center gap-2.5">
+      <input type="range" min={-180} max={180} step={1} value={v} aria-label={t('回す角度')} aria-valuetext={`${v}°`} list="angle-ticks"
+        className="w-[180px] accent-[var(--text)]"
+        onPointerDown={e => { down.current = e.clientX; moved.current = false; }}
+        onPointerMove={e => { if (down.current !== null && Math.abs(e.clientX - down.current) > 3) moved.current = true; }}
+        onPointerUp={e => { const x = Number((e.target as HTMLInputElement).value); down.current = null; commit(moved.current ? x : Math.round(x / 45) * 45); }}
+        onKeyUp={e => commit(Number((e.target as HTMLInputElement).value))}
+        onChange={e => setV(Number(e.target.value))} />
+      <datalist id="angle-ticks">{[-180, -135, -90, -45, 0, 45, 90, 135, 180].map(d => <option key={d} value={d} />)}</datalist>
+      <span className="w-11 text-right text-[13px] tabular-nums">{v}°</span>
+    </div>
   );
 }
