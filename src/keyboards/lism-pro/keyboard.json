@@ -532,11 +532,12 @@
  "behaviors": {
   "bat_type": {
    "name": "Battery Type",
-   "group": "キーボード本体",
+   "group": "電池",
+   "note": "LiPo の電池基板では使いません。LiPo は電圧から自動で見分けて残量を出すので、押しても残量の出し方は変わりません（選んだ種類は残り、単 6 電池の基板に替えたときに使われます）。",
    "values": [
-    {"value": 0, "constant": "LISM_BAT_ALKALINE", "label": "電池：アルカリ", "key": "アルカリ"},
-    {"value": 1, "constant": "LISM_BAT_NIMH", "label": "電池：ニッケル水素", "key": "ニッケル水素"},
-    {"value": 2, "constant": "LISM_BAT_TOGGLE", "label": "電池：切り替え", "key": "電池切替"}
+    {"value": 0, "constant": "LISM_BAT_ALKALINE", "label": "電池：アルカリ", "key": "アルカリ", "icon": "battery", "mark": "AL"},
+    {"value": 1, "constant": "LISM_BAT_NIMH", "label": "電池：ニッケル水素", "key": "ニッケル水素", "icon": "battery", "mark": "Ni"},
+    {"value": 2, "constant": "LISM_BAT_TOGGLE", "label": "電池：切り替え", "key": "電池切替", "icon": "battery", "mark": "AL⇄Ni"}
    ]
   }
  },

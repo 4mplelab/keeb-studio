@@ -10,8 +10,9 @@ import {LAYOUT_KEYS, layoutKeyOf} from '../lib/layout-shift';
 import {keyLabel} from '../lib/key-categories';
 import {currentOs} from '../lib/os';
 import {KIND_MARK} from './KeymapView';
-import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from './ui/dropdown-menu';
+import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger} from './ui/dropdown-menu';
 import {cap, flat, tile, toneColor, toneTint, type Tone} from './keycap';
+import {OtherGroups, PictureKey, layoutPicture} from './OtherPicker';
 
 export interface KeyEditorProps {
   title: string; place: string; code: string; binding: ZmkBinding; behaviors: ZmkBehavior[];
@@ -62,11 +63,11 @@ const roleTone = (id: RoleId): Tone => id === 'mod-tap' || id === 'layer-tap' ? 
 function RoleRow({r, on, easy}: {r: Role; on: boolean; easy: boolean}) {
   const tone = roleTone(r.id);
   return <>
-    <span className={`flex size-6 flex-none items-center justify-center rounded-[7px] text-xs ${on ? 'bg-text text-ground' : 'bg-[color-mix(in_srgb,var(--line)_55%,var(--panel))]'}`}
+    <span className={`flex size-7 flex-none items-center justify-center rounded-lg text-[13px] ${on ? 'bg-text text-ground' : 'bg-[color-mix(in_srgb,var(--line)_55%,var(--panel))]'}`}
       style={on || tone === 'text' ? undefined : {color: toneColor(tone)}}>{r.icon}</span>
     <span className="flex min-w-0 flex-col">
-      <span className="text-[12.5px] leading-[1.35] font-semibold">{easy ? r.easy.title : r.zmk.title}</span>
-      <span className="text-[10.5px] leading-[1.35] text-muted">{easy ? r.easy.desc : r.zmk.desc}</span>
+      <span className="text-[13.5px] leading-[1.35] font-semibold">{easy ? r.easy.title : r.zmk.title}</span>
+      <span className="text-[11px] leading-[1.4] text-muted">{easy ? r.easy.desc : r.zmk.desc}</span>
     </span>
   </>;
 }
@@ -83,10 +84,13 @@ function RoleMenu({list, role, easy, onPick}: {list: Role[]; role: RoleId; easy:
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-h-[min(70dvh,520px)] w-(--radix-dropdown-menu-trigger-width) overflow-y-auto">
-        {list.map(r => (
-          <DropdownMenuItem key={r.id} onSelect={() => onPick(r.id)} className={`min-h-10 flex-row items-center gap-2.5 border ${r.id === role ? 'border-text' : 'border-transparent'}`}>
-            <RoleRow r={r} on={r.id === role} easy={easy} />
-          </DropdownMenuItem>
+        {list.map((r, i) => (
+          <Fragment key={r.id}>
+            {i > 0 && list[i - 1].group !== r.group && <DropdownMenuSeparator />}
+            <DropdownMenuItem onSelect={() => onPick(r.id)} className={`min-h-12 flex-row items-center gap-3 border ${r.id === role ? 'border-text' : 'border-transparent'}`}>
+              <RoleRow r={r} on={r.id === role} easy={easy} />
+            </DropdownMenuItem>
+          </Fragment>
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -138,12 +142,15 @@ export function KeyEditor(p: KeyEditorProps) {
           Under the keymap (fill), both reach down to the bottom of the window. */}
       <div className={`flex gap-6 ${p.compact ? '' : p.fill ? 'sm:min-h-0 sm:flex-1' : 'sm:max-h-[min(64vh,600px)]'}`}>
         {!p.compact && (
-          <div className="hidden w-[232px] flex-none flex-col gap-px sm:flex sm:min-h-0 sm:overflow-y-auto sm:overscroll-contain sm:pr-1">
-            {list.map(r => (
-              <button key={r.id} onClick={() => pick(r.id)} aria-pressed={r.id === role}
-                className={`flex min-h-10 items-center gap-2.5 rounded-[9px] border px-2 py-[5px] text-left ${r.id === role ? 'border-text bg-[var(--key-fill)]' : 'border-transparent hover:bg-[var(--key-fill)]'}`}>
-                <RoleRow r={r} on={r.id === role} easy={easy} />
-              </button>
+          <div className="hidden w-[256px] flex-none flex-col gap-0.5 sm:flex sm:min-h-0 sm:overflow-y-auto sm:overscroll-contain sm:pr-1">
+            {list.map((r, i) => (
+              <Fragment key={r.id}>
+                {i > 0 && list[i - 1].group !== r.group && <span className="mx-2.5 my-[5px] h-px flex-none bg-line" />}
+                <button onClick={() => pick(r.id)} aria-pressed={r.id === role}
+                  className={`flex min-h-[50px] flex-none items-center gap-[11px] rounded-[10px] border px-2.5 py-[7px] text-left ${r.id === role ? 'border-text bg-[var(--key-fill)]' : 'border-transparent hover:bg-[var(--key-fill)]'}`}>
+                  <RoleRow r={r} on={r.id === role} easy={easy} />
+                </button>
+              </Fragment>
             ))}
           </div>
         )}
@@ -325,13 +332,21 @@ function Detail(p: KeyEditorProps & {role: RoleId}) {
       const same = (name: string) => layoutKeyOf(behaviors.find(x => x.id === b.behaviorId))?.name === name;
       const group = (g: 'layout' | 'swap') => LAYOUT_KEYS.filter(k => k.group === g).flatMap(k => {
         const bh = behaviors.find(x => layoutKeyOf(x)?.name === k.name);
-        return bh ? [{label: easy ? t(k.easy) : k.name, on: same(k.name), onClick: () => set({behaviorId: bh.id, param1: 0, param2: 0}, true)}] : [];
+        return bh ? [<PictureKey key={k.name} wide picture={layoutPicture(k.name)} label={easy ? t(k.easy) : k.name} on={same(k.name)} onClick={() => set({behaviorId: bh.id, param1: 0, param2: 0}, true)} />] : [];
       });
+      const gui = currentOs() === 'mac' ? 'Cmd' : currentOs() === 'windows' ? 'Win' : 'Super';
       const now = friendlyLabel(b, behaviors) ?? '';
+      const part = (key: string, head: string, lead: string, keys: ReactNode[], note: ReactNode) => keys.length > 0 && (
+        <div key={key} className="flex flex-col gap-3">
+          <Sec extra={<span className="ml-1 text-help font-normal text-muted">{lead}</span>}>{head}</Sec>
+          <div className="flex flex-wrap gap-3.5 pb-1">{keys}</div>
+          <p className="m-0 text-help leading-relaxed text-muted">{note}</p>
+        </div>
+      );
       return body(
         summary([{pre: t('押すと'), value: now, tone: 'text'}], now),
-        <Caps key="layout" head={t('配列')} items={group('layout')} note={t('押すたびに切り替わります。接続先を変えると、その接続先の設定に戻ります。')} />,
-        <Caps key="swap" head={t('Ctrl の入れ替え')} items={group('swap')} note={<>{t('オンのとき、Ctrl のキーで Cmd が、Cmd のキーで Ctrl が出ます。')}<br />{t('Windows では Cmd の代わりに Win です。')}</>} />,
+        part('layout', t('配列'), t('パソコンの配列の設定に、キーボードを合わせます'), group('layout'), t('押すたびに切り替わります。接続先を変えると、その接続先の設定に戻ります。')),
+        part('swap', t('Ctrl の入れ替え'), t('Mac と Windows で、ショートカットの指を同じにします'), group('swap'), t`オンのとき、Ctrl のキーで ${gui} が、${gui} のキーで Ctrl が出ます。`),
       );
     }
     case 'trans':
@@ -341,10 +356,10 @@ function Detail(p: KeyEditorProps & {role: RoleId}) {
     default: {
       if (!easy) return <ParamEditor binding={b} behaviors={otherBehaviors(behaviors)} layers={p.layers} onChange={x => set(x)} />;
       const groups = otherGroups(behaviors), same = (x: ZmkBinding) => x.behaviorId === b.behaviorId && x.param1 === b.param1 && x.param2 === b.param2;
-      const known = groups.some(g => g.items.some(same)), now = friendlyLabel(b, behaviors);
+      const known = groups.some(g => g.items.some(i => same(i.binding))), now = friendlyLabel(b, behaviors);
       return body(
         now && summary([{pre: t('押すと'), value: now, tone: 'text'}], now),
-        ...groups.map(g => <Caps key={g.title} head={g.title} items={g.items.map(x => ({label: friendlyLabel(x, behaviors) ?? '', on: same(x), onClick: () => set(x, true)}))} />),
+        groups.length > 0 && <OtherGroups key="groups" groups={groups} chosen={same} onPick={x => set(x, true)} />,
         // Anything else the firmware has, as ZMK lists it (open when the key already does something not above).
         <details key="zmk" open={!known || !groups.length} className="group/zmk text-sm">
           <summary className="cursor-pointer text-help text-muted hover:text-text">{t('ほかの動作（ZMK の一覧から選ぶ）')}</summary>
@@ -362,21 +377,6 @@ function friendlyMouse(alias: string, v: number): string {
   const up = alias === 'msc' ? lo > 0 : lo < 0;
   const dir = lo ? (up ? '↑' : '↓') : hi < 0 ? '←' : '→';
   return `${alias === 'msc' ? t('スクロール') : t('ポインターの移動')} ${dir}`;
-}
-
-/** Choices as key caps, with a heading and an optional note below. */
-function Caps({head, items, note}: {head: string; items: {label: string; on: boolean; onClick: () => void}[]; note?: ReactNode}) {
-  return (
-    <div className="flex flex-col gap-2.5">
-      <Sec>{head}</Sec>
-      <div className="flex flex-wrap gap-1.5 pb-1">
-        {items.map(i => { const look = cap(i.on); return (
-          <button key={i.label} aria-pressed={i.on} onClick={i.onClick} className={`${look.className} h-10 min-w-10 px-3 text-[13px]`} style={look.style}>{i.label}</button>
-        ); })}
-      </div>
-      {note && <p className="text-help leading-relaxed text-muted">{note}</p>}
-    </div>
-  );
 }
 
 /** Modifier keys as key caps: the symbol (on a Mac) over the name. `plain`: without the side (the group says 左 / 右). */

@@ -9,23 +9,23 @@ import {isLayoutShiftInternal, layoutKeyOf} from './layout-shift';
 export type Notation = 'easy' | 'zmk';
 export type RoleId = 'key' | 'mod-tap' | 'layer' | 'layer-tap' | 'mouse' | 'macro' | 'tapdance' | 'layout' | 'trans' | 'none' | 'other';
 
-interface Role {id: RoleId; icon: string; aliases: string[]; easy: {title: string; desc: string}; zmk: {title: string; desc: string}}
+interface Role {id: RoleId; icon: string; /** Roles of one group sit together in the list, a thin line between groups. */ group: number; aliases: string[]; easy: {title: string; desc: string}; zmk: {title: string; desc: string}}
 
 /** The roles of the key editor (screen design: 選んだキーの役割). `other` takes any behavior the firmware lists. */
 export const roles: Role[] = [
-  {id: 'key', icon: 'A', aliases: ['kp'], easy: {title: t('文字・記号を入力'), desc: t('A、1、Enter、ショートカットなど')}, zmk: {title: 'Key Press', desc: '&kp'}},
-  {id: 'mod-tap', icon: '⇧', aliases: ['mt'], easy: {title: t('長押しで別のキー'), desc: t('長押しで修飾キー、短く押すと文字')}, zmk: {title: 'Mod-Tap', desc: t('&mt  hold: 修飾キー / tap: キーコード')}},
-  {id: 'layer', icon: '≡', aliases: ['mo', 'tog', 'to', 'sl'], easy: {title: t('レイヤーを切り替え'), desc: t('Fn キーのような動き')}, zmk: {title: 'Momentary / Toggle / To', desc: '&mo, &tog, &to, &sl'}},
-  {id: 'layer-tap', icon: '⇵', aliases: ['lt'], easy: {title: t('長押しでレイヤー'), desc: t('長押しでレイヤー、短く押すと文字')}, zmk: {title: 'Layer-Tap', desc: t('&lt  hold: レイヤー / tap: キーコード')}},
-  {id: 'mouse', icon: '◉', aliases: ['mkp', 'mmv', 'msc'], easy: {title: t('マウスのボタン・移動'), desc: t('クリック・スクロールなど')}, zmk: {title: 'Mouse', desc: '&mkp, &mmv, &msc'}},
+  {id: 'key', group: 0, icon: 'A', aliases: ['kp'], easy: {title: t('文字・記号を入力'), desc: t('A、1、Enter、ショートカットなど')}, zmk: {title: 'Key Press', desc: '&kp'}},
+  {id: 'mod-tap', group: 0, icon: '⇧', aliases: ['mt'], easy: {title: t('長押しで別のキー'), desc: t('長押しで修飾キー、短く押すと文字')}, zmk: {title: 'Mod-Tap', desc: t('&mt  hold: 修飾キー / tap: キーコード')}},
+  {id: 'layer', group: 1, icon: '≡', aliases: ['mo', 'tog', 'to', 'sl'], easy: {title: t('レイヤーを切り替え'), desc: t('Fn キーのような動き')}, zmk: {title: 'Momentary / Toggle / To', desc: '&mo, &tog, &to, &sl'}},
+  {id: 'layer-tap', group: 1, icon: '⇵', aliases: ['lt'], easy: {title: t('長押しでレイヤー'), desc: t('長押しでレイヤー、短く押すと文字')}, zmk: {title: 'Layer-Tap', desc: t('&lt  hold: レイヤー / tap: キーコード')}},
+  {id: 'mouse', group: 2, icon: '◉', aliases: ['mkp', 'mmv', 'msc'], easy: {title: t('マウスのボタン・移動'), desc: t('クリック・スクロールなど')}, zmk: {title: 'Mouse', desc: '&mkp, &mmv, &msc'}},
   // Made on the コンボ・マクロ page; the key runs one of them by its number (&rmacro 0 / &rtd 0). The firmware may name them only.
-  {id: 'macro', icon: '▶', aliases: ['rmacro'], easy: {title: t('マクロ'), desc: t('作ったマクロを実行する')}, zmk: {title: 'Runtime Macro', desc: '&rmacro'}},
-  {id: 'tapdance', icon: '⋯', aliases: ['rtd'], easy: {title: t('タップダンス'), desc: t('押した回数で動作を変える')}, zmk: {title: 'Runtime Tap Dance', desc: '&rtd'}},
+  {id: 'macro', group: 2, icon: '▶', aliases: ['rmacro'], easy: {title: t('マクロ'), desc: t('作ったマクロを実行する')}, zmk: {title: 'Runtime Macro', desc: '&rmacro'}},
+  {id: 'tapdance', group: 2, icon: '⋯', aliases: ['rtd'], easy: {title: t('タップダンス'), desc: t('押した回数で動作を変える')}, zmk: {title: 'Runtime Tap Dance', desc: '&rtd'}},
   // US/JIS and the Ctrl swap (zmk-feature-endpoint-layout-shift): only when the firmware has them.
-  {id: 'layout', icon: '⌘', aliases: [], easy: {title: t('配列・OS'), desc: t('US/JIS の切り替え、Ctrl の入れ替え')}, zmk: {title: 'Layout Shift', desc: '&els_jis_tog, &els_swap_tog…'}},
-  {id: 'trans', icon: '↓', aliases: ['trans'], easy: {title: t('下のレイヤーと同じ'), desc: t('このレイヤーでは何も決めない')}, zmk: {title: 'Transparent', desc: '&trans'}},
-  {id: 'none', icon: '∅', aliases: ['none'], easy: {title: t('何もしない'), desc: t('キーを無効にする')}, zmk: {title: 'None', desc: '&none'}},
-  {id: 'other', icon: '…', aliases: [], easy: {title: t('そのほかの動作'), desc: t('BLE の接続先、出力先の切り替えなど')}, zmk: {title: 'Other', desc: t('FW のすべての behavior')}},
+  {id: 'layout', group: 3, icon: '⌘', aliases: [], easy: {title: t('配列・OS'), desc: t('US/JIS の切り替え、Ctrl の入れ替え')}, zmk: {title: 'Layout Shift', desc: '&els_jis_tog, &els_swap_tog…'}},
+  {id: 'other', group: 3, icon: '…', aliases: [], easy: {title: t('そのほかの動作'), desc: t('接続先・出力先・電源など')}, zmk: {title: 'Other', desc: t('FW のすべての behavior')}},
+  {id: 'trans', group: 3, icon: '↓', aliases: ['trans'], easy: {title: t('下のレイヤーと同じ'), desc: t('このレイヤーでは何も決めない')}, zmk: {title: 'Transparent', desc: '&trans'}},
+  {id: 'none', group: 3, icon: '∅', aliases: ['none'], easy: {title: t('何もしない'), desc: t('キーを無効にする')}, zmk: {title: 'None', desc: '&none'}},
 ];
 
 /** The connected keyboard's own behaviors (keyboard.json `behaviors`), set when its definition is known. */
@@ -92,34 +92,51 @@ export function friendlyLabel(b: ZmkBinding, behaviors: ZmkBehavior[]): string |
 export const behaviorFor = (behaviors: ZmkBehavior[], alias: string) => behaviors.find(b => b.alias === alias);
 
 /**
- * そのほかの動作 as buttons in groups (かんたん表記), each named as on the keymap (friendlyLabel): the BLE
- * connections, the output, the keyboard itself, typing helpers, the status LED. Behaviors not known here stay reachable from
- * the ZMK list below the buttons.
+ * One button of そのほかの動作 (screen design 2026-12-19): a picture (`icon`, drawn by the editor; `mark`: letters on
+ * it), a short name (the group's title and `sub` say the rest), `sub`: a small heading inside the group, `hold`: it
+ * acts only when held.
  */
-export function otherGroups(behaviors: ZmkBehavior[]): {title: string; items: ZmkBinding[]}[] {
+export interface OtherItem {binding: ZmkBinding; label: string; icon?: string; mark?: string; sub?: string; hold?: boolean; small?: boolean}
+
+/**
+ * そのほかの動作 as buttons in groups (かんたん表記): the BLE connections, the output, the keyboard itself, typing
+ * helpers, the status LED, and the keyboard's own behaviors. Behaviors not known here stay reachable from the ZMK
+ * list below the buttons.
+ */
+export function otherGroups(behaviors: ZmkBehavior[]): {title: string; items: OtherItem[]; notes: string[]}[] {
   const others = otherBehaviors(behaviors);
   const find = (alias: string, name: RegExp) => others.find(b => b.alias === alias || name.test(b.name));
-  const of = (b: ZmkBehavior | undefined, ...params: [number, number?][]) => b ? params.map(([param1, param2 = 0]) => ({behaviorId: b.id, param1, param2})) : [];
+  const of = (b: ZmkBehavior | undefined, ...items: [number, number, Omit<OtherItem, 'binding'>][]): OtherItem[] =>
+    b ? items.map(([param1, param2, rest]) => ({binding: {behaviorId: b.id, param1, param2}, ...rest})) : [];
   // dt-bindings/zmk/bt.h: CLR 0, NXT 1, PRV 2, SEL 3, CLR_ALL 4. The number of connections from the firmware's SEL range.
   const bt = find('bt', /^bluetooth$/i);
   const sel = bt?.metadata.find(s => s.param1.some(p => p.constant === 3))?.param2.find(p => p.range)?.range;
   const count = sel ? Math.min(8, sel.max - sel.min + 1) : 5;
   const hold = find('bt_hold', /^(bt|bluetooth).?hold$/i);
+  const pick = t('選ぶ'), step = t('順に移る'), clear = t('登録を消す');
   return [
-    {title: t('接続先（BLE）'), items: [...of(bt, ...Array.from({length: count}, (_, i) => [3, i] as [number, number]), [2], [1], [0], [4]), ...of(hold, [0], [4])]},
-    {title: t('出力先'), items: of(find('out', /output/i), [0], [1], [2])},
-    {title: t('キーボード本体'), items: [...of(find('studio_unlock', /studio.?unlock/i), [0]), ...of(find('sys_reset', /^(sys_)?reset$/i), [0]), ...of(find('bootloader', /bootloader/i), [0]), ...of(find('soft_off', /soft.?off/i), [0])]},
-    {title: t('入力の補助'), items: [...of(find('caps_word', /caps.?word/i), [0]), ...of(find('key_repeat', /key.?repeat/i), [0])]},
-    {title: 'LED', items: of(find('sled', /^status.?led$/i), [0], [1], [2])},
-  ].map(g => ({...g, items: [...g.items, ...ownItems(others, g.title)]}))
-   .concat(ownGroups(others).filter(title => ![t('接続先（BLE）'), t('出力先'), t('キーボード本体'), t('入力の補助'), 'LED'].includes(title)).map(title => ({title, items: ownItems(others, title)})))
+    {title: t('接続先（BLE）'), items: [
+      ...of(bt, ...Array.from({length: count}, (_, i) => [3, i, {label: t`接続先 ${i + 1}`, icon: 'bt', mark: String(i + 1), sub: pick, small: true}] as [number, number, Omit<OtherItem, 'binding'>])),
+      ...of(bt, [2, 0, {label: t('前へ'), icon: 'prev', sub: step, small: true}], [1, 0, {label: t('次へ'), icon: 'next', sub: step, small: true}],
+        [0, 0, {label: t('いまの接続先'), icon: 'bt-clear', sub: clear}], [4, 0, {label: t('すべて'), icon: 'trash', sub: clear}]),
+      ...of(hold, [0, 0, {label: t('いまの接続先'), icon: 'bt-clear', sub: clear, hold: true}], [4, 0, {label: t('すべて'), icon: 'trash', sub: clear, hold: true}]),
+    ]},
+    {title: t('出力先'), items: of(find('out', /output/i), [0, 0, {label: t('USB / BT 切替'), icon: 'out-toggle'}], [1, 0, {label: t('USB に出す'), icon: 'usb'}], [2, 0, {label: t('Bluetooth に出す'), icon: 'bt'}])},
+    {title: t('キーボード本体'), items: [...of(find('studio_unlock', /studio.?unlock/i), [0, 0, {label: t('Studio 解除'), icon: 'unlock'}]), ...of(find('sys_reset', /^(sys_)?reset$/i), [0, 0, {label: t('再起動'), icon: 'restart'}]),
+      ...of(find('bootloader', /bootloader/i), [0, 0, {label: t('書き込みモード'), icon: 'bootloader'}]), ...of(find('soft_off', /soft.?off/i), [0, 0, {label: t('電源オフ'), icon: 'power'}])]},
+    {title: t('入力の補助'), items: [...of(find('caps_word', /caps.?word/i), [0, 0, {label: 'Caps Word', icon: 'caps-word'}]), ...of(find('key_repeat', /key.?repeat/i), [0, 0, {label: t('直前を繰り返す'), icon: 'repeat'}])]},
+    {title: 'LED', items: of(find('sled', /^status.?led$/i), [0, 0, {label: t('電池の残り'), icon: 'led-battery'}], [1, 0, {label: t('接続の状態'), icon: 'led-connection'}], [2, 0, {label: t('残りと接続'), icon: 'led-both'}])},
+  ].map(g => ({...g, items: [...g.items, ...ownItems(others, g.title)], notes: ownNotes(others, g.title)}))
+   .concat(ownGroups(others).filter(title => ![t('接続先（BLE）'), t('出力先'), t('キーボード本体'), t('入力の補助'), 'LED'].includes(title)).map(title => ({title, items: ownItems(others, title), notes: ownNotes(others, title)})))
    .filter(g => g.items.length);
 }
 /** The keyboard's own behaviors that the firmware has, as buttons of the group they name (default キーボード本体). */
 const groupOf = (c: CustomBehavior) => t(c.group ?? 'キーボード本体');
-function ownItems(others: ZmkBehavior[], title: string): ZmkBinding[] {
-  return others.flatMap(bh => { const c = customOf(bh); return c && groupOf(c) === title ? c.values.map(v => ({behaviorId: bh.id, param1: v.value, param2: 0})) : []; });
+function ownItems(others: ZmkBehavior[], title: string): OtherItem[] {
+  return others.flatMap(bh => { const c = customOf(bh); return c && groupOf(c) === title
+    ? c.values.map(v => ({binding: {behaviorId: bh.id, param1: v.value, param2: 0}, label: t(v.key ?? v.label), icon: v.icon, mark: v.mark})) : []; });
 }
+const ownNotes = (others: ZmkBehavior[], title: string) => others.flatMap(bh => { const c = customOf(bh); return c?.note && groupOf(c) === title ? [t(c.note)] : []; });
 const ownGroups = (others: ZmkBehavior[]) => [...new Set(others.flatMap(bh => { const c = customOf(bh); return c ? [groupOf(c)] : []; }))];
 
 const A = 0x70004;

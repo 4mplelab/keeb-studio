@@ -24,7 +24,9 @@ export interface Slot {
  */
 export interface ModuleType {type: string; name: string; zeroshiftMode: number; ballSizes?: number[]; defaultBallSize?: number}
 /** `key`: a shorter name for the key itself (`label` is used where there is room: the buttons, the editor's title). */
-export interface CustomBehavior {name?: string; group?: string; values: {value: number; label: string; key?: string; constant?: string}[]}
+export interface CustomBehavior {name?: string; group?: string;
+  /** A note under its buttons in the key editor (そのほかの動作). */ note?: string; values: {value: number; label: string; key?: string; constant?: string;
+  /** Its picture in the key editor (an icon the editor draws: battery, power, …), and letters on it (AL). */ icon?: string; mark?: string}[]}
 export interface KeyboardDefinition {
   schemaVersion: 1; id: string; name: string;
   /** The keyboard's part of the URL (/lism/keymap). Its id when not set. */
