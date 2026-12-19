@@ -137,20 +137,22 @@ function Device({kind, name, sub}: {kind: 'half' | 'host'; name: string; sub?: s
   );
 }
 
-/** A link between two devices: small bars over the line, how strong in words under it (the dBm on hover). */
+/** A link between two devices: small bars over the line, how strong in words under it (the dBm at once on hover). */
 function Wire({link}: {link?: Link}) {
   const known = link?.rssi !== undefined, level = strength(link?.rssi), weak = known && level <= 1;
   return (
-    <span className="mb-5 flex min-w-[56px] flex-1 flex-col items-center gap-1" title={known ? `${link!.rssi} dBm` : undefined}>
-      <span className="flex h-3.5 items-end gap-[2px]" aria-hidden="true">
-        {[1, 2, 3, 4].map(i => (
-          <span key={i} style={{height: 2 + i * 3, ...(known && i <= Math.max(level, 1) && weak ? {background: WEAK} : {})}}
-            className={`w-1 rounded-[1px] ${known && i <= Math.max(level, 1) ? (weak ? '' : 'bg-text') : 'bg-line'}`} />
-        ))}
+    <Tip label={known ? `${link!.rssi} dBm` : undefined} delay={0}>
+      <span className="mb-5 flex min-w-[56px] flex-1 flex-col items-center gap-1">
+        <span className="flex h-3.5 items-end gap-[2px]" aria-hidden="true">
+          {[1, 2, 3, 4].map(i => (
+            <span key={i} style={{height: 2 + i * 3, ...(known && i <= Math.max(level, 1) && weak ? {background: WEAK} : {})}}
+              className={`w-1 rounded-[1px] ${known && i <= Math.max(level, 1) ? (weak ? '' : 'bg-text') : 'bg-line'}`} />
+          ))}
+        </span>
+        <span className={`w-full border-t-2 ${known ? (weak ? '' : 'border-text') : 'border-dashed border-line'}`} style={weak ? {borderColor: WEAK} : undefined} />
+        <span className="text-[10.5px] whitespace-nowrap" style={{color: weak ? WEAK_TEXT : 'var(--muted)'}}>{known ? strengthLabel(level) : t('つながっていません')}</span>
       </span>
-      <span className={`w-full border-t-2 ${known ? (weak ? '' : 'border-text') : 'border-dashed border-line'}`} style={weak ? {borderColor: WEAK} : undefined} />
-      <span className="text-[10.5px] whitespace-nowrap" style={{color: weak ? WEAK_TEXT : 'var(--muted)'}}>{known ? strengthLabel(level) : t('つながっていません')}</span>
-    </span>
+    </Tip>
   );
 }
 
