@@ -1664,7 +1664,6 @@
  "100% にする": "Set as 100%",
  "USB につないでいる間は切りません。": "It stays on while connected over USB.",
  "切るまでの時間": "Time before turning off",
- "オフにすると、持ち上げたときなどに反応しません（両手とも）": "When off, they do not react when you lift the keyboard (both halves)",
  "眠っているときにタッチで起こす": "Wake from sleep by touch",
  "オフのときは、キーを押すと起きます": "When off, press a key to wake it",
  "電池の種類で、残量の目安の出し方が変わります。": "The battery type changes how the remaining charge is estimated.",
@@ -1743,7 +1742,6 @@
  "LisM Pro だけにある設定です（対応した FW のとき）。変更は「キーボードに保存」で保存します。": "Settings only the LisM Pro has (with a supporting FW). Save changes with Save to keyboard.",
  "左右の背面を合わせると電源を切り、離すと起動します。「切るまでの時間」は、背面を合わせてから切るまでの時間です。USB につないでいる間は切りません。": "Putting the two halves back to back turns them off; separating them starts them. Time before turning off is how long after putting them together. It does not turn off while on USB.",
  "知らせるときは、LED を光らせてゆっくり消してから切ります。光らせる色は「知らせる色」で選びます。「知らせない」にすると、光らせずにすぐ切ります。": "When shown, the LED lights up and fades out before turning off. Choose its colour in Colour. With Don't show, it turns off at once without lighting.",
- "オフにすると、持ち上げたときなどに反応しません（両手とも）。「眠っているときにタッチで起こす」をオフにすると、キーを押したときだけ起きます。": "When off, it does not react when you pick the keyboard up (both halves). With Wake from sleep by touch off, only a key press wakes it.",
  "電池の種類（アルカリ・ニッケル水素）で、残量の目安の出し方が変わります。残量が実際とずれるときは、満タンの電池を入れて少し使ってから「100% にする」を押します。LiPo の電池基板のときは使いません。": "The battery type (alkaline or NiMH) changes how the level is estimated. If the level is off, put in a full battery, use it a little, then press Set as 100%. Not used with the LiPo battery board.",
  "「接続」に「電波」を追加しました（対応した FW のとき）。左手・右手・つないでいる相手の間の届き具合を 1 秒ごとに図で出し、送信出力（電池が長持ち ↔ 遠くまで届く）と Bluetooth の名前を変えられます。": "Added Radio to Connection (with a supporting FW). It draws the signal between the left half, the right half and the connected device every second, and lets you change the transmit power (longer battery ↔ further reach) and the Bluetooth name.",
  "LisM Pro の「本体」に設定を追加しました（対応した FW のとき）：左右の背面を合わせて電源を切る（切るまでの時間、切るときに LED で知らせるかと、その色）、側面のタッチ（使うか、眠っているときにタッチで起こすか）、単 6 電池の種類と「100% にする」。": "Added settings to Device on the LisM Pro (with a supporting FW): turning off when the halves are back to back (the delay, whether to show it on the LED and its colour), side touch (whether to use it, and whether touch wakes it from sleep), and the AAAA battery type with Set as 100%.",
@@ -1795,5 +1793,11 @@
  "電池の残り": "Battery level",
  "接続の状態": "Connection",
  "残りと接続": "Level and connection",
- "LiPo の電池基板では使いません。LiPo は電圧から自動で見分けて残量を出すので、押しても残量の出し方は変わりません（選んだ種類は残り、単 6 電池の基板に替えたときに使われます）。": "Not used with the LiPo battery board: LiPo is told apart by its voltage and its level shown on its own, so pressing these does not change how the level is shown (the chosen type is kept, and used when you switch to the AAAA battery board)."
+ "LiPo の電池基板では使いません。LiPo は電圧から自動で見分けて残量を出すので、押しても残量の出し方は変わりません（選んだ種類は残り、単 6 電池の基板に替えたときに使われます）。": "Not used with the LiPo battery board: LiPo is told apart by its voltage and its level shown on its own, so pressing these does not change how the level is shown (the chosen type is kept, and used when you switch to the AAAA battery board).",
+ "オフにすると、側面に触れても入力されません（両手とも）": "When off, touching the sides types nothing (both halves)",
+ "オフにすると、側面に触れても入力されません（両手とも）。「眠っているときにタッチで起こす」をオフにすると、キーを押したときだけ起きます。": "When off, touching the sides types nothing (both halves). With Wake from sleep by touch off, only a key press wakes it.",
+ "エンコーダーの設定（回す向きと、回したときの感度）": "Encoder settings (turn direction and sensitivity)",
+ "トラックボールの設定（ボールの向き）": "Trackball settings (ball direction)",
+ "電波（届き具合・送信出力・Bluetooth の名前）": "Radio (signal, transmit power, Bluetooth name)",
+ "LisM Pro の設定（背面を合わせて切る・側面のタッチ・単 6 電池）": "LisM Pro settings (back-to-back power off, side touch, AAAA battery)"
 }

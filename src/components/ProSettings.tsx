@@ -75,7 +75,7 @@ export function ProSettings({store, runtime, locked, halves}: {
     {(touchOn !== undefined || touchWake !== undefined) && (
       <Card title={t('側面のタッチ')}>
         <Rows>
-          {touchOn !== undefined && <Row title={t('使う')} sub={t('オフにすると、持ち上げたときなどに反応しません（両手とも）')}>
+          {touchOn !== undefined && <Row title={t('使う')} sub={t('オフにすると、側面に触れても入力されません（両手とも）')}>
             <Switch checked={touchOn} onCheckedChange={on => set('touch_enabled', SOURCE_THIS, on)} /></Row>}
           {touchWake !== undefined && <Row title={t('眠っているときにタッチで起こす')} sub={t('オフのときは、キーを押すと起きます')}>
             <Switch checked={touchWake} onCheckedChange={on => setBoth('touch_wake', on)} /></Row>}

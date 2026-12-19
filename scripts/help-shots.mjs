@@ -3,7 +3,7 @@
 //   npm run dev   (in another terminal)
 //   node scripts/help-shots.mjs                  every shot below, both themes
 //   node scripts/help-shots.mjs module backup    only these
-// HELP_BASE: the dev server (default http://localhost:5173). The 接続 page, which the demo does not show, is not here.
+// HELP_BASE: the dev server (default http://localhost:5173).
 import {spawn, execFileSync} from 'node:child_process';
 import {mkdirSync, mkdtempSync, writeFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -12,6 +12,12 @@ import {join} from 'node:path';
 const BASE = process.env.HELP_BASE ?? 'http://localhost:5173';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const byText = (tag, text) => `[...document.querySelectorAll('${tag}')].find(e => e.textContent.trim().startsWith(${JSON.stringify(text)}))`;
+/** A module on the keyboard drawing (its title: 左側のモジュール：…). */
+const moduleOn = side => `[...document.querySelectorAll('svg g')].find(g => g.querySelector(':scope > title')?.textContent.startsWith(${JSON.stringify(side + 'のモジュール')}))`;
+/** A role in the key editor's list (its icon comes before the name). */
+const role = name => `[...document.querySelectorAll('button[aria-pressed]')].find(e => e.textContent.includes(${JSON.stringify(name)}))`;
+/** The element whose own text is this (a heading or a label, whatever its tag). */
+const leaf = text => `[...document.querySelectorAll('main *')].find(e => !e.children.length && e.textContent.trim() === ${JSON.stringify(text)})`;
 const keyCap = label => `[...document.querySelectorAll('svg text')].find(e => e.textContent.trim() === ${JSON.stringify(label)})`;
 
 // Each shot: the demo page to open, and what to do there before taking it.
@@ -20,14 +26,39 @@ const SHOTS = {
   keymap: {path: '/lism/demo/keymap', ready: `!!${keyCap('W')}`},
   'keymap-edit': {path: '/lism/demo/keymap', ready: `!!${keyCap('W')}`, async run(s) {
     await s.click(keyCap('A'));
-    await s.until(`!!${byText('button', '文字・記号を入力')}`);
+    await s.until(`!!${role('文字・記号を入力')}`);
     await s.js('scrollTo(0, document.documentElement.scrollHeight); true');
   }},
   'keymap-modtap': {path: '/lism/demo/keymap', ready: `!!${keyCap('W')}`, async run(s) {
     await s.click(keyCap('A'));
-    await s.until(`!!${byText('button', '長押しで別のキー')}`);
-    await s.js(`(${byText('button', '長押しで別のキー')}).click(); true`);
+    await s.until(`!!${role('長押しで別のキー')}`);
+    await s.js(`(${role('長押しで別のキー')}).click(); true`);
     await s.js('scrollTo(0, document.documentElement.scrollHeight); true');
+  }},
+  'keymap-layout': {path: '/lism/demo/keymap', ready: `!!${keyCap('W')}`, async run(s) {
+    await s.click(keyCap('A'));
+    await s.until(`!!${role('配列・OS')}`);
+    await s.js(`(${role('配列・OS')}).click(); true`);
+    await s.js('scrollTo(0, document.documentElement.scrollHeight); true');
+  }},
+  // The modules' panels under the keymap: the encoder (its turn), the trackball (its direction).
+  encoder: {path: '/lism/demo/keymap', ready: `!!${moduleOn('左側')}`, async run(s) {
+    await s.click(moduleOn('左側'));
+    await s.until(`document.body.innerText.includes('回したときの感度')`);
+    await s.js('scrollTo(0, document.documentElement.scrollHeight); true');
+  }},
+  ball: {path: '/lism/demo/keymap', ready: `!!${moduleOn('右側')}`, async run(s) {
+    await s.click(moduleOn('右側'));
+    await s.until(`!!${leaf('ボールの向き')}`);
+    await s.js(`(${leaf('ボールの向き')}).scrollIntoView({block: 'start'}); scrollBy(0, -120); true`);
+  }},
+  connection: {path: '/lism/demo/connection', ready: `!!${byText('h2', '電波')}`},
+  radio: {path: '/lism/demo/connection', ready: `!!${byText('h2', '電波')}`, async run(s) {
+    await s.js(`(${byText('h2', '電波')}).closest('section').scrollIntoView({block: 'start'}); scrollBy(0, -84); true`);
+  }},
+  // LisM Pro's own settings (本体), from its demo.
+  pro: {path: '/lism-pro/demo/device', ready: `!!${byText('h2', '背面を合わせて切る')}`, async run(s) {
+    await s.js(`(${byText('h2', '背面を合わせて切る')}).closest('section').scrollIntoView({block: 'start'}); scrollBy(0, -84); true`);
   }},
   combo: {path: '/lism/demo/combo', ready: `document.body.innerText.includes('コンボを追加')`, async run(s) {
     await s.js(`(${byText('button', 'D')} ?? document.querySelector('main li button'))?.click(); true`);
