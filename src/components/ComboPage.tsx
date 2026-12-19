@@ -17,6 +17,8 @@ import {EDIT_KEYBOARD_AREA, KeymapView, PAGE_TITLE_ROW, type Tile} from './Keyma
 import type {Decoration} from '../lib/modules-view';
 import {LayerBar} from './LayerBar';
 import {t} from '../lib/i18n';
+import {NeedsFw} from './FwSince';
+import type {FwFeature} from '../lib/fw-since';
 import {useAsk} from './Dialog';
 import {Checkbox} from './ui/checkbox';
 import {Tip} from './ui/tooltip';
@@ -106,7 +108,7 @@ function Combos(p: Props & {onCount: (n: number) => void}) {
   }, [client]);
   useEffect(() => { void load(); }, [load, p.runtime.version]);
   useEffect(() => { if (state) p.onCount(state.list.length); }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!client) return <><Stage {...p} /><Unsupported what={t('コンボ')} module="runtime-combo" /></>;
+  if (!client) return <><Stage {...p} /><Unsupported what={t('コンボ')} module="runtime-combo" feature="combo" /></>;
   if (!state) return <><Stage {...p} /><p className="text-sm text-muted">{error || t('読み込んでいます…')}</p></>;
   const current = state.list.find(c => c.index === pick) ?? null;
   const free = state.settings.maxCombo - state.list.length;
@@ -248,7 +250,7 @@ function Macros(p: Props & {onCount: (n: number) => void} & Want) {
     if (layer < p.layers.length) assign.setLayer(layer);
     p.onWanted();
   }, [state, p.want]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!client) return <><Stage {...p} /><Unsupported what={t('マクロ')} module="runtime-macro" /></>;
+  if (!client) return <><Stage {...p} /><Unsupported what={t('マクロ')} module="runtime-macro" feature="macro" /></>;
   if (!state) return <><Stage {...p} /><p className="text-sm text-muted">{error || t('読み込んでいます…')}</p></>;
   const current = state.macros.find(m => m.slot === pick) ?? null;
   const size = steps ? macroBytes(steps) : 0;
@@ -410,7 +412,7 @@ function TapDances(p: Props & {onCount: (n: number) => void} & Want) {
     if (layer < p.layers.length) assign.setLayer(layer);
     p.onWanted();
   }, [state, p.want]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!client) return <><Stage {...p} /><Unsupported what={t('タップダンス')} module="runtime-tapdance" /></>;
+  if (!client) return <><Stage {...p} /><Unsupported what={t('タップダンス')} module="runtime-tapdance" feature="tapdance" /></>;
   if (!state) return <><Stage {...p} /><p className="text-sm text-muted">{error || t('読み込んでいます…')}</p></>;
   const current = state.list.find(t => t.index === pick) ?? null;
   const used = current ? current.taps.filter(Boolean).length : 0;
@@ -653,8 +655,8 @@ function PencilBtn({label, onClick}: {label: string; onClick: () => void}) {
 function TrashBtn({label, onClick}: {label: string; onClick: () => void}) {
   return <Tip label={label}><button aria-label={label} onClick={onClick} className="flex size-8 items-center justify-center rounded-md border border-line bg-panel text-accent-text hover:border-text"><Icon path={mdiTrashCanOutline} /></button></Tip>;
 }
-function Unsupported({what, module}: {what: string; module: string}) {
-  return <p className="text-sm text-muted">{t`この FW では${what}を変えられません（${module} が必要です）。`}</p>;
+function Unsupported({what, module, feature}: {what: string; module: string; feature: FwFeature}) {
+  return <p className="text-sm text-muted"><NeedsFw feature={feature} className="" what={t`この FW では${what}を変えられません。`} fallback={t`この FW では${what}を変えられません（${module} が必要です）。`} /></p>;
 }
 function List({children}: {children: ReactNode}) {
   return <section className="flex max-w-[360px] flex-[1_1_300px] flex-col gap-1 surface rounded-lg border border-line bg-panel p-3">{children}</section>;

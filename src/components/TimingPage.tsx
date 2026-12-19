@@ -3,6 +3,7 @@ import {modName} from '../lib/os';
 import type {Runtime} from '../lib/use-runtime';
 import {readComboSettings, readHoldTaps, readTapDances, resetHoldTap, setComboTimeout, setHoldTap, setTapInterval, type HoldTap, type HoldTapParams, type HoldTaps} from '../lib/runtime-behaviors';
 import {t} from '../lib/i18n';
+import {NeedsFw} from './FwSince';
 import {Checkbox} from './ui/checkbox';
 import {RadioGroup, RadioGroupItem} from './ui/radio-group';
 import {undoable} from '../lib/history';
@@ -41,7 +42,7 @@ export function TimingPage({runtime, demo, locked}: {runtime: Runtime; demo: boo
       {error && <p className="text-sm text-accent-text">{error}</p>}
       {blocked || !holdTap || !hold ? (
         <Card title={t('長押し')} sub={t('「長押しで別のキー」「長押しでレイヤー」のキー')}>
-          <Muted>{blocked ?? (!holdTap ? t('この FW では変えられません。長押しの判定時間を変えられる FW（zmk-feature-runtime-hold-tap を入れたもの）で使えるようになります。') : t('読み込んでいます…'))}</Muted>
+          {blocked ? <Muted>{blocked}</Muted> : !holdTap ? <NeedsFw feature="hold-tap" what={t('この FW では変えられません。')} fallback={t('この FW では変えられません。長押しの判定時間を変えられる FW（zmk-feature-runtime-hold-tap を入れたもの）で使えるようになります。')} /> : <Muted>{t('読み込んでいます…')}</Muted>}
         </Card>
       ) : hold.list.map(h => (
         <HoldTapCard key={h.name} hold={h} min={hold.minMs} max={hold.maxMs}
@@ -49,7 +50,7 @@ export function TimingPage({runtime, demo, locked}: {runtime: Runtime; demo: boo
           onReset={async () => { try { const next = await resetHoldTap(holdTap, h.name); setHold(next); const now = next.list.find(x => x.name === h.name)?.current; runtime.change('holdTap', h.name, h.current, now); if (now) undoable(applyHold(h.name), h.current, now); } catch (e) { setError((e as Error).message); } }} />
       ))}
       <Card title={t('同時押し（コンボ）')} sub={t('コンボごとの設定がないものに使います')}>
-        {blocked ? <Muted>{blocked}</Muted> : !combo ? <Muted>{t('この FW では変えられません（runtime-combo が必要です）。')}</Muted> : comboMs === null ? <Muted>{t('読み込んでいます…')}</Muted> : (
+        {blocked ? <Muted>{blocked}</Muted> : !combo ? <NeedsFw feature="combo" what={t('この FW では変えられません。')} fallback={t('この FW では変えられません（runtime-combo が必要です）。')} /> : comboMs === null ? <Muted>{t('読み込んでいます…')}</Muted> : (
           <Slider label={t('同時押しの判定時間')} value={comboMs} min={10} max={200} initial={50} zones={[t('同時押し'), t('別々のキー')]}
             onCommit={async v => { const was = comboMs; try { await setComboTimeout(combo, v); runtime.change('combo', 'timeout', was, v); setComboMs(v);
               undoable(async (ms: number) => { await setComboTimeout(combo, ms); runtime.change('combo', 'timeout', ms, ms); setComboMs(ms); runtime.reload(); }, was ?? v, v); } catch (e) { setError((e as Error).message); } }} />
@@ -57,7 +58,7 @@ export function TimingPage({runtime, demo, locked}: {runtime: Runtime; demo: boo
         <Muted>{t('この時間の中で押されたキーを、同時に押したとみなします。長くすると速く打ったときに誤ってコンボになりやすくなります。')}</Muted>
       </Card>
       <Card title={t('続けて押す（タップダンス）')}>
-        {blocked ? <Muted>{blocked}</Muted> : !tapdance ? <Muted>{t('この FW では変えられません（runtime-tapdance が必要です）。')}</Muted> : tapMs === null ? <Muted>{t('読み込んでいます…')}</Muted> : (
+        {blocked ? <Muted>{blocked}</Muted> : !tapdance ? <NeedsFw feature="tapdance" what={t('この FW では変えられません。')} fallback={t('この FW では変えられません（runtime-tapdance が必要です）。')} /> : tapMs === null ? <Muted>{t('読み込んでいます…')}</Muted> : (
           <Slider label={t('続けて押す間隔')} value={tapMs} min={50} max={600} initial={200} zones={[t('2 回目と数える'), t('別々に押した')]}
             onCommit={async v => { const was = tapMs; try { await setTapInterval(tapdance, v); runtime.change('tapdance', 'interval', was, v); setTapMs(v);
               undoable(async (ms: number) => { await setTapInterval(tapdance, ms); runtime.change('tapdance', 'interval', ms, ms); setTapMs(ms); runtime.reload(); }, was ?? v, v); } catch (e) { setError((e as Error).message); } }} />

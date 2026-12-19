@@ -3,6 +3,7 @@ import type {SettingsClient} from '@4mplelab/keebline-zmk';
 import type {KeyboardDefinition} from '../lib/definitions';
 import {deleteIncidents, describe, readIncidents, type Incident} from '../lib/watchdog';
 import {t} from '../lib/i18n';
+import {NeedsFw} from './FwSince';
 import {Btn, Card, Muted} from './SettingsPages';
 import {useAsk} from './Dialog';
 
@@ -38,7 +39,7 @@ export function WatchdogCard({client, halves, locked}: {client: SettingsClient |
   return (
     <Card title={t('不具合の記録')} info={info}>
       {locked ? <Muted>{t('見るには、キーボード側で Studio のロックを解除してください。')}</Muted>
-        : !client ? <Muted>{t('この FW では見られません（zmk-feature-watchdog が必要です）。')}</Muted>
+        : !client ? <NeedsFw feature="watchdog" what={t('この FW では見られません。')} fallback={t('この FW では見られません（zmk-feature-watchdog が必要です）。')} />
         : <div className="flex flex-col gap-4">
           {sides.map(s => {
             const list = lists[s.source];

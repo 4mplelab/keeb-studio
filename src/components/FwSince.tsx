@@ -21,3 +21,12 @@ export function FwChip({feature}: {feature: FwFeature}) {
     </Tip>
   );
 }
+
+/**
+ * A whole feature this firmware does not have: 「この FW では使えません」 and the version chip. Where the version is not
+ * known (a keyboard not in the table), the plain note as before.
+ */
+export function NeedsFw({feature, what, fallback, className = 'text-help leading-relaxed text-muted'}: {feature: FwFeature; what?: string; fallback: string; className?: string}) {
+  if (!fwSince(feature)) return <span className={className}>{fallback}</span>;
+  return <span className={`inline-flex flex-wrap items-center gap-2 ${className}`}>{what ?? t('この FW では使えません。')}<FwChip feature={feature} /></span>;
+}

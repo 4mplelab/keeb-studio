@@ -9,7 +9,7 @@ import type {Notation} from '../lib/roles';
 import {KeyEditor} from './KeyEditor';
 import {ModuleIcon} from './ModuleIcon';
 import {t} from '../lib/i18n';
-import {FwChip} from './FwSince';
+import {FwChip, NeedsFw} from './FwSince';
 import {fwSince} from '../lib/fw-since';
 import {demoOldFw} from '../lib/demo-fw';
 import {Switch} from './ui/switch';
@@ -96,7 +96,7 @@ function Turn(p: Props & {direction: 'cw' | 'ccw'; title: string}) {
     loadTurns(sensor).then(() => setError(''), e => setError((e as Error).message));
   }, [p.encoder, sensor, p.locked, rotations, loadTurns]);
   if (p.demo) return <Muted>{t('デモでは変更できません。')}</Muted>;
-  if (!p.encoder || sensor === undefined) return <Muted>{t('この FW では、回したときの動作を変えられません（runtime-sensor-rotate が必要です）。')}</Muted>;
+  if (!p.encoder || sensor === undefined) return <NeedsFw feature="encoder" what={t('この FW では、回したときの動作を変えられません。')} fallback={t('この FW では、回したときの動作を変えられません（runtime-sensor-rotate が必要です）。')} />;
   if (p.locked) return <Muted>{t('変えるには、キーボード側で Studio のロックを解除してください。')}</Muted>;
   if (error) return <Muted>{error}</Muted>;
   if (!rotations.has(sensor)) return <Muted>{t('読み込んでいます…')}</Muted>;
@@ -192,7 +192,7 @@ function PointerSettings(p: Props) {
     loadPointer().then(() => setError(''), e => setError((e as Error).message));
   }, [p.pointer, p.locked, list, loadPointer]);
   if (p.demo) return <Muted>{t('デモでは変更できません。')}</Muted>;
-  if (!p.pointer || !names) return <Muted>{t('この FW では、トラックボールの設定を変えられません（runtime-input-processor が必要です）。')}</Muted>;
+  if (!p.pointer || !names) return <NeedsFw feature="trackball" what={t('この FW では、トラックボールの設定を変えられません。')} fallback={t('この FW では、トラックボールの設定を変えられません（runtime-input-processor が必要です）。')} />;
   if (p.locked) return <Muted>{t('変えるには、キーボード側で Studio のロックを解除してください。')}</Muted>;
   if (error) return <Muted>{error}</Muted>;
   if (!list) return <Muted>{t('読み込んでいます…')}</Muted>;
@@ -287,7 +287,7 @@ function ScrollLayers({layers, scroll, list, followsTop, onChange}: {layers: {id
       </div>
       <span className="text-[11px] text-muted">{value.length ? t('ほかのレイヤーに切り替えると、ポインターに戻ります。') : t('いまはどのレイヤーでもスクロールしません。')}</span>
       {!followsTop && first && value.includes(first.id) && (
-        <span className="text-[11px] leading-relaxed text-accent-text">{t`この FW では、「${name(first)}」を選ぶと、どのレイヤーでもスクロールになります。`}<br />{t`FW を最新にすると、「${name(first)}」の間だけになります。`}</span>
+        <span className="text-[11px] leading-relaxed text-accent-text">{t`この FW では、「${name(first)}」を選ぶと、どのレイヤーでもスクロールになります。`}<br />{fwSince('scroll-layers') ? <span className="inline-flex items-center gap-2">{t`新しい FW では、「${name(first)}」の間だけになります。`}<FwChip feature="scroll-layers" /></span> : t`FW を最新にすると、「${name(first)}」の間だけになります。`}</span>
       )}
       {autoMouse && (
         <span className="text-[11px] leading-relaxed text-accent-text">{t`「${name(autoMouse)}」は、オートマウスで切り替わるレイヤーです。`}<br />{t('転がし始めはポインターで、切り替わるとスクロールになります。')}</span>
