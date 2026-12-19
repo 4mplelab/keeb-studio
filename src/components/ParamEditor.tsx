@@ -2,6 +2,7 @@ import type {ZmkBehavior, ZmkBinding, ZmkParameter} from '@4mplelab/keebline-zmk
 import {Pick} from './ui/select';
 import {KeyPicker} from './KeyPicker';
 import {t} from '../lib/i18n';
+import {cap} from './keycap';
 
 /** Any behavior the firmware lists, with inputs made from its parameter descriptions. Each change applies at once. */
 export function ParamEditor({binding, behaviors, layers, onChange}: {
@@ -85,10 +86,11 @@ const y = (v: number) => (v & 0xffff) >>> 0, x = (v: number) => ((v & 0xffff) <<
 export const pointingStart = (alias: string) => (alias === 'mkp' ? 1 : alias === 'mmv' ? y(-600) : y(10));
 /** Mouse scroll / move by direction, and mouse buttons, instead of raw numbers (ZMK pointing values). */
 export function Pointing({alias, value, onChange}: {alias: string; value: number; onChange: (v: number) => void}) {
-  const chip = (on: boolean) => `rounded-md border px-3 py-1.5 text-[13px] ${on ? 'border-text bg-text text-ground' : 'border-line bg-panel hover:border-text'}`;
+  // Key caps, as the keys of the key picker.
+  const chip = (on: boolean) => `${cap(on).className} h-10 min-w-10 px-3 text-[13px]`;
   if (alias === 'mkp') {
     const buttons = [[t('左クリック'), 1], [t('右クリック'), 2], [t('中クリック'), 4], [t('戻る'), 8], [t('進む'), 16]] as const;
-    return <div className="flex flex-wrap gap-2">{buttons.map(([label, v]) => <button key={v} className={chip(value === v)} onClick={() => onChange(v)}>{label}</button>)}</div>;
+    return <div className="flex flex-wrap gap-1.5 pb-1">{buttons.map(([label, v]) => <button key={v} className={chip(value === v)} onClick={() => onChange(v)}>{label}</button>)}</div>;
   }
   const lo = s16(value), hi = s16(value >>> 16), size = Math.max(Math.abs(lo), Math.abs(hi)) || (alias === 'msc' ? 10 : 600);
   const up = alias === 'msc' ? 1 : -1;

@@ -79,7 +79,7 @@ export function ModulePanel(p: Props) {
 function SocketKey(p: Props & {position: number; title: string}) {
   const b = p.bindingAt(p.position);
   if (!b) return <Muted>{p.demo ? t('デモでは割り当てを変更できません。') : t('割り当てを読み込んでいます…')}</Muted>;
-  return <KeyEditor title={p.title} place="" code={p.codeOf(b)} binding={b} behaviors={p.behaviors} layers={p.layers} notation={p.notation} compact
+  return <KeyEditor title={p.title} place="" code={p.codeOf(b)} binding={b} behaviors={p.behaviors} layers={p.layers} layer={p.layer.id} notation={p.notation} compact
     onChange={next => p.applyKey(p.position, next)} onClose={p.onClose} />;
 }
 
@@ -111,7 +111,7 @@ function Turn(p: Props & {direction: 'cw' | 'ccw'; title: string}) {
     ) : (
       <>
         <KeyEditor title={p.title} place="" code={p.codeOf(own ?? {behaviorId: 0, param1: 0, param2: 0})} binding={own ?? {behaviorId: trans?.id ?? 0, param1: 0, param2: 0}}
-          exclude={['mod-tap', 'layer-tap', 'tapdance']} behaviors={p.behaviors} layers={p.layers} notation={p.notation} compact onChange={b => write(b)} onClose={p.onClose} />
+          exclude={['mod-tap', 'layer-tap', 'tapdance']} behaviors={p.behaviors} layers={p.layers} layer={p.layer.id} notation={p.notation} compact onChange={b => write(b)} onClose={p.onClose} />
         <label className="flex flex-wrap items-center gap-2 text-[13px]">{t('1 回の押す長さ')}
           <input type="number" min={0} max={1000} defaultValue={own?.tapMs ?? 0} key={own?.tapMs ?? 0} className="w-[72px] rounded-md border border-line bg-panel px-2 py-1 text-right"
             onBlur={e => { const v = Math.min(1000, Math.max(0, Math.round(Number(e.target.value) || 0))); if (own && v !== own.tapMs) write(own, v); }} /> ms

@@ -8,6 +8,8 @@
   /* The hold label's colour on keys (設定 → 長押しの文字). --hold-text picks one; blue by default. */
   --hold-blue: #1F6FB2; --hold-red: #9A0000; --hold-green: #2E7D32; --hold-orange: #B45309;
   --hold-text: var(--hold-blue);
+  /* Macros and tap dances (the ▶ / ⋯ marks on keys, the legend, the key editor): the same in light and dark. */
+  --kind-text: #C27A12;
   /* A state that is on (the header's JIS, a key the Ctrl swap changes): blue, since red reads as an error. */
   --state-on: #2F6FD6;
   /* Depth: a faint light at the top of the page; cards with a thin top highlight and soft layered shadows. */

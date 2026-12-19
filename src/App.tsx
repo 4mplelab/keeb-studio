@@ -457,7 +457,7 @@ export function App() {
     // A keyboard's own behavior has its full name here (the key shows a short one: 電池：ニッケル水素 / ニッケル水素).
     title: easy ? (customKeyLabel(binding, edit.behaviors) && friendlyLabel(binding, edit.behaviors)) || tapOf(selected) || t('このキー') : `${tapOf(selected) || '-'} ・ position ${selected}`,
     place: easy ? sockets?.roles.get(selected) ?? '' : '',
-    code: zmkCode(binding, edit.behaviors, layerNo), binding, behaviors: edit.behaviors, layers: edit.layers, notation, entries,
+    code: zmkCode(binding, edit.behaviors, layerNo), binding, behaviors: edit.behaviors, layers: edit.layers, layer: layerId, notation, entries,
     onChange: change, onClose: () => setSelected(null),
     onOpenEntry: (kind: 'macro' | 'tapdance', n: number | null) => { setComboOpen({tab: kind, pick: n, layer}); setSelected(null); void setPage('combo'); },
   } : null;
