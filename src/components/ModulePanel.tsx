@@ -287,10 +287,10 @@ function ScrollLayers({layers, scroll, list, followsTop, onChange}: {layers: {id
       </div>
       <span className="text-[11px] text-muted">{value.length ? t('ほかのレイヤーに切り替えると、ポインターに戻ります。') : t('いまはどのレイヤーでもスクロールしません。')}</span>
       {!followsTop && first && value.includes(first.id) && (
-        <span className="text-[11px] leading-relaxed text-accent-text">{t`この FW では、「${name(first)}」を選ぶと、どのレイヤーでもスクロールになります。`}<br />{fwSince('scroll-layers') ? <span className="inline-flex items-center gap-2">{t`新しい FW では、「${name(first)}」の間だけになります。`}<FwChip feature="scroll-layers" /></span> : t`FW を最新にすると、「${name(first)}」の間だけになります。`}</span>
+        <span className="text-[11px] leading-relaxed text-warn">{t`この FW では、「${name(first)}」を選ぶと、どのレイヤーでもスクロールになります。`}<br />{fwSince('scroll-layers') ? <span className="inline-flex items-center gap-2">{t`新しい FW では、「${name(first)}」の間だけになります。`}<FwChip feature="scroll-layers" /></span> : t`FW を最新にすると、「${name(first)}」の間だけになります。`}</span>
       )}
       {autoMouse && (
-        <span className="text-[11px] leading-relaxed text-accent-text">{t`「${name(autoMouse)}」は、オートマウスで切り替わるレイヤーです。`}<br />{t('転がし始めはポインターで、切り替わるとスクロールになります。')}</span>
+        <span className="text-[11px] leading-relaxed text-warn">{t`「${name(autoMouse)}」は、オートマウスで切り替わるレイヤーです。`}<br />{t('転がし始めはポインターで、切り替わるとスクロールになります。')}</span>
       )}
     </div>
   );

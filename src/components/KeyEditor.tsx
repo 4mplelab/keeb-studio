@@ -137,7 +137,7 @@ export function KeyEditor(p: KeyEditorProps) {
         </p>
       )}
       {/* Narrow: the roles as one drop-down (always in a compact panel, and on phones instead of the long list). */}
-      <div className={p.compact ? '' : 'sm:hidden'}><RoleMenu list={list} role={role} easy={easy} onPick={pick} /></div>
+      <div className={p.compact ? 'max-w-[440px]' : 'sm:hidden'}><RoleMenu list={list} role={role} easy={easy} onPick={pick} /></div>
       {/* Wide screens: the role list and the detail scroll separately, so a long list does not push the detail away.
           Under the keymap (fill), both reach down to the bottom of the window. */}
       <div className={`flex gap-6 ${p.compact ? '' : p.fill ? 'sm:min-h-0 sm:flex-1' : 'sm:max-h-[min(64vh,600px)]'}`}>
@@ -285,7 +285,7 @@ function Detail(p: KeyEditorProps & {role: RoleId}) {
         summary([{pre: t('押すと'), value: label, tone: 'text'}], label),
         <div key="kinds" className="flex flex-col gap-3">
           <Sec>{t('種類')}</Sec>
-          <div className={compact ? 'grid grid-cols-3 gap-1.5' : 'flex flex-wrap gap-2'}>
+          <div className={compact ? 'grid max-w-[340px] grid-cols-3 gap-1.5' : 'flex flex-wrap gap-2'}>
             {kinds.flatMap(([a, name, icon]) => { const bh = mice.find(x => x.alias === a); return bh ? [
               <button key={a} aria-pressed={alias === a} onClick={() => alias !== a && set({behaviorId: bh.id, param1: pointingStart(a), param2: 0})}
                 className={`${tile(alias === a)} ${compact ? 'h-[60px]' : 'h-[66px] w-[104px]'}`}>
@@ -422,7 +422,7 @@ function Layers({head, layers, value, layer, allowCurrent, compact, onPick}: {
     <div className="flex flex-col gap-3">
       <Sec tone="hold" extra={<span className="ml-auto text-help font-normal text-muted">{t`${layers.length} 個`}</span>}>{head}</Sec>
       <div className="relative">
-        <div className={many ? `grid gap-1.5 overflow-y-auto pt-2.5 pr-1 pb-1 ${compact ? 'grid-cols-4' : 'grid-cols-5'} max-h-[190px]` : 'flex flex-wrap gap-2 pt-2.5'}>
+        <div className={many ? `grid gap-1.5 overflow-y-auto pt-2.5 pr-1 pb-1 ${compact ? 'max-w-[440px] grid-cols-4' : 'max-w-[600px] grid-cols-5'} max-h-[190px]` : 'flex flex-wrap gap-2 pt-2.5'}>
           {layers.map((l, i) => {
             const on = l.id === value, here = l.id === layer && !allowCurrent && !on;
             return (

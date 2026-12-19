@@ -120,6 +120,8 @@ input[type="range"]:hover::-webkit-slider-thumb, input[type="range"]:active::-we
 .chip-accent, .glow-accent { --chip: #E0453F; }
 .chip-ok, .glow-ok { --chip: #2FA35A; }
 .chip-warn, .glow-warn { --chip: #D49A12; }
+/* Caution as plain text (a note that something works other than expected): the warn colour, readable on the panel. */
+.text-warn { color: color-mix(in srgb, #D49A12 72%, var(--text)); }
 .chip-muted { --chip: var(--muted); box-shadow: none; }
 /* A warning dialog (ロックを解除できなくなります): the same red light, larger, on the dialog's edge. */
 .glow-frame {

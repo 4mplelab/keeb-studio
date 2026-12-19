@@ -26,7 +26,7 @@ export function KeyPicker({value, onPick, heading, compact}: {value: number; onP
   return (
     <div className="flex flex-col gap-3">
       {heading}
-      <div className={compact ? 'grid grid-cols-4 gap-1.5' : 'flex flex-wrap gap-2'}>
+      <div className={compact ? 'grid max-w-[440px] grid-cols-4 gap-1.5' : 'flex flex-wrap gap-2'}>
         {categories.map((c, i) => (
           <button key={c.id} aria-pressed={!searching && i === cat} onClick={() => { setCat(i); setQuery(''); }}
             className={`${tile(!searching && i === cat)} ${compact ? 'h-[52px]' : 'h-[66px] w-[78px]'}`}>
@@ -36,7 +36,7 @@ export function KeyPicker({value, onPick, heading, compact}: {value: number; onP
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <label className={`flex h-[34px] items-center gap-2 rounded-lg border border-line bg-[var(--key-fill)] px-2.5 text-muted ${compact ? 'w-full' : 'w-[260px]'}`}>
+        <label className={`flex h-[34px] items-center gap-2 rounded-lg border border-line bg-[var(--key-fill)] px-2.5 text-muted ${compact ? 'w-full max-w-[440px]' : 'w-[260px]'}`}>
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="6" cy="6" r="4.2" /><path d="M9.2 9.2L12.5 12.5" /></svg>
           <input aria-label={t('キーを探す')} placeholder={t('キーを探す（例：esc、音量）')} value={query} onChange={e => setQuery(e.target.value)}
             className="w-full min-w-0 bg-transparent text-sm text-text outline-none" />
