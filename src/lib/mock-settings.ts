@@ -2,13 +2,15 @@
  * Fake runtime settings modules for the demo keyboard (キーボードなしで試す) and the tests.
  * Requests arrive as the objects the app sends; answers are what settingsClient returns ({type, value}).
  */
+import {demoOldFw} from './demo-fw.ts';
+
 type Answer = {type: string; value: any};
 type Handler = (request: Record<string, any>) => Answer;
 
 const processor = (id: number, name: string, extra: Record<string, unknown> = {}) => ({
-  id, name, scaleMultiplier: 1, scaleDivisor: 1, rotationDegrees: 0, tempLayerEnabled: false, tempLayerLayer: 1,
+  id, name, scaleMultiplier: 1, scaleDivisor: 1, ...(demoOldFw ? {} : {rotationDegrees: 0}), tempLayerEnabled: false, tempLayerLayer: 1,
   tempLayerActivationDelayMs: 50, tempLayerDeactivationDelayMs: 600, activeLayers: 0, axisSnapMode: 0,
-  xyToScrollEnabled: false, xySwapEnabled: false, xInvert: false, yInvert: false, activeLayersTop: true, ...extra,
+  xyToScrollEnabled: false, ...(demoOldFw ? {} : {xySwapEnabled: false}), xInvert: false, yInvert: false, activeLayersTop: true, ...extra,
 });
 
 export function mockSettings(): Record<string, Handler> {
@@ -182,7 +184,7 @@ export function mockSettings(): Record<string, Handler> {
     },
     cormoran_rsr: request => {
       const [kind, r] = Object.entries(request)[0] as [string, any];
-      if (kind === 'getSensors') return {type: 'getSensors', value: {sensors: [{index: 0, name: 'left', clicks: clicks[0]}, {index: 1, name: 'right', clicks: clicks[1]}]}};
+      if (kind === 'getSensors') return {type: 'getSensors', value: {sensors: demoOldFw ? [{index: 0, name: 'left'}, {index: 1, name: 'right'}] : [{index: 0, name: 'left', clicks: clicks[0]}, {index: 1, name: 'right', clicks: clicks[1]}]}};
       if (kind === 'setSensorClicks') { clicks[r.sensorIndex] = r.clicks; return {type: kind, value: {success: true}}; }
       if (kind === 'getAllLayerBindings') return {type: kind, value: {bindings: Array.from({length: 8}, (_, layer) => ({layer, cwBinding: rotations.get(`${r.sensorIndex}/${layer}`)?.cw ?? empty, ccwBinding: rotations.get(`${r.sensorIndex}/${layer}`)?.ccw ?? empty}))}};
       const key = `${r.sensorIndex}/${r.layer}`, cur = rotations.get(key) ?? {cw: empty, ccw: empty};

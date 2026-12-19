@@ -25,7 +25,7 @@ import {TimingPage} from './components/TimingPage';
 import {LedPage} from './components/LedPage';
 import {ConnectionPage, DevicePage} from './components/SettingsPages';
 import {FirmwareUpdate, type UpdatePlan} from './components/FirmwareUpdate';
-import {demoSelfUpdate} from './lib/demo-fw';
+import {demoSelfUpdate, demoOldFw} from './lib/demo-fw';
 import {customStore, memoryStore, subsystemIndex, type CustomStore} from './lib/custom-store';
 import {BLE_RADIO, demoLinks, readLinks} from './lib/ble-radio';
 import {FULL_FORGET, FULL_NOW, LISM_PRO, demoPro, fullKey} from './lib/lism-pro';
@@ -251,7 +251,7 @@ export function App() {
   // zmk-feature-ble-radio (接続: name, transmit power, link strength) and LisM Pro's own settings (本体), when the
   // firmware has them; the demo keeps them in this browser.
   const radio = useMemo<Radio | null>(() => {
-    if (transport === 'mock') return {store: memoryStore([{key: 'tx_power_dbm', source: 0, value: 8}, {key: 'tx_power_dbm', source: 1, value: 8}, {key: 'name', source: 0, value: ''}]), links: demoLinks()};
+    if (transport === 'mock') return demoOldFw ? null : {store: memoryStore([{key: 'tx_power_dbm', source: 0, value: 8}, {key: 'tx_power_dbm', source: 1, value: 8}, {key: 'name', source: 0, value: ''}]), links: demoLinks()};
     const session = live ? keyboard.current?.studio() : undefined, client = clientOf('customSettings'), index = subsystemIndex(session, BLE_RADIO);
     return session && client && index !== undefined ? {store: customStore(client, index), links: readLinks(session)} : null;
   }, [live, clientOf, transport]);

@@ -14,6 +14,8 @@ import {Switch} from './ui/switch';
 import {JIS_MAP, SWAP_MAP, has, layoutShiftChanged, readLayoutShift, setEndpointLayoutShift, swapLabel, swapPairs, withMap, type LayoutShiftEndpoint, type LayoutShiftState} from '../lib/layout-shift';
 import {WatchdogCard} from './WatchdogCard';
 import {RadioCard, type Radio} from './RadioCard';
+import {FwChip} from './FwSince';
+import {fwSince} from '../lib/fw-since';
 import {ProSettings} from './ProSettings';
 import type {CustomStore} from '../lib/custom-store';
 import {HalfPicture, type KeyboardDrawing} from './HalfPicture';
@@ -247,6 +249,10 @@ export function ConnectionPage(p: Common & {ble: SettingsClient | null; halves: 
         </Card>
         {p.radio && <RadioCard radio={p.radio} runtime={p.runtime} locked={p.locked} profiles={state.profiles} defaultName={p.deviceName}
           halves={{central: t(central?.label ?? '親機'), peripheral: t(peripheral?.label ?? 'もう片方')}} />}
+        {/* An older firmware: the card says which version brings it (nothing when the version is not known). */}
+        {!p.radio && !p.locked && fwSince('radio') && (
+          <Card title={t('電波')} aside={<FwChip feature="radio" />}><Muted>{t('届き具合・送信出力・Bluetooth の名前')}</Muted></Card>
+        )}
         {layers?.byOs && (
           <Card title={t('OS ごとのレイヤー')}>
             <div className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] items-center gap-x-5 gap-y-2.5 text-sm">
@@ -589,7 +595,7 @@ export function Page({title, lead, children}: {title: string; lead?: ReactNode; 
   );
 }
 /** info: explanations of the card's settings, behind an (i) beside the title. */
-export function Card({title, aside, badge, info, grow, children}: {title: string; aside?: string; badge?: string; info?: ReactNode; grow?: boolean; children: ReactNode}) {
+export function Card({title, aside, badge, info, grow, children}: {title: string; aside?: ReactNode; badge?: string; info?: ReactNode; grow?: boolean; children: ReactNode}) {
   return (
     <section className={`flex flex-col gap-3.5 surface rounded-lg border border-line bg-panel px-4 py-5 sm:px-7 sm:py-6 ${grow ? 'min-w-0 flex-[1_1_320px]' : ''}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-3">

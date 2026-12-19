@@ -9,6 +9,9 @@ import type {Notation} from '../lib/roles';
 import {KeyEditor} from './KeyEditor';
 import {ModuleIcon} from './ModuleIcon';
 import {t} from '../lib/i18n';
+import {FwChip} from './FwSince';
+import {fwSince} from '../lib/fw-since';
+import {demoOldFw} from '../lib/demo-fw';
 import {Switch} from './ui/switch';
 
 interface Props {
@@ -134,11 +137,18 @@ function Detents(p: Props) {
   const sensor = p.slot.sensor;
   const {clicks, loadClicks, clicksOf, setClicks} = p.ms;
   useEffect(() => {
-    if (!p.encoder || p.demo || p.locked || clicks !== undefined) return;
+    if (!p.encoder || (p.demo && !demoOldFw) || p.locked || clicks !== undefined) return;
     loadClicks().catch(() => {});
   }, [p.encoder, p.demo, p.locked, clicks, loadClicks]);
   const [demoValue, setDemoValue] = useState(1);
-  const value = p.demo ? demoValue : sensor === undefined ? undefined : clicksOf(sensor);
+  const value = p.demo && !demoOldFw ? demoValue : sensor === undefined ? undefined : clicksOf(sensor);
+  // Read, but this firmware has no sensitivity: the version that brings it (else nothing, as before).
+  if ((!p.demo || demoOldFw) && !p.locked && p.encoder && sensor !== undefined && clicks !== undefined && value === undefined && fwSince('encoder-sensitivity')) return (
+    <div className="mt-3 flex items-center justify-between gap-3 border-t border-line pt-3">
+      <span className="flex flex-col gap-0.5"><span className="text-sm font-medium text-muted">{t('回したときの感度')}</span><span className="text-help text-muted">{t('感度を下げるほど、たくさん回さないと動きません。全部のレイヤーで同じです。')}</span></span>
+      <FwChip feature="encoder-sensitivity" />
+    </div>
+  );
   if (p.locked || value === undefined || sensor === undefined) return null;
   return (
     <div className="mt-3 flex flex-col gap-1.5 border-t border-line pt-3">
@@ -237,6 +247,12 @@ function PointerSettings(p: Props) {
           </Row>
         </Group>
       )}
+      {move.rotationDegrees === undefined && fwSince('ball-direction') && (
+        <Group title={t('ボールの向き')} sub={t('モジュールを付ける向きに合わせる')}>
+          <Row title={t('回す角度')} sub={t('ボールの動きを、この角度だけ回します')} dim><FwChip feature="ball-direction" /></Row>
+          <Row title={t('上下と左右を入れ替える')} sub={t('縦に転がすと横に動きます')} dim><FwChip feature="ball-direction" /></Row>
+        </Group>
+      )}
       <Group title={t('オートマウスレイヤー')} sub={t('転がすと、自動でマウスのレイヤーにする')}>
         <Row title={t('使う')}><Switch checked={move.tempLayerEnabled} onCheckedChange={on => void send(pointerSetters.tempLayer(move.id, on))} /></Row>
         {move.tempLayerEnabled && <>
@@ -289,10 +305,11 @@ function Group({title, sub, children}: {title: string; sub: string; children: Re
     </div>
   );
 }
-function Row({title, sub, children}: {title: string; sub?: string; children: ReactNode}) {
+/** `dim`: not in this firmware (the name in grey, a version chip instead of the control). */
+function Row({title, sub, dim, children}: {title: string; sub?: string; dim?: boolean; children: ReactNode}) {
   return (
     <div className="flex items-center justify-between gap-4 border-t border-line py-2.5">
-      <div className="flex flex-col gap-0.5"><b className="text-[13px] font-medium">{title}</b>{sub && <span className="text-[11px] text-muted">{sub}</span>}</div>
+      <div className="flex flex-col gap-0.5"><b className={`text-[13px] font-medium ${dim ? 'text-muted' : ''}`}>{title}</b>{sub && <span className="text-[11px] text-muted">{sub}</span>}</div>
       {children}
     </div>
   );
