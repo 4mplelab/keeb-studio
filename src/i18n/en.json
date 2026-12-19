@@ -330,7 +330,6 @@
  "選んだキーの役割": "Selected key",
  "デモでは変更できません。": "Can't change this in the demo.",
  "この FW では、回したときの動作を変えられません（runtime-sensor-rotate が必要です）。": "This firmware can't change what turning does (runtime-sensor-rotate is needed).",
- "キーと同じように、文字・マウス・メディアなどから選びます。": "Choose from characters, mouse, media and more, like a key.",
  "回すたびに 1 回押した扱いになります。変更はすぐキーボードに保存されます。": "Each step counts as one press. Changes are saved to the keyboard at once.",
  "このレイヤーでは、下のレイヤーと同じ動作です。": "On this layer it does the same as the layer below.",
  "このレイヤーだけの動作にする": "Give this layer its own action",
@@ -1059,7 +1058,6 @@
  "Keeb Studio の使い方（別のタブで開く）": "How to use Keeb Studio (opens in a new tab)",
  "使い方": "Help",
  "モジュールの設定を保存できませんでした：{0}": "Could not save the module settings: {0}",
- "回すたびに 1 回押した扱いになります。": "Each step counts as one press.",
  "トラックボールの設定": "Trackball settings",
  "エンコーダーを回したときの動作（{0} か所）": "What turning the encoder does ({0} places)",
  "https://4mplelab.github.io/LisM/how2/#モジュール付け替え": "https://4mplelab.github.io/LisM/how2/#モジュール付け替え",
@@ -1833,5 +1831,6 @@
  "古い FW では、新しい機能の場所に、使えるようになる FW の版（↑ v2.3.0 など）を出すようにしました。押すと「本体」の FW の更新へ移ります。": "With an older firmware, the version that brings a newer feature (↑ v2.3.0 and so on) shows where the feature would be. Press it to go to the firmware update on Device.",
  "変更点のページに「FW の版と使える機能」を追加しました。キーボードの FW の版ごとに、Keeb Studio で使えるようになったことを一覧にしています。": "Added Firmware versions and features to the changelog: for each firmware version of the keyboard, what it made possible in Keeb Studio.",
  "「設定」に「凡例の色」を追加しました。長押しの文字・コンボ・マクロ・タップダンス・側面のタッチの色を、用意した色か好きな色から選べます。": "Added Legend colours to Settings: pick the colours of hold labels, combos, macros, tap dances and side touch from preset colours or any colour.",
- "キーの役割の編集を見やすくしました。いまの割り当てをキーの絵と文で出し、キーの種類は絵の付いたタイル、配列・OS とそのほかの動作は絵の付いたボタンで選びます。": "Made editing a key's role easier to read: the current assignment as a key picture and a sentence, key kinds as tiles with pictures, and Layout / OS and Other actions as buttons with pictures."
+ "キーの役割の編集を見やすくしました。いまの割り当てをキーの絵と文で出し、キーの種類は絵の付いたタイル、配列・OS とそのほかの動作は絵の付いたボタンで選びます。": "Made editing a key's role easier to read: the current assignment as a key picture and a sentence, key kinds as tiles with pictures, and Layout / OS and Other actions as buttons with pictures.",
+ "回すたびに 1 回押した扱いです": "Each turn counts as one press"
 }

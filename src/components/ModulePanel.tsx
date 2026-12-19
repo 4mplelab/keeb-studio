@@ -105,7 +105,6 @@ function Turn(p: Props & {direction: 'cw' | 'ccw'; title: string}) {
   const write = (b: ZmkBinding, tapMs = own?.tapMs ?? 0) => p.ms.setTurn(sensor, p.layer.id, p.direction, b, tapMs);
   const trans = p.behaviors.find(b => b.alias === 'trans');
   return <>
-    <span className="text-help leading-relaxed text-muted">{t('キーと同じように、文字・マウス・メディアなどから選びます。')}<br />{t('回すたびに 1 回押した扱いになります。')}</span>
     {inherited && p.layer.index > 0 ? (
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <span>{t('このレイヤーでは、下のレイヤーと同じ動作です。')}</span>
@@ -113,7 +112,7 @@ function Turn(p: Props & {direction: 'cw' | 'ccw'; title: string}) {
       </div>
     ) : (
       <>
-        <KeyEditor title={p.title} place="" code={p.codeOf(own ?? {behaviorId: 0, param1: 0, param2: 0})} binding={own ?? {behaviorId: trans?.id ?? 0, param1: 0, param2: 0}}
+        <KeyEditor note={t('回すたびに 1 回押した扱いです')} title={p.title} place="" code={p.codeOf(own ?? {behaviorId: 0, param1: 0, param2: 0})} binding={own ?? {behaviorId: trans?.id ?? 0, param1: 0, param2: 0}}
           exclude={['mod-tap', 'layer-tap', 'tapdance']} behaviors={p.behaviors} layers={p.layers} layer={p.layer.id} notation={p.notation} compact onChange={b => write(b)} onClose={p.onClose} />
         <label className="flex flex-wrap items-center gap-2 text-[13px]">{t('1 回の押す長さ')}
           <input type="number" min={0} max={1000} defaultValue={own?.tapMs ?? 0} key={own?.tapMs ?? 0} className="w-[72px] rounded-md border border-line bg-panel px-2 py-1 text-right"

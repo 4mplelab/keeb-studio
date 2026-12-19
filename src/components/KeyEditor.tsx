@@ -29,6 +29,8 @@ export interface KeyEditorProps {
   onChange: (binding: ZmkBinding, advance: boolean) => void; onClose: () => void;
   /** Where this panel opens (wide screens): switched from the panel itself, also in 設定. */
   dock?: {value: Dock; onPick: (d: Dock) => void; options?: Dock[]};
+  /** A short note beside the title (an encoder's turn: it is one press each time). */
+  note?: string;
   /** Roles not offered here (an encoder's turn is one press: no hold). */
   exclude?: RoleId[];
 }
@@ -123,6 +125,8 @@ export function KeyEditor(p: KeyEditorProps) {
       <div className="flex flex-wrap items-baseline gap-3">
         <h2 className={`m-0 font-bold ${p.compact ? 'text-[15px]' : 'text-base'}`}><GlyphText text={p.title} /></h2>
         {!p.compact && <span className="hidden text-help text-muted sm:inline">{p.place}</span>}
+        {/* Beside the title, so the editor below starts at the same place whatever is picked (a turn has it, a press not). */}
+        {p.note && <span className="text-help text-muted">{p.note}</span>}
         {!easy && <code className="rounded bg-ground px-2 py-0.5 font-mono text-[13px]">{p.code}</code>}
         <span className="ml-auto flex items-center gap-3 self-center">
           {p.dock && <DockSwitch {...p.dock} />}
