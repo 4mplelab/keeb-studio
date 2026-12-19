@@ -62,12 +62,12 @@ export function ProSettings({store, runtime, locked, halves}: {
               <Pick label={t('切るまでの時間')} value={delay} onPick={v => setBoth('hall_delay_ms', v)}
                 options={(HALL_DELAYS_MS.includes(delay) ? HALL_DELAYS_MS : [...HALL_DELAYS_MS, delay].sort((a, b) => a - b)).map(ms => [ms, t`${ms / 1000} 秒`] as const)} />
             </Row>}
-            {fade !== undefined && <Row title={t('LED をふわっと消す')} sub={t('切る前に、LED をゆっくり暗くします')}>
-              <Pick label={t('LED をふわっと消す')} value={fade} onPick={v => setBoth('hall_fade_ms', v)}
-                options={(FADES_MS.includes(fade) ? FADES_MS : [...FADES_MS, fade].sort((a, b) => a - b)).map(ms => [ms, ms === 0 ? t('消さない') : t`${ms / 1000} 秒`] as const)} />
+            {fade !== undefined && <Row title={t('切るときに LED で知らせる')} sub={t('LED を光らせて、ゆっくり消してから切ります')}>
+              <Pick label={t('切るときに LED で知らせる')} value={fade} onPick={v => setBoth('hall_fade_ms', v)}
+                options={(FADES_MS.includes(fade) ? FADES_MS : [...FADES_MS, fade].sort((a, b) => a - b)).map(ms => [ms, ms === 0 ? t('知らせない') : t`${ms / 1000} 秒`] as const)} />
             </Row>}
-            {color !== undefined && !!fade && <Row title={t('ふわっと消すときの色')}>
-              <Swatch value={color} pwm label={t('ふわっと消すとき')} onChange={v => setBoth('hall_color', v)} /></Row>}
+            {color !== undefined && !!fade && <Row title={t('知らせる色')}>
+              <Swatch value={color} pwm label={t('知らせる')} onChange={v => setBoth('hall_color', v)} /></Row>}
           </>}
         </Rows>
       </Card>

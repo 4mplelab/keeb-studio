@@ -154,15 +154,15 @@ function Wire({link}: {link?: Link}) {
   );
 }
 
-/** The power as waves from a dot: more rings the higher it is. */
+/** The power as waves from a dot (blue, fainter outwards): more rings the higher it is. */
 function Waves({level}: {level: number}) {
   return (
     <svg width="64" height="64" viewBox="0 0 74 74" fill="none" className="flex-none" aria-hidden="true">
-      {[34, 26, 18, 10].map((r, i) => (
-        <circle key={r} cx="37" cy="37" r={r} stroke="currentColor" strokeWidth="1.6"
-          className={3 - i < level ? 'text-text' : 'text-line'} style={{opacity: 3 - i < level ? 1 - (3 - i) * 0.18 : 1}} />
+      {[10, 18, 26, 34].map((r, i) => (
+        <circle key={r} cx="37" cy="37" r={r} strokeWidth="1.6"
+          style={i < level ? {stroke: 'var(--state-on)', opacity: 1 - i * 0.2} : {stroke: 'var(--line)'}} />
       ))}
-      <circle cx="37" cy="37" r="3.5" fill="currentColor" className="text-text" />
+      <circle cx="37" cy="37" r="3.5" style={{fill: 'var(--state-on)'}} />
     </svg>
   );
 }

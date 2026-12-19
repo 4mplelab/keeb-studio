@@ -1671,9 +1671,6 @@
  "100% にする": "Set as 100%",
  "USB につないでいる間は切りません。": "It stays on while connected over USB.",
  "切るまでの時間": "Time before turning off",
- "LED をふわっと消す": "Fade out the LED",
- "切る前に、LED をゆっくり暗くします": "Dims the LED slowly before turning off",
- "消さない": "No fade",
  "オフにすると、持ち上げたときなどに反応しません（両手とも）": "When off, they do not react when you lift the keyboard (both halves)",
  "眠っているときにタッチで起こす": "Wake from sleep by touch",
  "オフのときは、キーを押すと起きます": "When off, press a key to wake it",
@@ -1717,8 +1714,6 @@
  "背面を合わせてから": "After putting them back to back",
  "単 6 電池": "AAAA battery",
  "藍": "Indigo",
- "ふわっと消すときの色": "Fade colour",
- "ふわっと消すとき": "Fade",
  "Bluetooth の名前": "Bluetooth name",
  "Bluetooth のつながり": "Bluetooth links",
  "届き具合は、親機が受けている電波の強さです。1 秒ごとに読みます。": "Signal is how strongly the main half receives each link. Read every second.",
@@ -1730,5 +1725,10 @@
  "つながりが弱めです。右に上げると途切れにくくなります。": "The link is weak. Move right to keep it from dropping.",
  "つながりが弱めです。このまま（いちばん右）にしておきます。": "The link is weak. Keep it here (far right).",
  "つながりはふつうです。途切れるようなら右に上げます。": "The link is fine. If it drops, move right.",
- "つながりは十分です。電池を長持ちさせたいときは、1 つずつ左に下げて、途切れないか確かめます。": "The link is strong. For longer battery, move left one step at a time and check it does not drop."
+ "つながりは十分です。電池を長持ちさせたいときは、1 つずつ左に下げて、途切れないか確かめます。": "The link is strong. For longer battery, move left one step at a time and check it does not drop.",
+ "切るときに LED で知らせる": "Show on the LED when turning off",
+ "LED を光らせて、ゆっくり消してから切ります": "Lights the LED and fades it out, then turns off",
+ "知らせない": "Don't show",
+ "知らせる色": "Colour",
+ "知らせる": "Turning off"
 }
