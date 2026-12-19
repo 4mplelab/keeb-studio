@@ -105,7 +105,7 @@ node scripts/demo-keymap.mjs path/to/zmk-config/config/<keyboard>.keymap > src/k
 
 ### そのほかの項目（なくてもよい）
 
-- `behaviors`：キーボード独自の動作（ZMK にない、自分で作った behavior）の名前。「そのほかの動作」のボタンとキーの表示に使う。キーはキーマップでの別名（`&bat_type` なら `bat_type`）。`name` は FW が伝える名前（別名が届かないときの照合用）、`group` はボタンを並べるまとまり（なければ「キーボード本体」）、`values` は引数の値ごとの表示名（`label`。キーの上に短く出すときは `key`、`constant` はキーマップの定数名で、デモで使う）。LisM Pro の `bat_type` が見本です
+- `behaviors`：キーボード独自の動作（ZMK にない、自分で作った behavior）の名前。「そのほかの動作」のボタンとキーの表示に使う。キーはキーマップでの別名（`&bat_type` なら `bat_type`）。`name` は FW が伝える名前（別名が届かないときの照合用）、`group` はボタンを並べるまとまり（なければ「キーボード本体」）、`note` はボタンの下に出す説明（使えない条件など）、`values` は引数の値ごとの表示名（`label`。キーの上に短く出すときは `key`、`constant` はキーマップの定数名で、デモで使う。`icon` はボタンの絵（`battery`・`power`・`bt` など、アプリが描くものの名前）、`mark` は絵に添える文字（`AL` など））。編集パネルのボタンの名前は `key` があればそれ、なければ `label`。LisM Pro の `bat_type` が見本です
 - `links`：キーボードのページへのリンク。`guide`（使い方。メニューのいちばん下に出る）、`moduleSwap`（モジュールの付け替え方。モジュールの画面に出る）、`product`（製品ページ）
 - `firmware`：FW の更新の案内。`repo`（GitHub の `owner/name`）、`tags`（対象にするリリースのタグの正規表現。別のブランチのリリースを外すときに使う。例：`^v[0-9.]+$`）、`steps`（書き込みの手順）。本体の画面とお知らせのベルで、最新のリリースと比べます。`tags` がなければ、すべてのリリースが対象です
   - キーボードの FW に [zmk-feature-web-firmware-updater](https://github.com/4mplelab/zmk-feature-web-firmware-updater) を入れると、本体の画面の「最新にする」で、USB でつないで左右の FW を更新できます。最新の版は、FW に設定された公開先（GitHub Pages）から取ります。入れていない FW は、今までどおり `steps` の手順を出します。`appEnd`（設定の保存場所の先頭のアドレス）を書くと、そこまで届く FW は書き込みません
