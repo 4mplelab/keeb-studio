@@ -152,7 +152,7 @@ export function useModuleSettings(pointer: SettingsClient | null, encoder: Setti
     history.clear();
   }, [pointer, loadPointer]);
 
-  return {processors, loadPointer, setPointer, applyPointer, applyTurn, rotations, loadTurns, turnOf, setTurn, clicks, loadClicks, clicksOf, setClicks,
+  return {processors, loadPointer, setPointer, applyPointer, applyTurn, rotations, loadTurns, turnOf, setTurn, clicks, loadClicks, clicksOf, setClicks, stageClicks: putClicks,
     unsaved: labels.length > 0, labels, busy, save, discard};
 }
 export type ModuleSettings = ReturnType<typeof useModuleSettings>;

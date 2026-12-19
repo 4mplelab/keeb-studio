@@ -156,7 +156,7 @@ export function BackupPage(p: Props) {
             <Seg value={format} options={[['own', t('このアプリの形式')], ['hub', t('DYA Studio などと共通の形式')]]} onPick={setFormat} />
             {format === 'hub' ? <Muted>{t('KeyboardHub 形式（keymap.json）です。DYA Studio の「キーマップ保存/共有」→「ファイルから反映」や Abyss で読めます。キーマップ・コンボ・マクロ・モジュールの設定が入ります（タップダンスと判定時間は入りません）。')}</Muted> : (
             <div className="flex flex-col gap-2 text-sm">
-              {([['keymap', t('キーマップ（レイヤーを含む）')], ['runtime', t('コンボ・マクロ・タップダンス')], ['timing', t('判定時間')], ['modules', t('モジュール（付けているモジュール・ポインター・エンコーダー）')], ['connection', t('接続の設定（BLE の登録は入りません）')], ['device', t('省電力・LED')], ['appearance', t('設定の画面（見た目・キーボードの色・ボールの大きさ。このブラウザの設定）')]] as [Part, string][]).map(([id, label]) => (
+              {([['keymap', t('キーマップ（レイヤーを含む）')], ['runtime', t('コンボ・マクロ・タップダンス')], ['timing', t('判定時間')], ['modules', t('モジュール（付けているモジュール・ポインター・ボールの向き・エンコーダーと感度）')], ['connection', t('接続の設定・電波（BLE の登録は入りません）')], ['device', t('省電力・LED・本体の設定（LisM Pro）')], ['appearance', t('設定の画面（見た目・キーボードの色・ボールの大きさ・エンコーダーの押し込みの有無。このブラウザの設定）')]] as [Part, string][]).map(([id, label]) => (
                 <label key={id} className="flex items-center gap-2"><Checkbox checked={parts.has(id)} onCheckedChange={() => toggle(id)} /> {label}</label>
               ))}
             </div>

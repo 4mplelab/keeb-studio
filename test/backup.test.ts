@@ -4,6 +4,7 @@ import {settingsClient} from '@4mplelab/keebline-zmk/settings';
 import {mockSettings} from '../src/lib/mock-settings.ts';
 import {collect, parse, preview, restore, type Sources} from '../src/lib/backup.ts';
 import {readCombos} from '../src/lib/runtime-behaviors.ts';
+import {memoryStore} from '../src/lib/custom-store.ts';
 
 function keyboard() {
   const handlers = mockSettings();
@@ -148,4 +149,29 @@ test('layers are put in the file\'s order, and a connection\'s layer follows its
   assert.deepEqual(await run(true), {moves: ['2->1'], layer: 1});
   // Without moving, X stays third here, and the connection points at it there.
   assert.deepEqual(await run(false), {moves: [], layer: 2});
+});
+
+test('the radio, LisM Pro\'s settings, the encoder\'s sensitivity and the ball\'s direction go into the file and come back staged', async () => {
+  const radio = (tx: number, name: string) => memoryStore([{key: 'tx_power_dbm', source: 0, value: tx}, {key: 'tx_power_dbm', source: 1, value: tx}, {key: 'name', source: 0, value: name}]);
+  const pro = (touch: boolean) => memoryStore([{key: 'touch_enabled', source: 0, value: touch}, {key: 'battery_type', source: 1, value: 0},
+    {key: 'nimh_full_mv', source: 0, value: 1320}, {key: 'full_request', source: 0, value: 0}]);
+  const from = {...keyboard(), radio: radio(-4, 'MyLisM'), pro: pro(false)};
+  await from.encoder!.call({setSensorClicks: {sensorIndex: 0, clicks: 3}});
+  await from.pointer!.call({setRotation: {id: 0, value: 90}});
+  const b = parse(JSON.stringify(await collect(from, new Set(['modules', 'connection', 'device']))));
+  assert.deepEqual(b.connection?.radio, {txPowerDbm: -4, name: 'MyLisM'});
+  // Not the learnt full voltage nor the one-shot request.
+  assert.deepEqual(b.device?.pro?.map(i => i.key).sort(), ['battery_type', 'touch_enabled']);
+  assert.equal(b.encoders?.[0].clicks, 3);
+  assert.equal(b.pointer?.[0].rotationDegrees, 90);
+  assert.ok(preview(b, from).lines.some(l => l.includes('電波')) && preview(b, from).lines.some(l => l.includes('LisM Pro')));
+
+  const to = {...keyboard(), radio: radio(8, ''), pro: pro(true)}, staged: string[] = [], handed: unknown[] = [], clicks: number[] = [];
+  await restore(b, to, {applyMany: async () => true, renameLayer: async () => {}, mark: () => {},
+    stage: (_k, key) => staged.push(key), pointer: async r => { handed.push(...r); }, turn: async () => {}, clicks: (_s, v) => clicks.push(v)});
+  assert.deepEqual(staged.sort(), ['pro:touch_enabled:0', 'radio:name', 'radio:tx_power_dbm']);
+  assert.deepEqual(clicks, [3]);
+  assert.ok(handed.some(r => JSON.stringify(r) === JSON.stringify({setRotation: {id: 0, value: 90}})));
+  // Staged only: nothing written to the keyboard yet.
+  assert.equal((await to.radio.list()).find(i => i.key === 'tx_power_dbm')?.value, 8);
 });

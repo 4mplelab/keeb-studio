@@ -5,7 +5,7 @@ import {
   writeCombo, writeMacroSteps, type Combo, type MacroStep,
 } from './runtime-behaviors.ts';
 import {listProcessors, pointerSetters, type Processor} from './pointer.ts';
-import {readRotations, readSensors, writeRotation} from './encoder.ts';
+import {readClicks, readRotations, readSensors, writeClicks, writeRotation} from './encoder.ts';
 import {
   readConnection, readDevice, readHoldTapBackup, restoreConnection, restoreDevice, restoreHoldTaps,
   type ConnectionBackup, type DeviceBackup, type HoldTapBackup, type SettingsApply, type SettingsSources,
@@ -30,7 +30,8 @@ export interface Backup {
   timing?: {comboMs?: number; tapMs?: number};
   holdTaps?: HoldTapBackup;
   pointer?: Omit<Processor, 'id'>[];
-  encoders?: {sensor: number; layers: {layer: number; cw: Portable & {tapMs: number}; ccw: Portable & {tapMs: number}}[]}[];
+  /** `clicks`: the encoder's turn sensitivity (detents per action), when the firmware has it. */
+  encoders?: {sensor: number; clicks?: number; layers: {layer: number; cw: Portable & {tapMs: number}; ccw: Portable & {tapMs: number}}[]}[];
   /** The module saved in each socket (keyboard.json slot id → module type). */
   sockets?: {slot: string; type: string}[];
   connection?: ConnectionBackup;
@@ -80,7 +81,8 @@ export async function collect(s: Sources, parts: Set<Part>): Promise<Backup> {
     if (s.encoder) {
       // Only the sensors the firmware has: LisM's firmware has one (both halves' encoders), its definition names two slots.
       const has = await readSensors(s.encoder).catch(() => null);
-      b.encoders = []; for (const sensor of s.sensors.filter(x => !has || has.includes(x))) b.encoders.push({sensor, layers: (await readRotations(s.encoder, sensor)).map(r => ({layer: r.layer, cw: {...o(r.cw), tapMs: r.cw.tapMs}, ccw: {...o(r.ccw), tapMs: r.ccw.tapMs}}))}); }
+      const clicks = await readClicks(s.encoder).catch(() => new Map<number, number>());
+      b.encoders = []; for (const sensor of s.sensors.filter(x => !has || has.includes(x))) b.encoders.push({sensor, clicks: clicks.get(sensor), layers: (await readRotations(s.encoder, sensor)).map(r => ({layer: r.layer, cw: {...o(r.cw), tapMs: r.cw.tapMs}, ccw: {...o(r.ccw), tapMs: r.ccw.tapMs}}))}); }
     if (s.sockets) b.sockets = s.sockets.flatMap(x => (x.savedType ? [{slot: x.slot, type: x.savedType}] : []));
   }
   if (parts.has('connection')) b.connection = await readConnection(s);
@@ -124,8 +126,10 @@ export function preview(b: Backup, s: Sources): {lines: string[]; missing: strin
   if (b.timing || b.holdTaps) lines.push(t('判定時間'));
   if (b.pointer || b.encoders || b.sockets) lines.push(t('モジュールとポインターの設定'));
   if (b.connection) lines.push(t('接続の設定（BLE の登録は戻りません）'));
+  if (b.connection?.radio) lines.push(t('電波（送信出力・Bluetooth の名前）'));
   if (b.device?.power) lines.push(t('省電力'));
   if (b.device?.led) lines.push('LED');
+  if (b.device?.pro) lines.push(t('LisM Pro の設定'));
   return {lines, missing: [...missing]};
 }
 
@@ -139,6 +143,8 @@ export interface Apply extends Omit<SettingsApply, 'mark'> {
   pointer?: (requests: Record<string, unknown>[]) => Promise<void>;
   /** An encoder turn, kept until 「キーボードに保存」 (useModuleSettings). */
   turn?: (sensor: number, layer: number, direction: 'cw' | 'ccw', binding: ZmkBinding, tapMs: number) => Promise<void>;
+  /** An encoder's turn sensitivity, kept until 「キーボードに保存」 (useModuleSettings). */
+  clicks?: (sensor: number, value: number) => void;
   /** Picks a socket's module (saved with 「キーボードに保存」), leaving its keys as restored. */
   pickModule?: (slot: string, type: string) => void;
 }
@@ -244,12 +250,17 @@ export async function restore(file: Backup, s: Sources, a: Apply) {
       const t = live.find(x => x.name === p.name); if (!t) continue;
       for (const r of [...pointerSetters.scale(t.id, p.scaleMultiplier, p.scaleDivisor), ...pointerSetters.activeLayers(t.id, p.activeLayers), ...pointerSetters.invert(t.id, p.xInvert, p.yInvert),
         ...pointerSetters.snap(t.id, p.axisSnapMode), ...pointerSetters.tempLayer(t.id, p.tempLayerEnabled), ...pointerSetters.tempLayerLayer(t.id, p.tempLayerLayer),
-        ...pointerSetters.tempLayerOn(t.id, p.tempLayerActivationDelayMs), ...pointerSetters.tempLayerOff(t.id, p.tempLayerDeactivationDelayMs)]) {
+        ...pointerSetters.tempLayerOn(t.id, p.tempLayerActivationDelayMs), ...pointerSetters.tempLayerOff(t.id, p.tempLayerDeactivationDelayMs),
+        // The ball's direction, where both the file and this firmware have it.
+        ...(p.rotationDegrees !== undefined && t.rotationDegrees !== undefined ? pointerSetters.rotation(t.id, p.rotationDegrees) : []),
+        ...(p.xySwapEnabled !== undefined && t.xySwapEnabled !== undefined ? pointerSetters.swap(t.id, p.xySwapEnabled) : [])]) {
         if (a.pointer) await a.pointer([r]); else await s.pointer.call(r);
       }
     }
   }
   if (b.encoders && s.encoder) {
+    const has = await readClicks(s.encoder).catch(() => new Map<number, number>());
+    for (const e of b.encoders) if (e.clicks && has.has(e.sensor) && has.get(e.sensor) !== e.clicks) { if (a.clicks) a.clicks(e.sensor, e.clicks); else await writeClicks(s.encoder, e.sensor, e.clicks); }
     for (const e of b.encoders) for (const l of e.layers) for (const dir of ['cw', 'ccw'] as const) {
       const y = i(l[dir]); if (!y) continue;
       if (a.turn) await a.turn(e.sensor, l.layer, dir, y, l[dir].tapMs); else await writeRotation(s.encoder, e.sensor, l.layer, dir, y, l[dir].tapMs);

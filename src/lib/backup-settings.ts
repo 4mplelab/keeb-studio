@@ -3,6 +3,7 @@ import {nameProfile, readActivity, readPriority, readProfiles, writeActivity, wr
 import {layoutShiftChanged, readLayoutShift, setEndpointLayoutShift} from './layout-shift.ts';
 import {readLed, setLed, type LedConfig} from './status-led.ts';
 import {readHoldTaps, setHoldTap, type HoldTapParams} from './runtime-behaviors.ts';
+import {SOURCE_THIS, type CustomItem, type CustomStore} from './custom-store.ts';
 
 /*
  * The backup's settings other than the keymap and the runtime behaviors: hold-taps (判定時間), the connections
@@ -19,16 +20,21 @@ export interface ConnectionBackup {
   names?: {profile: number; name: string}[];
   /** USB or BLE first (0 / 1). */
   priority?: number;
+  /** zmk-feature-ble-radio: the transmit power (both halves alike) and the Bluetooth name. */
+  radio?: {txPowerDbm?: number; name?: string};
 }
-export interface DeviceBackup {power?: Activity; led?: LedConfig}
+/** `pro`: LisM Pro's own settings (zmk-config-LisMPro's custom settings), each half's, without the battery's learnt full voltage. */
+export interface DeviceBackup {power?: Activity; led?: LedConfig; pro?: CustomItem[]}
 export type HoldTapBackup = {name: string; params: HoldTapParams}[];
 
 export interface SettingsSources {
   holdTap?: SettingsClient | null; statusLed?: SettingsClient | null; ble?: SettingsClient | null; defaultLayer?: SettingsClient | null;
   osDetection?: SettingsClient | null; layoutShift?: SettingsClient | null; activity?: SettingsClient | null;
+  /** zmk-feature-ble-radio and LisM Pro's settings, when the firmware has them. */
+  radio?: CustomStore | null; pro?: CustomStore | null;
 }
 /** Keeps a change until 「キーボードに保存」 (Runtime.stage), with the same keys the 接続 / 本体 pages use. */
-export type Stage = (kind: 'connection' | 'power', key: string, before: unknown, after: unknown, write: () => Promise<unknown>) => void;
+export type Stage = (kind: 'connection' | 'power' | 'device', key: string, before: unknown, after: unknown, write: () => Promise<unknown>) => void;
 export interface SettingsApply {
   stage?: Stage;
   /** A kind changed with persist: false (saved by the save bar). */
@@ -70,7 +76,13 @@ export async function readConnection(s: SettingsSources): Promise<ConnectionBack
     out.names = (await readProfiles(s.ble)).profiles.filter(p => !p.open && p.name).map(p => ({profile: p.index, name: p.name}));
     out.priority = await readPriority(s.ble).catch(() => undefined);
   }
-  return s.defaultLayer || s.layoutShift || s.osDetection || s.ble ? out : undefined;
+  if (s.radio) {
+    const items = await s.radio.list().catch(() => [] as CustomItem[]);
+    const v = (key: string) => items.find(i => i.key === key && i.source === SOURCE_THIS)?.value;
+    const tx = v('tx_power_dbm'), name = v('name');
+    if (tx !== undefined || name !== undefined) out.radio = {txPowerDbm: typeof tx === 'number' ? tx : undefined, name: typeof name === 'string' ? name : undefined};
+  }
+  return s.defaultLayer || s.layoutShift || s.osDetection || s.ble || out.radio ? out : undefined;
 }
 
 /**
@@ -78,6 +90,16 @@ export async function readConnection(s: SettingsSources): Promise<ConnectionBack
  * of the file into this keyboard's (after the layers were added / moved).
  */
 export async function restoreConnection(b: ConnectionBackup, s: SettingsSources, stage: Stage, order: (n: number) => number) {
+  // The radio, with the same keys as 接続 → 電波 (the power goes to every half, as there).
+  if (b.radio && s.radio) {
+    const store = s.radio, items = await store.list().catch(() => [] as CustomItem[]);
+    const now = (key: string) => items.find(i => i.key === key && i.source === SOURCE_THIS)?.value;
+    const tx = b.radio.txPowerDbm, name = b.radio.name, sources = [...new Set(items.filter(i => i.key === 'tx_power_dbm').map(i => i.source))];
+    if (tx !== undefined && now('tx_power_dbm') !== undefined && now('tx_power_dbm') !== tx)
+      stage('device', 'radio:tx_power_dbm', now('tx_power_dbm'), tx, async () => { for (const src of sources) await store.write('tx_power_dbm', src, tx); });
+    if (name !== undefined && now('name') !== undefined && now('name') !== name)
+      stage('device', 'radio:name', now('name'), name, () => store.write('name', SOURCE_THIS, name));
+  }
   const find = (usb: boolean, profile: number) => b.endpoints.find(x => x.usb === usb && (usb || x.profile === profile));
   const layerOf = (n: number) => (n >= 0 ? order(n) : n);
   if (s.defaultLayer) {
@@ -128,9 +150,23 @@ export async function readDevice(s: SettingsSources): Promise<DeviceBackup | und
   const out: DeviceBackup = {};
   if (s.activity) out.power = await readActivity(s.activity).catch(() => undefined);
   if (s.statusLed) out.led = (await readLed(s.statusLed)).current;
-  return out.power || out.led ? out : undefined;
+  if (s.pro) {
+    // Not the full voltage the battery taught (it belongs to those cells) nor the one-shot request.
+    const skip = (key: string) => key === 'full_request' || key.endsWith('_full_mv');
+    const items = (await s.pro.list().catch(() => [] as CustomItem[])).filter(i => !skip(i.key));
+    if (items.length) out.pro = items;
+  }
+  return out.power || out.led || out.pro ? out : undefined;
 }
 export async function restoreDevice(b: DeviceBackup, s: SettingsSources, a: SettingsApply) {
+  // LisM Pro's settings, with the same keys as 本体 (only those this firmware has, on the halves it has).
+  if (b.pro && s.pro && a.stage) {
+    const store = s.pro, now = await store.list().catch(() => [] as CustomItem[]);
+    for (const x of b.pro) {
+      const cur = now.find(i => i.key === x.key && i.source === x.source);
+      if (cur && cur.value !== x.value) a.stage('device', `pro:${x.key}:${x.source}`, cur.value, x.value, () => store.write(x.key, x.source, x.value));
+    }
+  }
   if (b.power && s.activity && a.stage) {
     const c = s.activity, before = await readActivity(c), next = {idleMs: b.power.idleMs, sleepMs: b.power.sleepMs};
     a.stage('power', 'activity', before, next, () => writeActivity(c, next));

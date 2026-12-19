@@ -32,6 +32,8 @@ export function mockSettings(): Record<string, Handler> {
     setActiveLayers: setter('activeLayers', 'layers'), setXInvert: setter('xInvert', 'invert'), setYInvert: setter('yInvert', 'invert'),
     setAxisSnapMode: setter('axisSnapMode', 'mode'), setTempLayerEnabled: setter('tempLayerEnabled', 'enabled'), setTempLayerLayer: setter('tempLayerLayer', 'layer'),
     setTempLayerActivationDelay: setter('tempLayerActivationDelayMs', 'activationDelayMs'), setTempLayerDeactivationDelay: setter('tempLayerDeactivationDelayMs', 'deactivationDelayMs'),
+    // The ball's direction (not in a firmware from before it: ?fw=old).
+    ...(demoOldFw ? {} : {setRotation: setter('rotationDegrees', 'value'), setXySwapEnabled: setter('xySwapEnabled', 'enabled')}),
   };
   // runtime combo / macro / tap dance: live values plus a saved copy (persist: false until save)
   const kp = (u: number) => ({behaviorId: 1, param1: 0x70000 | u, param2: 0});

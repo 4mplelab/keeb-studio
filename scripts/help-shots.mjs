@@ -56,6 +56,11 @@ const SHOTS = {
   radio: {path: '/lism/demo/connection', ready: `!!${byText('h2', '電波')}`, async run(s) {
     await s.js(`(${byText('h2', '電波')}).closest('section').scrollIntoView({block: 'start'}); scrollBy(0, -84); true`);
   }},
+  // A firmware from before v2.3.0 (?fw=old): 電波 with the version chip, pointed at so its note shows.
+  'fw-chip': {path: '/lism/demo/connection?fw=old', ready: `!!${byText('h2', '電波')}`, async run(s) {
+    await s.js(`(${byText('h2', '電波')}).closest('section').scrollIntoView({block: 'center'}); true`);
+    await s.hover(`(${byText('h2', '電波')}).closest('section').querySelector('button')`);
+  }},
   // LisM Pro's own settings (本体), from its demo.
   pro: {path: '/lism-pro/demo/device', ready: `!!${byText('h2', '背面を合わせて切る')}`, async run(s) {
     await s.js(`(${byText('h2', '背面を合わせて切る')}).closest('section').scrollIntoView({block: 'start'}); scrollBy(0, -84); true`);
@@ -142,7 +147,12 @@ async function shoot(theme) {
     for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', {type, x: b.x, y: b.y, button: 'left', clickCount: 1, pointerType: 'mouse'});
     await sleep(300);
   };
-  const s = {js, until, click};
+  // The pointer over an element (a tooltip shows).
+  const hover = async expr => {
+    const b = await js(`(() => { const r = (${expr}).getBoundingClientRect(); return {x: r.x + r.width / 2, y: r.y + r.height / 2}; })()`);
+    await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: b.x, y: b.y, pointerType: 'mouse'}); await sleep(900);
+  };
+  const s = {js, until, click, hover};
 
   await send('Page.enable'); await send('Runtime.enable');
   await send('Emulation.setDeviceMetricsOverride', {width: 1280, height: 1006, deviceScaleFactor: 1, mobile: false});

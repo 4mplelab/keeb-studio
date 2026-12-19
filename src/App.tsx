@@ -6,7 +6,7 @@ import {app} from './lib/app-config';
 import {importDrawerConfig} from '@4mplelab/keebline-zmk/drawer-config';
 import {useEditor} from './lib/use-editor';
 import {useModules} from './lib/use-modules';
-import {socketView, moduleName, ballSize, ballModule, setBallSize} from './lib/modules-view';
+import {socketView, moduleName, ballSize, ballModule, setBallSize, encoderPush, setEncoderPush} from './lib/modules-view';
 import {EDIT_KEYBOARD_AREA, KeymapView, KIND_COLOR, KIND_MARK, OUTSIDE_COLOR, PAGE_TITLE_ROW} from './components/KeymapView';
 import {TrackpadPanel, type TrackpadChanges, type TrackpadHandle} from './components/TrackpadPanel';
 import {FloatingPanel} from './components/FloatingPanel';
@@ -472,19 +472,23 @@ export function App() {
     combo: runtime.clients.combo, macro: runtime.clients.macro, tapdance: runtime.clients.tapdance, pointer: pointerClient, encoder: encoderClient,
     sensors: [...new Set((definition?.slots ?? []).flatMap(x => (x.sensor === undefined ? [] : [x.sensor])))],
     holdTap: runtime.clients.holdTap, statusLed: runtime.clients.statusLed, ble: clientOf('ble'), defaultLayer: clientOf('defaultLayer'), osDetection: clientOf('osDetection'),
-    layoutShift, activity: clientOf('activity'), sockets: mods.sockets.map(x => ({slot: x.slot.id, savedType: x.savedType})),
+    layoutShift, activity: clientOf('activity'), radio: radio?.store ?? null, pro, sockets: mods.sockets.map(x => ({slot: x.slot.id, savedType: x.savedType})),
     // Browser settings: the look, the keyboard's colours and each half's ball size.
-    appearance: {look: appearance.look, colors: appearance.colors, balls: Object.fromEntries((['left', 'right'] as const).map(h => [h, ballSize(definition, snapshot.deviceName ?? '', h)]))}} : null;
+    appearance: {look: appearance.look, colors: appearance.colors, balls: Object.fromEntries((['left', 'right'] as const).map(h => [h, ballSize(definition, snapshot.deviceName ?? '', h)])),
+      pushes: Object.fromEntries((['left', 'right'] as const).map(h => [h, encoderPush(snapshot.deviceName ?? '', h)]))}} : null;
   const backupApply = {applyMany: edit.applyMany, renameLayer: edit.renameLayer, mark: runtime.mark, addLayer: edit.addLayer, moveLayer: edit.moveLayer,
     stage: runtime.stage, setDraft: runtime.setDraft, pickModule: (slot: string, type: string) => moduleChanges.pick(slot, type, false),
-    pointer: pointerClient ? moduleSettings.applyPointer : undefined, turn: encoderClient ? moduleSettings.applyTurn : undefined};
+    pointer: pointerClient ? moduleSettings.applyPointer : undefined, turn: encoderClient ? moduleSettings.applyTurn : undefined,
+    clicks: encoderClient ? moduleSettings.stageClicks : undefined};
   const applyAppearance = (a: unknown) => {
-    const x = a as {look?: Parameters<typeof appearance.update>[0]; colors?: Parameters<typeof appearance.paint>[0]; balls?: Record<string, number>};
+    const x = a as {look?: Parameters<typeof appearance.update>[0]; colors?: Parameters<typeof appearance.paint>[0]; balls?: Record<string, number>; pushes?: Record<string, boolean>};
     if (x.look) appearance.update(x.look);
     if (x.colors) appearance.paint(x.colors);
     const sizes = ballModule(definition)?.ballSizes ?? [];
     for (const [half, mm] of Object.entries(x.balls ?? {})) if (sizes.includes(mm)) setBallSize(snapshot.deviceName ?? '', half, mm);
-    if (x.balls) setBallVersion(v => v + 1);
+    // Whether each half's vertical encoder can be pressed (モジュール).
+    for (const [half, on] of Object.entries(x.pushes ?? {})) setEncoderPush(snapshot.deviceName ?? '', half, on);
+    if (x.balls || x.pushes) setBallVersion(v => v + 1);
   };
   // Wide screens, editor below the keyboard: the page is one window tall and only the editor scrolls, so the
   // keyboard stays where it is while keys are picked and edited.

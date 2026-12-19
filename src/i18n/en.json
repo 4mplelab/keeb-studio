@@ -1337,10 +1337,6 @@
  "削除してから作り直し、「キーボードに保存」を押してください。": "Delete it, make it again, then click “Save to keyboard”.",
  "戻しました。画面の右上の「キーボードに保存」で確定します。": "Restored. Press “Save to keyboard” at the top right to keep it.",
  "付けるモジュールが変わるときは、保存したあと左右の電源を入れ直すと切り替わります。": " When the fitted module changes, turn both halves off and on after saving.",
- "モジュール（付けているモジュール・ポインター・エンコーダー）": "Modules (fitted modules, pointer, encoders)",
- "接続の設定（BLE の登録は入りません）": "Connection settings (BLE pairings are not included)",
- "省電力・LED": "Power saving and LED",
- "設定の画面（見た目・キーボードの色・ボールの大きさ。このブラウザの設定）": "Settings page (look, keyboard colours, ball size; this browser's settings)",
  "接続の設定（BLE の登録は戻りません）": "Connection settings (BLE pairings are not restored)",
  "レイヤーを足せませんでした（キーボードのレイヤーがいっぱいです）": "Could not add a layer (the keyboard has no free layers)",
  "（レイヤーを {0} 個足します）": " (adds {0} layers)",
@@ -1832,5 +1828,11 @@
  "変更点のページに「FW の版と使える機能」を追加しました。キーボードの FW の版ごとに、Keeb Studio で使えるようになったことを一覧にしています。": "Added Firmware versions and features to the changelog: for each firmware version of the keyboard, what it made possible in Keeb Studio.",
  "「設定」に「凡例の色」を追加しました。長押しの文字・コンボ・マクロ・タップダンス・側面のタッチの色を、用意した色か好きな色から選べます。": "Added Legend colours to Settings: pick the colours of hold labels, combos, macros, tap dances and side touch from preset colours or any colour.",
  "キーの役割の編集を見やすくしました。いまの割り当てをキーの絵と文で出し、キーの種類は絵の付いたタイル、配列・OS とそのほかの動作は絵の付いたボタンで選びます。": "Made editing a key's role easier to read: the current assignment as a key picture and a sentence, key kinds as tiles with pictures, and Layout / OS and Other actions as buttons with pictures.",
- "回すたびに 1 回押した扱いです": "Each turn counts as one press"
+ "回すたびに 1 回押した扱いです": "Each turn counts as one press",
+ "モジュール（付けているモジュール・ポインター・ボールの向き・エンコーダーと感度）": "Modules (the modules on, the pointer, the ball's direction, encoders and their sensitivity)",
+ "接続の設定・電波（BLE の登録は入りません）": "Connection settings and radio (BLE pairings are not included)",
+ "省電力・LED・本体の設定（LisM Pro）": "Power saving, LED, device settings (LisM Pro)",
+ "設定の画面（見た目・キーボードの色・ボールの大きさ・エンコーダーの押し込みの有無。このブラウザの設定）": "Settings page (look, keyboard colours, ball size, whether encoders can be pressed; this browser's settings)",
+ "電波（送信出力・Bluetooth の名前）": "Radio (transmit power, Bluetooth name)",
+ "古い FW のときの電波のカード（v2.3.0 から使える）": "The Radio card with an older firmware (available from v2.3.0)"
 }
