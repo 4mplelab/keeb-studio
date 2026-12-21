@@ -12,6 +12,7 @@ import {TrackpadPanel, type TrackpadChanges, type TrackpadHandle} from './compon
 import {FloatingPanel} from './components/FloatingPanel';
 import {useAsk} from './components/Dialog';
 import {KeyEditor} from './components/KeyEditor';
+import {setScrollStep} from './components/ParamEditor';
 import {SaveBar} from './components/SaveBar';
 import {LayerBar} from './components/LayerBar';
 import {ModulePage} from './components/ModulePage';
@@ -206,6 +207,7 @@ export function App() {
   const openZeroShift = useMemo(() => (connected && status?.state === 'ready' ? () => keyboard.current!.zeroshift() : null), [connected, status?.state]);
   const definition = useMemo(() => (snapshot ? (snapshot.demo ? entry : matchDefinition(snapshot.deviceName)) : undefined), [snapshot?.deviceName, snapshot?.demo, entry]); // eslint-disable-line react-hooks/exhaustive-deps
   setCustomBehaviors(definition?.behaviors); // read while drawing the keys below (labels, そのほかの動作)
+  setScrollStep(definition?.demo?.scroll); // a newly chosen scroll moves as much as the firmware's
   const mods = useModules(openZeroShift, generation, definition);
   const moduleChanges = useModuleChanges({definition, sockets: mods.sockets, zeroshift: openZeroShift, layers: edit.layers, behaviors: edit.behaviors,
     keymapUnsaved: edit.unsaved, applyMany: edit.applyMany, saveKeymap: edit.save, onSaved: mods.refresh});

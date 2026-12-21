@@ -9,6 +9,11 @@ export type ChangeKind = 'add' | 'change' | 'fix';
 export type Release = {version: string; date: string; changes: {kind: ChangeKind; items: string[]}[]};
 
 export const releases: Release[] = [
+  {version: '1.7.1', date: '2026-12-21', changes: [
+    {kind: 'fix', items: [
+      t('スクロールを新しく割り当てると、1 回の量がキーボードの初期値より小さくなっていたのを直しました（LisM・LisM Pro では初期値の 1/20）。キーマップのキーとエンコーダーの両方です。すでに割り当てたスクロールは、選び直すか「1 回の量」を変えてください。'),
+    ]},
+  ]},
   {version: '1.7.0', date: '2026-12-20', changes: [
     {kind: 'add', items: [
       t('「接続」に「電波」を追加しました（対応した FW のとき。LisM は v2.3.0 から）。左手・右手・つないでいる相手の間の届き具合を 1 秒ごとに図で出し、送信出力（電池が長持ち ↔ 遠くまで届く）と Bluetooth の名前を変えられます。'),

@@ -82,8 +82,15 @@ function Param({label, choices, value, layers, onChange}: {
 const s16 = (v: number) => (v & 0x8000 ? (v & 0xffff) - 0x10000 : v & 0xffff);
 const y = (v: number) => (v & 0xffff) >>> 0, x = (v: number) => ((v & 0xffff) << 16) >>> 0;
 
+/**
+ * One scroll step of a newly chosen scroll: the connected keyboard's own (keyboard.json `demo.scroll`, LisM 200),
+ * so a scroll chosen here moves as much as the firmware's. ZMK's default (10) when the keyboard does not say.
+ */
+let scrollStep = 10;
+export function setScrollStep(n: number | undefined) { scrollStep = n && n > 0 ? n : 10; }
+
 /** A mouse behavior's first value: left click, pointer up, scroll up. */
-export const pointingStart = (alias: string) => (alias === 'mkp' ? 1 : alias === 'mmv' ? y(-600) : y(10));
+export const pointingStart = (alias: string) => (alias === 'mkp' ? 1 : alias === 'mmv' ? y(-600) : y(scrollStep));
 /** Mouse scroll / move by direction, and mouse buttons, instead of raw numbers (ZMK pointing values). */
 export function Pointing({alias, value, onChange}: {alias: string; value: number; onChange: (v: number) => void}) {
   // Key caps, as the keys of the key picker.
@@ -92,7 +99,7 @@ export function Pointing({alias, value, onChange}: {alias: string; value: number
     const buttons = [[t('左クリック'), 1], [t('右クリック'), 2], [t('中クリック'), 4], [t('戻る'), 8], [t('進む'), 16]] as const;
     return <div className="flex flex-wrap gap-1.5 pb-1">{buttons.map(([label, v]) => <button key={v} className={chip(value === v)} onClick={() => onChange(v)}>{label}</button>)}</div>;
   }
-  const lo = s16(value), hi = s16(value >>> 16), size = Math.max(Math.abs(lo), Math.abs(hi)) || (alias === 'msc' ? 10 : 600);
+  const lo = s16(value), hi = s16(value >>> 16), size = Math.max(Math.abs(lo), Math.abs(hi)) || (alias === 'msc' ? scrollStep : 600);
   const up = alias === 'msc' ? 1 : -1;
   const dirs = [['↑', y(up * size)], ['↓', y(-up * size)], ['←', x(-size)], ['→', x(size)]] as const;
   return (
