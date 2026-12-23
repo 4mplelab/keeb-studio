@@ -34,18 +34,23 @@ export function mockSettings(): Record<string, Handler> {
     setTempLayerActivationDelay: setter('tempLayerActivationDelayMs', 'activationDelayMs'), setTempLayerDeactivationDelay: setter('tempLayerDeactivationDelayMs', 'deactivationDelayMs'),
     // The ball's direction (not in a firmware from before it: ?fw=old).
     ...(demoOldFw ? {} : {setRotation: setter('rotationDegrees', 'value'), setXySwapEnabled: setter('xySwapEnabled', 'enabled')}),
+    // Written in memory until saved: the saved copy comes back with a discard.
+    saveAllSettings: () => { savedProcessors = structuredClone(processors); return {type: 'ok', value: {}}; },
+    discardAllSettings: () => { savedProcessors.forEach((p, i) => Object.assign(processors[i], structuredClone(p))); return {type: 'ok', value: {}}; },
   };
+  let savedProcessors = structuredClone(processors);
   // runtime combo / macro / tap dance: live values plus a saved copy (persist: false until save)
   const kp = (u: number) => ({behaviorId: 1, param1: 0x70000 | u, param2: 0});
   // ( and ): shift + 9 / 0, as on LisM
   let combos: any[] = [[12, 13, 0x26], [16, 17, 0x27], [0, 4, 0x2b]].map(([a, c, u], index) => ({index, name: '', keyPositions: [a, c], behavior: {...kp(u), param1: (0x02 << 24 | 0x70000 | u) >>> 0}, layerMask: 1, enabled: true, timeoutMs: 0, requirePriorIdleMs: 0, slowReleaseOverride: 0, source: 1}));
   let savedCombos = structuredClone(combos);
-  const comboGlobal = {timeoutMs: 50, slowRelease: false, maxCombo: 16, requirePriorIdleMs: 0};
+  let comboGlobal = {timeoutMs: 50, slowRelease: false, maxCombo: 16, requirePriorIdleMs: 0}, savedComboGlobal = {...comboGlobal};
   let macros: any[] = [{slot: 0, name: '署名', steps: [{keyTapSequence: {packedKeys: [0x80 | 0x0b, 0x0c]}}, {delay: {delayMs: 30}}]}];
   let savedMacros = structuredClone(macros);
-  let macroTapMs = 30;
+  let macroTapMs = 30, savedMacroTapMs = 30;
   let tds: any[] = [{index: 0, name: 'Q / 2回 Esc', config: {singleBinding: kp(0x14), doubleBinding: kp(0x29)}}];
   let savedTds = structuredClone(tds);
+  let tdIntervalMs = 200, savedTdIntervalMs = 200;
   const ble: any[] = [{name: '仕事の Mac', address: 'D4:3A:2C:00:00:91', isOpen: false, isConnected: true, isActive: true},
     {name: 'iPad', address: '7C:1E:52:00:00:0A', isOpen: false, isConnected: false, isActive: false},
     ...[2, 3, 4].map(() => ({name: '', address: '', isOpen: true, isConnected: false, isActive: false}))];
@@ -68,13 +73,22 @@ export function mockSettings(): Record<string, Handler> {
   };
   let priority = 0, activity = {idleMs: 300000, sleepMs: 1800000, source: 0};
   const ok = (kind = 'status') => ({type: kind, value: {affectedCount: 1}});
+  // A name or text longer than the module's message holds: the request cannot be read (as the firmware answers).
+  const bytes = (v: string) => new TextEncoder().encode(v ?? '').length, unreadable = {type: 'error', value: {message: 'Failed to decode request'}};
   const endpoints = [{index: 1, isUsb: true, bleProfileIndex: 0, value: -1}, ...[0, 1, 2, 3, 4].map(i => ({index: 2 + i, isUsb: false, bleProfileIndex: i, value: -1}))];
   // zmk-feature-endpoint-layout-shift: bit 0 US -> JIS, bit 1 the Ctrl swap; profile 2 (index 3) is an office PC set to JIS.
   const shiftMasks = new Map(endpoints.map(e => [e.index, e.index === 3 ? 1 : 0]));
   let shiftNow = shiftMasks.get(2) ?? 0;
   const osLayers = [-1, -1, -1, -1, -1, -1];
   const osProfiles = [3, 5, 0, 0, 0].map((detected, index) => ({index, bonded: index < 2, connected: index === 0, detected, override: 0, effective: detected}));
-  const size = (m: any) => 1 + m.steps.length * 3;
+  // As runtime-macro stores a macro: a version byte, then per step an opcode and base-128 numbers (a text step: its keys).
+  const varint = (n: number) => { let len = 1; n >>>= 0; while (n >= 0x80) { n >>>= 7; len++; } return len; };
+  const size = (m: any) => 1 + m.steps.reduce((sum: number, s: any) => { const b = s.tap ?? s.down ?? s.up; return sum + 1 + (s.delay ? varint(s.delay.delayMs ?? 0)
+    : s.keyTapSequence ? varint(s.keyTapSequence.packedKeys?.length ?? 0) + (s.keyTapSequence.packedKeys?.length ?? 0) : varint(b?.behaviorId ?? 0) + varint(b?.param1 ?? 0) + varint(b?.param2 ?? 0)); }, 0);
+  // After every write the macro must fit: 64 actions queued to play (a text step's keys each are one), 256 bytes, and
+  // every macro with its name in the pool. The module's answer to each is the pool's.
+  const actions = (m: any) => m.steps.reduce((n: number, s: any) => n + (s.keyTapSequence ? s.keyTapSequence.packedKeys?.length ?? 0 : 1), 0);
+  const poolFull = {type: 'error', value: {message: 'Macro pool full: delete or shrink another macro'}}, outOfRange = {type: 'error', value: {message: 'Runtime macro RPC failed: -34'}};
   const one = (request: Record<string, any>) => Object.entries(request)[0] as [string, any];
   return {
     cormoran__runtime_combo: request => {
@@ -83,42 +97,54 @@ export function mockSettings(): Record<string, Handler> {
       if (kind === 'listCombos') return {type: kind, value: {combos: structuredClone(combos).sort((a, b) => a.index - b.index)}};
       if (kind === 'getCombo') { const c = combos.find(x => x.index === r.index); return {type: kind, value: {combo: c ?? {index: r.index, source: 0, keyPositions: []}}}; }
       if (kind === 'setCombo') { const c = {...(combos.find(x => x.index === r.index) ?? {name: ''}), ...r, behavior: r.behavior, source: 3}; delete c.persist; combos = [...combos.filter(x => x.index !== r.index), c]; return ok(); }
-      if (kind === 'setComboName') { const c = combos.find(x => x.index === r.index); if (c) c.name = r.name; return ok(); }
+      if (kind === 'setComboName') { if (bytes(r.name) > 63) return unreadable; const c = combos.find(x => x.index === r.index); if (c) c.name = r.name; return ok(); }
       // As runtime-combo does: a deleted combo stays as a disabled override (it keeps a keymap default off).
       if (kind === 'deleteCombo') { combos = combos.map(x => (x.index === r.index ? {...x, enabled: false, source: 2} : x)); return ok(); }
-      if (kind === 'save') { savedCombos = structuredClone(combos); return ok(); }
-      if (kind === 'discard') { combos = structuredClone(savedCombos); return ok(); }
+      if (kind === 'setTimeoutMs') { comboGlobal = {...comboGlobal, timeoutMs: r.timeoutMs}; return ok(); }
+      if (kind === 'setRequirePriorIdleMs') { comboGlobal = {...comboGlobal, requirePriorIdleMs: r.requirePriorIdleMs}; return ok(); }
+      if (kind === 'save') { savedCombos = structuredClone(combos); savedComboGlobal = {...comboGlobal}; return ok(); }
+      if (kind === 'discard') { combos = structuredClone(savedCombos); comboGlobal = {...savedComboGlobal}; return ok(); }
       return ok();
     },
     cormoran__runtime_macro: request => {
       const [kind, r] = one(request);
       if (kind === 'listMacros') return {type: kind, value: {macros: macros.map(m => ({slot: m.slot, name: m.name, encodedSize: size(m), hasUnsavedChanges: false})), maxMacroBytes: 256, maxNameLength: 24}};
-      if (kind === 'getMacroGlobalSettings') return {type: kind, value: {settings: {tapMs: macroTapMs, maxEntries: 8, keyPressBehaviorId: 1, poolBytesTotal: 1024, poolBytesUsed: macros.reduce((n, m) => n + size(m) + m.name.length, 0)}}};
+      if (kind === 'getMacroGlobalSettings') return {type: kind, value: {settings: {tapMs: macroTapMs, maxEntries: 8, keyPressBehaviorId: 1, poolBytesTotal: 1024, poolBytesUsed: macros.reduce((n, m) => n + size(m) + bytes(m.name), 0)}}};
       if (kind === 'getMacro') { const m = macros.find(x => x.slot === r.slot); return m ? {type: kind, value: {macro: {...m, encodedSize: size(m)}}} : {type: 'error', value: {message: 'no macro'}}; }
+      if ((kind === 'createMacro' && bytes(r.name) > 24) || (kind === 'renameMacro' && bytes(r.newName) > 24)) return {type: 'error', value: {message: 'Macro name too long'}};
+      if (kind === 'setMacroStep' && (r.step.keyTapSequence?.packedKeys?.length ?? 0) > 64) return unreadable;
       if (kind === 'createMacro' && macros.some(m => m.name === r.name)) return {type: 'error', value: {message: 'Macro already exists'}};
       if (kind === 'createMacro') { const slot = [0, 1, 2, 3, 4, 5, 6, 7].find(i => !macros.some(m => m.slot === i)); macros.push({slot, name: r.name, steps: []}); return ok(); }
       if (kind === 'deleteMacro') { macros = macros.filter(m => m.name !== r.name); savedMacros = savedMacros.filter(m => m.name !== r.name); return ok(); }
       if (kind === 'renameMacro') { const m = macros.find(x => x.name === r.oldName); if (m) m.name = r.newName; return ok(); }
-      if (kind === 'setMacroStepCount') { const m = macros.find(x => x.slot === r.slot); m.steps = m.steps.slice(0, r.stepCount); while (m.steps.length < r.stepCount) m.steps.push({delay: {delayMs: 0}}); return ok(); }
-      if (kind === 'setMacroStep') { const m = macros.find(x => x.slot === r.slot); m.steps[r.stepIndex] = r.step; return ok(); }
+      if (kind === 'setMacroStepCount' || kind === 'setMacroStep') {
+        const m = macros.find(x => x.slot === r.slot), was = m.steps;
+        if (kind === 'setMacroStepCount' ? r.stepCount > 64 : r.stepIndex >= was.length) return outOfRange;
+        m.steps = kind === 'setMacroStepCount' ? [...was.slice(0, r.stepCount), ...Array.from({length: Math.max(0, r.stepCount - was.length)}, () => ({delay: {delayMs: 0}}))] : was.map((s: unknown, i: number) => (i === r.stepIndex ? r.step : s));
+        if (actions(m) > 64 || size(m) > 256 || macros.reduce((n, x) => n + size(x) + bytes(x.name), 0) > 1024) { m.steps = was; return poolFull; }
+        return ok();
+      }
       if (kind === 'setTapMs') { macroTapMs = r.tapMs; return ok(); }
-      if (kind === 'saveMacros') { savedMacros = structuredClone(macros); return ok(); }
+      if (kind === 'saveMacros') { savedMacros = structuredClone(macros); savedMacroTapMs = macroTapMs; return ok(); }
       // like the module: a macro made since the save is kept, empty (only deleteMacro removes it)
-      if (kind === 'discardMacros') { macros = [...structuredClone(savedMacros), ...macros.filter(m => !savedMacros.some(x => x.slot === m.slot)).map(m => ({...m, steps: []}))]; return ok(); }
+      if (kind === 'discardMacros') { macros = [...structuredClone(savedMacros), ...macros.filter(m => !savedMacros.some(x => x.slot === m.slot)).map(m => ({...m, steps: []}))]; macroTapMs = savedMacroTapMs; return ok(); }
       return ok();
     },
     cormoran__runtime_tapdance: request => {
       const [kind, r] = one(request);
-      if (kind === 'getGlobal') return {type: 'global', value: {intervalMs: 200, maxEntries: 16, usedEntries: tds.length, maxNameLength: 24}};
+      if (kind === 'getGlobal') return {type: 'global', value: {intervalMs: tdIntervalMs, maxEntries: 16, usedEntries: tds.length, maxNameLength: 24}};
       if (kind === 'list') return {type: kind, value: {entries: tds.map(t => ({index: t.index, name: t.name})), hasMore: false}};
-      if (kind === 'get') { const t = tds.find(x => x.index === r.index); return {type: 'state', value: {...t, intervalMs: 200}}; }
+      if (kind === 'get') { const t = tds.find(x => x.index === r.index); return {type: 'state', value: {...t, intervalMs: tdIntervalMs}}; }
+      if (kind === 'setInterval') { tdIntervalMs = r.intervalMs; return ok(); }
+      // (The module reports 24 as its limit; its messages hold 23.)
+      if ((kind === 'create' || kind === 'rename') && bytes(r.name) > 23) return unreadable;
       if (kind === 'create' && tds.some(t => t.name === r.name)) return {type: 'error', value: {message: 'Tap dance already exists'}};
       if (kind === 'create') { const index = Array.from({length: 16}, (_, i) => i).find(i => !tds.some(t => t.index === i)); tds.push({index, name: r.name, config: {}}); return ok(); }
       if (kind === 'set') { const t = tds.find(x => x.index === r.index); t.config[['singleBinding', 'doubleBinding', 'tripleBinding'][r.tapCount - 1]] = r.binding; return ok(); }
       if (kind === 'rename') { const t = tds.find(x => x.index === r.index); t.name = r.name; return ok(); }
       if (kind === 'delete') { tds = tds.filter(t => t.index !== r.index); savedTds = savedTds.filter(t => t.index !== r.index); return ok(); }
-      if (kind === 'save') { savedTds = structuredClone(tds); return ok(); }
-      if (kind === 'discard') { tds = structuredClone(savedTds); return ok(); }
+      if (kind === 'save') { savedTds = structuredClone(tds); savedTdIntervalMs = tdIntervalMs; return ok(); }
+      if (kind === 'discard') { tds = structuredClone(savedTds); tdIntervalMs = savedTdIntervalMs; return ok(); }
       return ok();
     },
     cormoran_ble: request => {
@@ -128,7 +154,7 @@ export function mockSettings(): Record<string, Handler> {
       if (kind === 'getOutputPriority') return {type: kind, value: {priority}};
       if (kind === 'setOutputPriority') { priority = r.priority; return {type: kind, value: {success: true}}; }
       if (kind === 'switchProfile') { ble.forEach((x, i) => { x.isActive = i === r.index; x.isConnected = i === r.index && !x.isOpen; }); return {type: kind, value: {success: true}}; }
-      if (kind === 'setProfileName') { ble[r.index].name = r.name; return {type: kind, value: {success: true}}; }
+      if (kind === 'setProfileName') { if (bytes(r.name) > 31) return unreadable; ble[r.index].name = r.name; return {type: kind, value: {success: true}}; }
       if (kind === 'unpairProfile') { ble[r.index] = {name: '', address: '', isOpen: true, isConnected: false, isActive: ble[r.index].isActive}; return {type: kind, value: {success: true}}; }
       return {type: kind, value: {success: true}};
     },
@@ -177,9 +203,12 @@ export function mockSettings(): Record<string, Handler> {
     },
     keeb__status_led: request => {
       const [kind, r] = one(request);
-      if (kind === 'set') led = {...ledDefaults, ...structuredClone(r.config)};
+      // As the module: its message holds 16 layer colours (more cannot be read); a place not sent is turned off.
+      if (kind === 'set' && (r.config.layerColors?.length ?? 0) > 16) return unreadable;
+      if (kind === 'set') led = {...ledDefaults, ...structuredClone(r.config), layerColors: ledDefaults.layerColors.map((_, i) => r.config.layerColors?.[i] ?? 0)};
       if (kind === 'reset') led = structuredClone(ledDefaults);
-      if (kind === 'save') ledSaved = structuredClone(led);
+      // (set and reset with persist are kept over power-off at once, as save keeps what was tried.)
+      if (kind === 'save' || ((kind === 'set' || kind === 'reset') && r.persist)) ledSaved = structuredClone(led);
       if (kind === 'discard') led = structuredClone(ledSaved);
       return {type: 'state', value: {current: structuredClone(led), defaults: structuredClone(ledDefaults), info: {pwm: true, chargeInput: true, charging: false, layerCount: 8, split: true, caps: true, chargeFull: false},
         hasUnsavedChanges: JSON.stringify(led) !== JSON.stringify(ledSaved)}};

@@ -1,6 +1,6 @@
 import type {ZmkBehavior} from '@4mplelab/keebline-zmk';
-import {collect, FORMAT, type Backup, type Portable, type Sources} from './backup.ts';
-import {readMacros, readTapDances, runtimeEntryKind} from './runtime-behaviors.ts';
+import {collect, FORMAT, shownMacros, shownTapDances, type Backup, type Portable, type Sources} from './backup.ts';
+import {runtimeEntryKind} from './runtime-behaviors.ts';
 import {t} from './i18n.ts';
 
 /*
@@ -86,8 +86,8 @@ const modsOf = (v: number) => MODS.filter((_, i) => (v >>> 24) & (1 << i));
  */
 export async function exportKeyboardHub(s: Sources, name: string, layout: 'us' | 'jis', exact = false): Promise<KhKeymap> {
   const b = await collect(s, new Set(['keymap', 'runtime', 'modules']));
-  const macroNames = new Map(s.macro ? (await readMacros(s.macro)).macros.map(m => [m.slot, m.name] as const) : []);
-  const tapNames = new Map(s.tapdance ? (await readTapDances(s.tapdance)).list.map(x => [x.index, x.name] as const) : []);
+  const macroNames = new Map((await shownMacros(s)).map(m => [m.slot, m.name] as const));
+  const tapNames = new Map((await shownTapDances(s)).map(x => [x.index, x.name] as const));
   const byKey = new Map(s.behaviors.map(x => [key(x), x]));
   // The format has no layer ids: a key names a layer by its place in the file's list. This keyboard's keys name it by
   // id, which is another number once a layer was added, moved or removed. (`exact`, for the AI's tools: ids, as read.)

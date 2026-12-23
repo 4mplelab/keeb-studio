@@ -14,6 +14,7 @@
     "preview": "vite preview",
     "typecheck": "tsc -p .",
     "test": "node --import ./test/lang-ja.ts --test test/*.test.ts",
+    "test:slow": "KS_SLOW=3 npm test",
     "socket-defaults": "node scripts/socket-defaults.mjs"
   },
   "dependencies": {

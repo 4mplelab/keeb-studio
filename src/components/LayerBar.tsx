@@ -7,6 +7,7 @@ interface Props {
   layers: {id: number; name: string}[]; current: number; onSelect: (index: number) => void;
   /** Absent: this keyboard (or the demo) cannot change layers right now. */
   edit?: {
+    /** maxName: a name's limit in bytes (so at most that many characters; a longer one in bytes is refused with why). */
     canAdd: boolean; maxName: number; busy: boolean;
     uses: (layerId: number) => number;
     onAdd: () => void; onRename: (id: number, name: string) => void; onMove: (from: number, to: number) => void; onRemove: (index: number) => void;

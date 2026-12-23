@@ -181,7 +181,7 @@ test('tools: apply_settings writes combos and macros the way get_settings reads 
   c.edit!.apply.mark = (k: string) => { marked.push(k); };
   const r = await runTool('apply_settings', {combos: [{keys: [0, 1], binding: {type: 'key', usage: 5}}], macros: [{name: 'hi', steps: [{kind: 'tap', binding: {type: 'key', usage: 4}}]}]}, c);
   assert.equal(r.isError, undefined, r.content[0].text);
-  assert.deepEqual(marked.sort(), ['combo', 'macro']);
+  assert.deepEqual([...new Set(marked)].sort(), ['combo', 'macro']);   // (a kind is marked before each of its writes)
   // A macro the AI made is deleted again by 破棄, as one made on the screen.
   const made: [string, number, () => Promise<unknown>][] = [];
   c.edit!.apply.create = (k: string, id: number, remove: () => Promise<unknown>) => { made.push([k, id, remove]); };
@@ -519,7 +519,8 @@ test('tools: the limits are the firmware\'s and the screens\', so a value is not
   // The encoder's sensitivity: the firmware takes 1 to 8.
   await refused('apply_settings', {encoders: [{sensor: 0, clicks: 9}]}, /clicks: a whole number from 1 to 8/);
   assert.equal((await runTool('apply_settings', {encoders: [{sensor: 0, clicks: 8}]}, c)).isError, undefined);
-  assert.deepEqual(clicks, [[0, 8]]);
+  // (The sensor, the value, and what the keyboard has: the same again would be nothing to save.)
+  assert.deepEqual(clicks, [[0, 8, 1]]);
   // LisM Pro's fade: 0 to 3000.
   await refused('apply_settings', {device: {pro: [{key: 'hall_fade_ms', source: 0, value: 5000}]}}, /hall_fade_ms: a whole number from 0 to 3000/);
   assert.equal((await runTool('apply_settings', {device: {pro: [{key: 'hall_fade_ms', source: 0, value: 3000}]}}, c)).isError, undefined);
@@ -696,8 +697,8 @@ test('tools: apply_settings refuses what is not a setting, what is missing and w
     // What does not fit, or is not there.
     [combo({keys: [0, 0]}), /combos\[0\]: the same key twice/], [combo({keys: [0, 1, 2, 3, 4]}), /at most 4 keys pressed together/], [combo({keys: [0, 60]}), /key positions are 0 to 59/],
     [{combos: many(17, i => ({keys: [i, i + 20], binding: KEY}))}, /room for 16 combos, not 17/], [combo({name: 'x'.repeat(33)}), /combos\[0\]\.name: up to 32 characters/],
-    [{tapdances: many(16, i => ({name: `t${i}`, taps: [KEY]}))}, /room for 16 tap dances \(it has 1\), so 16 more do not fit/], [{tapdances: [{name: 'あ'.repeat(9), taps: [KEY]}]}, /tap dance "あ+": a name of 1 to 24 bytes/],
-    [{tapdances: [{name: '', taps: [KEY]}]}, /tap dance "": a name of 1 to 24 bytes/], [{tapdances: [{name: 't', taps: [KEY, KEY, KEY, KEY]}]}, /tap dance "t": taps is a list of up to 3/],
+    [{tapdances: many(16, i => ({name: `t${i}`, taps: [KEY]}))}, /room for 16 tap dances \(it has 1\), so 16 more do not fit/], [{tapdances: [{name: 'あ'.repeat(9), taps: [KEY]}]}, /tap dance "あ+": a name of 1 to 23 bytes/],
+    [{tapdances: [{name: '', taps: [KEY]}]}, /tap dance "": a name of 1 to 23 bytes/], [{tapdances: [{name: 't', taps: [KEY, KEY, KEY, KEY]}]}, /tap dance "t": taps is a list of up to 3/],
     [{macros: many(8, i => ({name: `m${i}`, steps: []}))}, /room for 8 macros \(it has 1\), so 8 more do not fit/], [{macros: [{name: 'あ'.repeat(9), steps: []}]}, /a name of 1 to 24 bytes/],
     [{macros: [{name: 'm', steps: [{kind: 'hold', binding: KEY}]}]}, /macro "m": each step is/], [{macros: [{name: 'm', steps: [{kind: 'tap'}]}]}, /macro "m": each step is/],
     [combo({binding: {type: 'macro', macro: 'nope'}}), /No macro named "nope"/],
@@ -788,7 +789,7 @@ test('tools: each tool says why it cannot run (locked, not read yet, not connect
   assert.match(await text('set_keys', {keys: []}, c), /keys: give at least one key/);
   assert.equal(await text('apply_settings', {combos: 5}, c), 'combos: a list.');
   c.edit!.apply.addLayer = (async () => null) as never;
-  assert.match(await text('add_layer', {name: 'x'}, c), /No layer was added: the keyboard has no room for another layer/);
+  assert.equal(await text('add_layer', {name: 'x'}, c), 'The keyboard did not add a layer (Keeb Studio shows why): it may have no room for another one. list_layers shows the layers it has now.');
   c.edit!.removeLayer = (async () => false) as never;
   assert.match(await text('remove_layer', {layer: 1}, c), /The keyboard did not remove the layer/);
   c.edit!.apply.moveLayer = (async () => false) as never;
@@ -802,17 +803,25 @@ test('tools: each tool says why it cannot run (locked, not read yet, not connect
   assert.deepEqual(one.calls, []);
 });
 
-test('tools: a name for a Bluetooth profile is kept for a registered one; for one with no device the AI is told it may not be', async () => {
+test('tools: a name for a Bluetooth profile is kept for a registered one (also one with no name yet); for one with no device it is refused', async () => {
   const {c, written} = whole();
   // Profile 0 has a device (and a name): renamed, with nothing to add.
   const named = await runTool('apply_settings', {connection: {names: [{profile: 0, name: 'Mac'}]}}, c);
   assert.equal(named.isError, undefined, named.content[0].text);
-  assert.equal(named.content[0].text.includes('is named only if'), false);
+  assert.equal(named.content[0].text.includes('\n'), false, named.content[0].text);
   assert.deepEqual(written, [['stage', 'name:0']]);
-  // Profile 4 has no device: not named, and the answer says so instead of only "Applied".
+  // Profile 1 has a device and no name (get_settings does not list it): named all the same.
+  await c.sources!.ble!.call({setProfileName: {index: 1, name: ''}});
+  assert.deepEqual(body(await runTool('get_settings', {parts: ['connection']}, c)).connection.names.map((n: {profile: number}) => n.profile), [0]);
   written.length = 0;
-  const open = await runTool('apply_settings', {connection: {names: [{profile: 4, name: 'Later'}]}}, c);
-  assert.equal(open.isError, undefined, open.content[0].text);
-  assert.match(open.content[0].text, /connection\.names: profile 4 is named only if a device is registered on it/);
+  const unnamed = await runTool('apply_settings', {connection: {names: [{profile: 1, name: 'Tablet'}]}}, c);
+  assert.equal(unnamed.isError, undefined, unnamed.content[0].text);
+  assert.equal(unnamed.content[0].text.includes('\n'), false, unnamed.content[0].text);
+  assert.deepEqual(written, [['stage', 'name:1']]);
+  // Profile 4 has no device: it would be skipped, so it is refused, with the ones that can be named.
+  written.length = 0;
+  const open = await runTool('apply_settings', {connection: {names: [{profile: 0, name: 'Mac'}, {profile: 4, name: 'Later'}]}}, c);
+  assert.equal(open.isError, true);
+  assert.equal(open.content[0].text, 'Nothing was changed: connection.names: profile 4 has no device registered, so there is no name to set (registered: profile 0, 1; the user pairs devices).');
   assert.deepEqual(written, []);
 });

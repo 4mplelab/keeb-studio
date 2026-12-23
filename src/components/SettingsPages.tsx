@@ -7,6 +7,7 @@ import {
   writeActivity, writePriority, type Activity, type BuildInfo, type Profile, type Release,
 } from '../lib/device';
 import {t} from '../lib/i18n';
+import {nameBytes, PROFILE_NAME_MAX_BYTES, tooLong} from '../lib/name-limits';
 import {useAsk} from './Dialog';
 import {Info} from './ui/info';
 import type {Runtime} from '../lib/use-runtime';
@@ -240,7 +241,7 @@ export function ConnectionPage(p: Common & {ble: SettingsClient | null; halves: 
               actions={<>
                 {/* Only to register a new device here: switching to a registered one from the app is rarely of use (keys go to the other device). */}
                 {!x.active && x.open && <Btn disabled={busy} onClick={() => void run(() => switchProfile(p.ble!, x.index))}>{t('ここで新しい相手を登録する')}</Btn>}
-                {!x.open && <Btn disabled={busy} onClick={async () => { const n = await ask.prompt({title: t('相手の名前'), body: t('「キーボードに保存」で保存します。'), value: x.name, maxLength: 32, ok: t('名前を変える')}); if (n !== null) { setState(s => s && {...s, profiles: s.profiles.map(y => (y.index === x.index ? {...y, name: n} : y))}); p.runtime.stage('connection', `name:${x.index}`, x.name, n, () => nameProfile(p.ble!, x.index, n)); } }}>{t('名前を変える')}</Btn>}
+                {!x.open && <Btn disabled={busy} onClick={async () => { const n = await ask.prompt({title: t('相手の名前'), body: t('「キーボードに保存」で保存します。'), value: x.name, maxLength: PROFILE_NAME_MAX_BYTES, ok: t('名前を変える')}); if (n !== null && nameBytes(n) > PROFILE_NAME_MAX_BYTES) setError(tooLong(PROFILE_NAME_MAX_BYTES)); else if (n !== null) { setError(''); setState(s => s && {...s, profiles: s.profiles.map(y => (y.index === x.index ? {...y, name: n} : y))}); p.runtime.stage('connection', `name:${x.index}`, x.name, n, () => nameProfile(p.ble!, x.index, n)); } }}>{t('名前を変える')}</Btn>}
                 {!x.open && <Btn danger disabled={busy} onClick={async () => { if (await ask.confirm({title: t`相手 ${x.index + 1}（${x.name || x.address}）の登録を解除しますか？`, body: <>{t('相手側でもキーボードを削除してから登録し直してください。')}{hasExtras && <><br />{t('この番号のレイヤー・OS・配列の設定も、初期の状態に戻します。')}</>}</>, ok: t('登録を解除'), danger: true})) void run(async () => { await unpairProfile(p.ble!, x.index); await extras.resetProfile(x.index); }); }}>{t('登録を解除')}</Btn>}
               </>}
               extras={hasExtras && !x.open ? <ConnectionExtras x={extras} endpoint={bleEndpoint(x.index)} profile={oses?.profiles.find(o => o.index === x.index)} layers={layers} names={p.layers} shift={bleShift(x.index)} /> : undefined} />

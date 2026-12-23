@@ -63,6 +63,8 @@ import {history} from './lib/history';
 import {useModuleSettings} from './lib/use-module-settings';
 import {useModuleChanges} from './lib/use-module-changes';
 import {noAiContext, setAiContext, startAiLink} from './lib/ai-link';
+import {inTurn} from './lib/ai-tools';
+import {applyBy, discardAll as discardEverything, heldBy, otherChanges as otherChangesOf, saveAll} from './lib/unsaved';
 
 type Status = Extract<SourceEvent, {type: 'status'}>;
 type Entry = KeyboardDefinition;
@@ -133,13 +135,19 @@ export function App() {
   useEffect(() => { if (!justSaved) return; const id = setTimeout(() => setJustSaved(false), 3000); return () => clearTimeout(id); }, [justSaved]);
   // Saving or discarding runs several requests (the unlock check reads every combo, then each module saves): the save
   // button waits for all of them, so it cannot be pressed again halfway (two saves at once lost the connection).
+  // They also take their turn with the AI's calls (lib/ai-tools inTurn): one woven into a save was listed nowhere.
+  // And they start once a change the page is still sending is on the keyboard and noted (runtime.settled), so the
+  // check below and the save go by it too.
   const [saving, setSaving] = useState(false);
   const savingNow = useRef(false);
   const once = (work: () => Promise<void>) => async () => {
     if (savingNow.current) return;
     savingNow.current = true; setSaving(true);
-    try { await work(); } finally { savingNow.current = false; setSaving(false); }
+    try { await inTurn(work, runtime.settled); } finally { savingNow.current = false; setSaving(false); }
   };
+  // What 保存 and 破棄 do, by the screen as it is when their turn comes (a call under way has changed it since the
+  // button was pressed). Set further down, on every render.
+  const pressed = useRef({save: async () => {}, discard: async () => {}});
   const hasKeyboard = !!snapshot;
   useEffect(() => { if (!hasKeyboard) setAiNote(0); }, [hasKeyboard]); // the AI's last change, of the keyboard that left
   useEffect(() => { if (!hasKeyboard) setTrackpadOpen(false); else if (page === 'trackpad') setTrackpadOpen(true); }, [page, hasKeyboard]); // closed with the keyboard
@@ -214,8 +222,9 @@ export function App() {
   setCustomBehaviors(definition?.behaviors); // read while drawing the keys below (labels, そのほかの動作)
   setScrollStep(definition?.demo?.scroll); // a newly chosen scroll moves as much as the firmware's
   const mods = useModules(openZeroShift, generation, definition);
-  const moduleChanges = useModuleChanges({definition, sockets: mods.sockets, zeroshift: openZeroShift, layers: edit.layers, behaviors: edit.behaviors,
-    keymapUnsaved: edit.unsaved, applyMany: edit.applyMany, saveKeymap: edit.save, onSaved: mods.refresh});
+  const live = connected && (status?.state === 'ready' || status?.state === 'locked');
+  const moduleChanges = useModuleChanges({definition, sockets: mods.sockets, zeroshift: openZeroShift, live, layers: edit.layers, behaviors: edit.behaviors,
+    keymapUnsaved: edit.unsaved, applyMany: edit.applyMany, saveKeymap: edit.save, onWritten: mods.written, onSaved: mods.refresh});
   // Picked modules are not on the keymap until saved (their keys change then), so they are saved or put back
   // before another page is opened: the keymap and the other pages always show what the keyboard has.
   leaveGuard.current = pageNow.current === 'module' && moduleChanges.pending.length > 0 ? async () => {
@@ -228,8 +237,9 @@ export function App() {
     if (what === 'save') { const why = await moduleChanges.save(); if (why) { setError(t`モジュールを保存できませんでした：${why}`); return false; } return true; }
     return false;
   } : null;
-  const live = connected && (status?.state === 'ready' || status?.state === 'locked');
-  const encoderClient = useMemo(() => (live ? keyboard.current!.settings('encoder') : null), [live, generation]); // eslint-disable-line react-hooks/exhaustive-deps
+  // One client for the connection (not a new one when the keymap is read again, after unlocking or 破棄): the encoder
+  // and trackball changes kept for 「保存」 belong to it (useModuleSettings starts over with a new client).
+  const encoderClient = useMemo(() => (live ? keyboard.current!.settings('encoder') : null), [live]);
   // null rather than an error when the connection went away a moment ago (the state catches up on the next render).
   // One client per module while connected: a new one on every render re-ran the pages' reads (each a round trip,
   // in line behind the others), so pages took seconds over Bluetooth.
@@ -241,7 +251,7 @@ export function App() {
       return made.get(kind) ?? null;
     };
   }, [live]);
-  const runtime = useRuntime(settingsOf, generation);
+  const runtime = useRuntime(settingsOf, generation, snapshot?.deviceId);
   const clientOf = useCallback((kind: Parameters<NonNullable<typeof settingsOf>>[0]) => settingsOf?.(kind) ?? null, [settingsOf]);
   // The firmware's update information (zmk-feature-web-firmware-updater: both halves' versions, features such as
   // rip-alt, where its releases are), read once per connection: the 本体 page shows it at once. undefined while reading.
@@ -337,8 +347,8 @@ export function App() {
     })().catch(() => { /* offline or rate limited: no notice */ });
     return () => { live = false; };
   }, [clientOf, definition]);
-  const pointerClient = useMemo(() => (live ? keyboard.current!.settings('pointer') : null), [live, generation]); // eslint-disable-line react-hooks/exhaustive-deps
-  const moduleSettings = useModuleSettings(pointerClient, encoderClient);
+  const pointerClient = useMemo(() => (live ? keyboard.current!.settings('pointer') : null), [live]);
+  const moduleSettings = useModuleSettings(pointerClient, encoderClient, snapshot?.deviceId);
   const [ballVersion, setBallVersion] = useState(0);
   // The keyboard has the trackpad settings (its IQS9151 module answers): the menu item and the pads on the
   // keymap only then (the demo has its own trackpad page).
@@ -483,25 +493,43 @@ export function App() {
   const seg = (on: boolean) => `px-3 py-[7px] ${on ? 'bg-text text-ground' : 'bg-panel'}`;
 
   // What a backup or preset is taken from and restored into (バックアップ page, and the keymap's preset menu).
+  const screen = {edit, runtime, moduleSettings, moduleChanges};
   const backupSources = live && status?.state === 'ready' && edit.ready ? {deviceName: snapshot.deviceName, definitionId: definition?.id, layers: edit.layers, behaviors: edit.behaviors,
     combo: runtime.clients.combo, macro: runtime.clients.macro, tapdance: runtime.clients.tapdance, pointer: pointerClient, encoder: encoderClient,
     sensors: [...new Set((definition?.slots ?? []).flatMap(x => (x.sensor === undefined ? [] : [x.sensor])))],
     holdTap: runtime.clients.holdTap, statusLed: runtime.clients.statusLed, ble: clientOf('ble'), defaultLayer: clientOf('defaultLayer'), osDetection: clientOf('osDetection'),
-    layoutShift, activity: clientOf('activity'), radio: radio?.store ?? null, pro, paw, sockets: mods.sockets.map(x => ({slot: x.slot.id, savedType: x.savedType})),
+    layoutShift, activity: clientOf('activity'), radio: radio?.store ?? null, pro, paw, ...heldBy(screen, mods.sockets),
     // Browser settings: the look, the keyboard's colours and each half's ball size.
     appearance: {look: appearance.look, colors: appearance.colors, balls: Object.fromEntries((['left', 'right'] as const).map(h => [h, ballSize(definition, snapshot.deviceName ?? '', h)])),
       pushes: Object.fromEntries((['left', 'right'] as const).map(h => [h, encoderPush(snapshot.deviceName ?? '', h)]))}} : null;
-  const backupApply = {applyMany: edit.applyMany, renameLayer: edit.renameLayer, mark: runtime.mark, create: runtime.create, addLayer: edit.addLayer, moveLayer: edit.moveLayer,
-    stage: runtime.stage, setDraft: runtime.setDraft, pickModule: (slot: string, type: string) => moduleChanges.pick(slot, type, false),
-    pointer: pointerClient ? moduleSettings.applyPointer : undefined, turn: encoderClient ? moduleSettings.applyTurn : undefined,
-    clicks: encoderClient ? moduleSettings.stageClicks : undefined};
-  /** Resolves false when the keymap could not be put back (the editor shows why); the rest throws. */
-  const discardAll = async () => { const keys = !edit.unsaved || await edit.discard(); await runtime.discard(); if (padChanges.count > 0) pad.current?.revert(); moduleChanges.revert(); if (moduleSettings.unsaved) await moduleSettings.discard(); return keys; };
-  const otherChanges = [...edit.layerChanges, ...runtime.dirty.map(k => t`${{combo: t('コンボ'), macro: t('マクロ'), tapdance: t('タップダンス'), holdTap: t('長押しの判定時間'), statusLed: 'LED', connection: t('接続の設定'), power: t('省電力'), device: t('本体の設定')}[k]}の変更`),
-    ...(padChanges.count > 0 ? [t`トラックパッドの設定（${padChanges.count} 項目）`] : []), ...moduleChanges.labels, ...moduleSettings.labels];
+  const backupApply = applyBy(screen, {pointer: !!pointerClient, encoder: !!encoderClient});
+  const discardAll = () => discardEverything(screen, padChanges.count > 0 ? () => pad.current?.revert() : undefined);
+  const otherChanges = otherChangesOf(screen, padChanges.count > 0 ? [t`トラックパッドの設定（${padChanges.count} 項目）`] : []);
+  pressed.current = {
+    save: async () => { try {
+      // Studio Unlock that no key, combo or tap dance can reach after saving: the next connection could not be unlocked.
+      if (edit.unsaved || runtime.dirty.some(k => k === 'combo' || k === 'tapdance')) {
+        const extras: UnlockExtras = {};
+        try {
+          const {combo, tapdance} = runtime.clients;
+          if (combo) extras.combos = (await runtime.cached('combo:all', async () => { const settings = await readComboSettings(combo); return {settings, list: await readCombos(combo, settings.maxCombo)}; })).list;
+          if (tapdance) extras.tapDances = (await runtime.cached('tapdance:list', () => readTapDances(tapdance))).list.filter(x => !runtime.pending('tapdance', `delete:${x.index}`));
+        } catch { /* checked with the keymap alone */ }
+        const reach = unlockReach(edit.layers, edit.behaviors, extras);
+        if (reach && reach.state !== 'reachable' && !(await ask.confirm({title: t('ロックを解除できなくなります'), warning: true, danger: true, ok: t('それでも保存する'),
+          body: <>{reach.state === 'missing' ? t('この変更を保存すると、Studio のロック解除のキーがなくなります。')
+            : reach.layer ? t`この変更を保存すると、Studio のロック解除のキーがある「${reach.layer}」へ移動できなくなります。` : t('この変更を保存すると、Studio のロック解除のキーを押せなくなります。')}
+            {'\n'}{t('次につないだとき、ロックを解除できず、設定を変えられなくなります。')}{'\n'}{t('元に戻すには、設定を消す FW を書き込む必要があります。')}</>}))) return;
+      }
+      const failed = await saveAll(screen, padChanges.count > 0 ? async () => pad.current?.save() : undefined);
+      if (failed) { setError({module: t`モジュールを保存できませんでした：${failed.why}`, pad: t`トラックパッドの設定を保存できませんでした：${failed.why}`, moduleSettings: t`モジュールの設定を保存できませんでした：${failed.why}`}[failed.what]); return; }
+      setJustSaved(true);
+    } catch (e) { setError((e as Error).message); } },
+    discard: async () => { try { await discardAll(); } catch (e) { setError((e as Error).message); } },
+  };
   // The AI's tools (lib/ai-tools) change the keyboard as the screen does, and only while it is unlocked and read.
   setAiContext({snapshot, state: connected ? status?.state ?? null : null, transport: transport === 'mock' ? null : transport, model: definition?.name, sources: backupSources, layout: jisLabels ? 'jis' : 'us', demo: transport === 'mock',
-    edit: backupSources ? {apply: backupApply, removeLayer: edit.removeLayer, discard: discardAll, unsaved: () => ({keys: edit.changes, other: otherChanges, fromKeyboard: edit.fromKeyboard}), notify: () => setAiNote(n => n + 1), maxLayerName: edit.limits.maxLayerNameLength, moduleTypes: definition?.modules?.map(m => m.type)} : null});
+    edit: backupSources ? {apply: backupApply, removeLayer: edit.removeLayer, discard: discardAll, unsaved: () => ({keys: edit.changes, other: otherChanges, fromKeyboard: edit.fromKeyboard}), notify: () => { setAiNote(n => n + 1); runtime.reload(); }, maxLayerName: edit.limits.maxLayerNameBytes, moduleTypes: definition?.modules?.map(m => m.type)} : null});
   const applyAppearance = (a: unknown) => {
     const x = a as {look?: Parameters<typeof appearance.update>[0]; colors?: Parameters<typeof appearance.paint>[0]; balls?: Record<string, number>; pushes?: Record<string, boolean>};
     if (x.look) appearance.update(x.look);
@@ -543,29 +571,7 @@ export function App() {
           os={appearance.look.os} onOs={os => appearance.update({os})} /></>}
         save={saveBar ? <SaveBar changes={edit.changes} layerChanges={otherChanges}
               unsaved={unsavedAny} fromKeyboard={edit.fromKeyboard} busy={busyAny} saving={saving} justSaved={justSaved && !unsavedAny}
-              onSave={once(async () => { try {
-                // Studio Unlock that no key, combo or tap dance can reach after saving: the next connection could not be unlocked.
-                if (edit.unsaved || runtime.dirty.some(k => k === 'combo' || k === 'tapdance')) {
-                  const extras: UnlockExtras = {};
-                  try {
-                    const {combo, tapdance} = runtime.clients;
-                    if (combo) extras.combos = (await runtime.cached('combo:all', async () => { const settings = await readComboSettings(combo); return {settings, list: await readCombos(combo, settings.maxCombo)}; })).list;
-                    if (tapdance) extras.tapDances = (await runtime.cached('tapdance:list', () => readTapDances(tapdance))).list.filter(x => !runtime.pending('tapdance', `delete:${x.index}`));
-                  } catch { /* checked with the keymap alone */ }
-                  const reach = unlockReach(edit.layers, edit.behaviors, extras);
-                  if (reach && reach.state !== 'reachable' && !(await ask.confirm({title: t('ロックを解除できなくなります'), warning: true, danger: true, ok: t('それでも保存する'),
-                    body: <>{reach.state === 'missing' ? t('この変更を保存すると、Studio のロック解除のキーがなくなります。')
-                      : reach.layer ? t`この変更を保存すると、Studio のロック解除のキーがある「${reach.layer}」へ移動できなくなります。` : t('この変更を保存すると、Studio のロック解除のキーを押せなくなります。')}
-                      {'\n'}{t('次につないだとき、ロックを解除できず、設定を変えられなくなります。')}{'\n'}{t('元に戻すには、設定を消す FW を書き込む必要があります。')}</>}))) return;
-                }
-                // Modules first: their key changes and the keymap are saved with them.
-                if (moduleChanges.pending.length) { const why = await moduleChanges.save(); if (why) { setError(t`モジュールを保存できませんでした：${why}`); return; } }
-                if (edit.unsaved) await edit.save(); await runtime.save();
-                if (padChanges.count > 0) { const why = await pad.current?.save(); if (why) { setError(t`トラックパッドの設定を保存できませんでした：${why}`); return; } }
-                if (moduleSettings.unsaved) { const why = await moduleSettings.save(); if (why) { setError(t`モジュールの設定を保存できませんでした：${why}`); return; } }
-                setJustSaved(true);
-              } catch (e) { setError((e as Error).message); } })}
-              onDiscard={once(async () => { try { await discardAll(); } catch (e) { setError((e as Error).message); } })}
+              onSave={once(() => pressed.current.save())} onDiscard={once(() => pressed.current.discard())}
               describe={c => { const p = keyPlace(snapshot.keys, c.position); return {
                 where: easy ? t`レイヤー ${layerNo(c.layerId)} ・ ${p.half} ${p.row} 段目 ${p.col} 番目` : `layer ${layerNo(c.layerId)} ・ position ${c.position}`,
                 before: label(c.before), after: label(c.after)}; }} /> : undefined} />
@@ -647,7 +653,7 @@ export function App() {
           <div className="flex min-h-[34px] flex-wrap items-center gap-3">
             <LayerBar layers={snapshot.layers} current={layer} onSelect={i => { setLayer(i); setSelected(null); }} loading={loadingRest}
               edit={edit.ready && status?.state === 'ready' ? {
-                canAdd: edit.layers.length < edit.limits.maxLayers, maxName: edit.limits.maxLayerNameLength, busy: edit.busy,
+                canAdd: edit.layers.length < edit.limits.maxLayers, maxName: edit.limits.maxLayerNameBytes, busy: edit.busy,
                 uses: id => edit.layers.reduce((n, l) => n + l.bindings.filter(b => ['mo', 'tog', 'to', 'sl', 'lt'].includes(edit.behaviors.find(x => x.id === b.behaviorId)?.alias ?? '') && b.param1 === id).length, 0),
                 onAdd: () => { void edit.addLayer().then(() => setLayer(edit.layers.length)); }, onRename: (id, name) => void edit.renameLayer(id, name),
                 onMove: (from, to) => void edit.moveLayer(from, to), onRemove: i => void edit.removeLayer(i),
@@ -687,7 +693,7 @@ export function App() {
                 locked={status?.state === 'locked'} demo={!!snapshot.demo}
                 bindingAt={p => (edit.ready ? edit.bindingAt(layerId, p) : undefined)} applyKey={(p, b) => void edit.apply(layerId, p, b)} codeOf={b => zmkCode(b, edit.behaviors, layerNo)}
                 encoder={encoderClient} pointer={pointerClient} ms={moduleSettings} features={fwFeatures} onClose={() => setModuleOpen(null)}
-                paw={paw} pawSource={openSocket.slot.half === (definition?.halves.find(h => h.role === 'central')?.id ?? 'right') ? 0 : 1} stage={runtime.stage}
+                paw={paw} pawSource={openSocket.slot.half === (definition?.halves.find(h => h.role === 'central')?.id ?? 'right') ? 0 : 1} stage={runtime.stage} pending={runtime.pending} version={runtime.version}
                 ballSizes={ballModule(definition)?.ballSizes ?? []} ballMm={ballSize(definition, snapshot.deviceName ?? '', openSocket.slot.half)}
                 onBallSize={mm => { setBallSize(snapshot.deviceName ?? '', openSocket.slot.half, mm); setBallVersion(v => v + 1); }} />
             </section>

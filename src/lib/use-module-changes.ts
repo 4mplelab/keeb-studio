@@ -16,9 +16,13 @@ const WATCH_MS = 3 * 60_000;
  */
 export function useModuleChanges(p: {
   definition?: KeyboardDefinition; sockets: SocketState[]; zeroshift: (() => ZeroShift | null) | null;
+  /** A keyboard is connected (also while it is locked): the picks are for that connection. */
+  live: boolean;
   layers: RawLayer[]; behaviors: ZmkBehavior[]; keymapUnsaved: boolean;
   applyMany: (writes: KeyWrite[]) => Promise<boolean>; saveKeymap: () => Promise<boolean>;
-  /** Read the sockets again (after saving, and while a half is to restart). */
+  /** A half answered a save with its modules as they are now: saved from here on (the sockets are read again). */
+  onWritten: (half: 'left' | 'right', side: {saved: number[]; active: number[]}) => void;
+  /** Read the sockets again (while a half is to restart, and by the page's reload button). */
   onSaved: () => void;
 }) {
   const modules = p.definition?.modules ?? [];
@@ -40,7 +44,16 @@ export function useModuleChanges(p: {
     z.describe().then(d => { if (live) setDescriptor(d); }).catch(e => { if (live) setMessage((e as Error).message); });
     return () => { live = false; };
   }, [p.zeroshift]);
-  useEffect(() => { setChoice({}); setKeepKeys(new Set()); }, [p.sockets]);
+  // The picks belong to one connection of one model: another one starts with none.
+  useEffect(() => { setChoice({}); setKeepKeys(new Set()); }, [p.live, p.definition]);
+  // The sockets read again: a pick the keyboard now has saved is no longer a change. The others stay: the sockets
+  // are also read again after the keyboard was locked and unlocked, and nothing was saved by that.
+  useEffect(() => {
+    const done = Object.keys(choice).filter(id => p.sockets.find(s => s.slot.id === id)?.savedType === choice[id]);
+    if (!done.length) return;
+    setChoice(c => Object.fromEntries(Object.entries(c).filter(([id]) => !done.includes(id))));
+    setKeepKeys(k => new Set([...k].filter(id => !done.includes(id))));
+  }, [p.sockets]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A half restarting (the peripheral keeps the connection to the PC through the central, so nothing else tells
   // the app): read again every few seconds until each saved module runs, then stop. Each reading is two small
@@ -76,7 +89,12 @@ export function useModuleChanges(p: {
     try { z = p.zeroshift?.() ?? null; } catch { z = null; }
     if (!z || !descriptor) return t('キーボードにつながっていません');
     setBusy(true); setMessage('');
+    // The sockets whose half took the save: saved from then on (also when a later half's fails), and to restart.
+    const written: SocketState[] = [];
     try {
+      // Each half to write is asked first: one that does not answer (switched off for the swap) fails here, with
+      // nothing changed. (Past this the keymap is written, and stays so when a module is not.)
+      for (const half of new Set(pending.map(s => s.slot.half))) await z.read(half);
       // Keymap first: if it fails, the module stays as it was and nothing is half done.
       const writes = pending.flatMap(writesFor);
       if (writes.length && !(await p.applyMany(writes))) throw Error(t('キーマップを書き換えられませんでした'));
@@ -85,25 +103,29 @@ export function useModuleChanges(p: {
         const mode = modules.find(m => m.type === choice[s.slot.id])?.zeroshiftMode;
         const side = descriptor.sides.find(x => x.side === s.slot.half);
         if (mode === undefined || !side) continue;
-        // Every slot of that half is written at once; the others keep their saved module.
+        // Every slot of that half is written at once; the others keep their saved module (as read when this save
+        // began: every model has one socket a half — with two picked on one half, the second write would need the
+        // first's answer).
         const savedMode = (i: number) => modules.find(m => m.type === p.sockets.find(o => o.slot.half === s.slot.half && o.slot.zeroshift.slot === i)?.savedType)?.zeroshiftMode ?? 0;
         const ids = side.slots.map((_, i) => (i === s.slot.zeroshift.slot ? mode : savedMode(i)));
-        await z.write(s.slot.half, ids);
+        p.onWritten(s.slot.half, await z.write(s.slot.half, ids));
+        written.push(s);
       }
-      setRestartPending(r => new Map([...r, ...pending.map(s => [s.slot.id, choice[s.slot.id]] as const)]));
-      setWatchUntil(Date.now() + WATCH_MS);
       setMessage(t`保存しました。${pending.map(s => halfName[s.slot.half]).join(t('・'))}の電源を切ってモジュールを付け替え、電源を入れると切り替わります。`);
-      p.onSaved();
       return undefined;
     } catch (e) { setMessage((e as Error).message); return (e as Error).message; }
-    finally { setBusy(false); }
+    finally {
+      if (written.length) { setRestartPending(r => new Map([...r, ...written.map(s => [s.slot.id, choice[s.slot.id]] as const)])); setWatchUntil(Date.now() + WATCH_MS); }
+      setBusy(false);
+    }
   };
 
   /**
    * Saved but not running, and not just saved here: the half started without it. For the trackball the sensor
    * did not answer (the firmware then lets the socket pins go): most likely another module is fitted.
+   * (Not told while a save runs: a half that took it is noted as to restart when the save ends.)
    */
-  const failed = p.sockets.filter(s => s.savedType && s.savedType !== 'none' && s.type === 'none' && !restartPending.has(s.slot.id));
+  const failed = busy ? [] : p.sockets.filter(s => s.savedType && s.savedType !== 'none' && s.type === 'none' && !restartPending.has(s.slot.id));
 
   return {
     available: !!p.zeroshift, failed, restartPending, watching: watchUntil > 0 && restartPending.size > 0,

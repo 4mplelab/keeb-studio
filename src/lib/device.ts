@@ -113,12 +113,14 @@ export function readActivity(c: SettingsClient): Promise<Activity> {
   }
   return value;
 }
+/** Only the two times: the answer also says which half it is from, and equal times would then not compare equal. */
+const times = (s: Activity): Activity => ({idleMs: s.idleMs, sleepMs: s.sleepMs});
 async function readActivityNow(c: SettingsClient): Promise<Activity> {
   const direct = (await c.call({getActivitySettings: {}})).value?.settings;
-  if (direct) return direct;
+  if (direct) return times(direct);
   return new Promise((resolve, reject) => {
     let mine: Activity | undefined, other = false, settle: ReturnType<typeof setTimeout> | undefined;
-    const done = () => { clearTimeout(timer); clearTimeout(settle); off(); resolve(mine!); };
+    const done = () => { clearTimeout(timer); clearTimeout(settle); off(); resolve(times(mine!)); };
     // Over BLE, with the page's other reads queued before it, the answer can take several seconds.
     // (This half's answer is enough: only the wait for the other half is cut short.)
     const timer = setTimeout(() => { if (mine) { done(); return; } clearTimeout(settle); off(); reject(Error(t('省電力の設定を読めませんでした'))); }, 10000);

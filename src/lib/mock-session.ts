@@ -81,14 +81,37 @@ function demoKeymap(definition: KeyboardDefinition, size: number) {
   return {layers, behaviors: meta, ids, maxLayers: demo?.maxLayers ?? 8};
 }
 
-export function mockSession(definition: KeyboardDefinition): StudioSession {
+let sessions = 0;
+
+/**
+ * `pause`: false answers without the demo's pauses (the tests).
+ * `restart`: as switching the keyboard off and on — what was only tried on its keymap is gone.
+ */
+export function mockSession(definition: KeyboardDefinition, pause = true): StudioSession & {restart: () => void} {
+  const wait = (ms: number) => new Promise(done => setTimeout(done, pause ? ms : 0));
   const keys = definition.layout ?? [];
   const made = demoKeymap(definition, keys.length);
-  let saved = made.layers;
-  let layers = structuredClone(saved);
-  let removed: typeof layers = [];
   const trans: Binding = {behaviorId: made.ids.get('trans')!, param1: 0, param2: 0};
-  const blank = (): Binding[] => keys.map(() => trans);
+  /*
+   * The keymap, as ZMK keeps it. Every layer id has its keys and its name in memory, in the keymap or not: a layer
+   * taken out keeps both, and adding a layer puts the lowest free id back in as it is. Saving stores the order, the
+   * keys written since and the names changed since; 破棄 loads those again — a name changed and never saved has none
+   * to load, and stays as it was tried until the keyboard restarts. Only the order and the keys written count as
+   * unsaved: a name does not.
+   */
+  type Layer = {id: number; name: string; bindings: Binding[]};
+  const stock: Layer[] = Array.from({length: Math.max(made.maxLayers, made.layers.length)}, (_, id) => made.layers[id] ?? {id, name: '', bindings: keys.map(() => trans)});
+  const memory = structuredClone(stock);
+  let order = made.layers.map(l => l.id);
+  let kept = {order: [...order], keys: stock.map(l => structuredClone(l.bindings))};
+  const names = new Map<number, string>(), written = new Set<string>(), renamed = new Set<number>();
+  const shown = (id: number) => structuredClone(memory[id]);
+  /** What was saved, in memory again. `all`: after a restart, when the names start from the firmware's too. */
+  const load = (all: boolean) => {
+    order = [...kept.order];
+    for (const l of memory) { l.bindings = structuredClone(kept.keys[l.id]); if (all) l.name = stock[l.id].name; if (names.has(l.id)) l.name = names.get(l.id)!; }
+    written.clear(); renamed.clear();
+  };
   // ZeroShift: what each half has saved, and what is running (the demo switches at once, as if restarted).
   const modes = (definition.modules ?? []).map(m => [m.zeroshiftMode, m.name]);
   const halves = (['left', 'right'] as const).map(side => definition.slots.filter(s => s.half === side));
@@ -97,33 +120,62 @@ export function mockSession(definition: KeyboardDefinition): StudioSession {
   const settings = mockSettings();
   const behaviors = made.behaviors;
   const name = definition.match.studioDeviceName[0] ?? definition.name;
+  // Its own serial, as ZMK gives the chip's: by it the app knows the same keyboard again.
+  const serial = Uint8Array.of(0x4b, 0x53, ++sessions >> 8 & 0xff, sessions & 0xff);
   return {
-    name,
+    name, serial: Array.from(serial, b => b.toString(16).padStart(2, '0')).join('').toUpperCase(),
     async rpc(r: any) {
-      await new Promise(done => setTimeout(done, 20));
+      await wait(20);
       if (r.core?.getLockState !== undefined) return {core: {getLockState: 1}};
-      if (r.core?.getDeviceInfo !== undefined) return {core: {getDeviceInfo: {name}}};
-      if (r.keymap?.getKeymap) return {keymap: {getKeymap: {layers: structuredClone(layers), availableLayers: made.maxLayers - layers.length, maxLayerNameLength: 20 /* free slots, as ZMK counts them */}}};
+      if (r.core?.getDeviceInfo !== undefined) return {core: {getDeviceInfo: {name, serialNumber: serial}}};
+      if (r.keymap?.getKeymap) return {keymap: {getKeymap: {layers: order.map(shown), availableLayers: memory.length - order.length, maxLayerNameLength: 20 /* free slots, as ZMK counts them */}}};
       if (r.keymap?.addLayer) {
-        if (layers.length >= made.maxLayers) return {keymap: {addLayer: {err: 2}}};
-        const id = Math.max(...layers.map(l => l.id), ...removed.map(l => l.id)) + 1, l = {id, name: '', bindings: blank()};
-        layers.push(l); return {keymap: {addLayer: {ok: {index: layers.length - 1, layer: structuredClone(l)}}}};
+        const id = memory.findIndex(l => !order.includes(l.id));
+        if (id < 0) return {keymap: {addLayer: {err: 2}}};
+        order.push(id); return {keymap: {addLayer: {ok: {index: order.length - 1, layer: shown(id)}}}};
       }
-      if (r.keymap?.removeLayer) { const [l] = layers.splice(r.keymap.removeLayer.layerIndex, 1); if (l) removed.push(l); return {keymap: {removeLayer: l ? {ok: {}} : {err: 2}}}; }
-      if (r.keymap?.restoreLayer) { const {layerId, atIndex} = r.keymap.restoreLayer, i = removed.findIndex(l => l.id === layerId); if (i < 0) return {keymap: {restoreLayer: {err: 2}}}; const [l] = removed.splice(i, 1); layers.splice(atIndex, 0, l); return {keymap: {restoreLayer: {ok: structuredClone(l)}}}; }
-      if (r.keymap?.moveLayer) { const {startIndex, destIndex} = r.keymap.moveLayer, [l] = layers.splice(startIndex, 1); layers.splice(destIndex, 0, l); return {keymap: {moveLayer: {ok: {layers: structuredClone(layers)}}}}; }
-      if (r.keymap?.setLayerProps) { const l = layers.find(x => x.id === r.keymap.setLayerProps.layerId); if (!l) return {keymap: {setLayerProps: 2}}; l.name = r.keymap.setLayerProps.name; return {keymap: {setLayerProps: 0}}; }
+      if (r.keymap?.removeLayer) { const [id] = order.splice(r.keymap.removeLayer.layerIndex, 1); return {keymap: {removeLayer: id === undefined ? {err: 2} : {ok: {}}}}; }
+      if (r.keymap?.restoreLayer) {
+        // As ZMK (app/src/keymap.c, zmk_keymap_restore_layer): the layer goes in at that place whether it is in the
+        // keymap already or not — one that is is in it twice then — and with every place taken the last one falls out.
+        const {layerId, atIndex} = r.keymap.restoreLayer;
+        if (!memory[layerId]) return {keymap: {restoreLayer: {err: 1}}};
+        if (atIndex >= memory.length) return {keymap: {restoreLayer: {err: 2}}};
+        order.splice(atIndex, 0, layerId); order.length = Math.min(order.length, memory.length);
+        return {keymap: {restoreLayer: {ok: shown(layerId)}}};
+      }
+      if (r.keymap?.moveLayer) { const {startIndex, destIndex} = r.keymap.moveLayer, [id] = order.splice(startIndex, 1); order.splice(destIndex, 0, id); return {keymap: {moveLayer: {ok: {layers: order.map(shown)}}}}; }
+      if (r.keymap?.setLayerProps) {
+        // A name of 20 bytes or more cannot be read: the keyboard does not answer, and the app gives up after a while.
+        if (new TextEncoder().encode(r.keymap.setLayerProps.name ?? '').length >= 20) throw Error('mock: no answer (a layer name of 20 bytes or more cannot be read)');
+        // A layer is named by its id, also while it is out of the keymap. An empty name is not one to set: the answer is OK and nothing changes.
+        const {layerId, name: to} = r.keymap.setLayerProps, l = memory[layerId];
+        if (!l) return {keymap: {setLayerProps: 2}};
+        if (to) { l.name = to; renamed.add(layerId); }
+        return {keymap: {setLayerProps: 0}};
+      }
       if (r.keymap?.getPhysicalLayouts) return {keymap: {getPhysicalLayouts: {activeLayoutIndex: 0, layouts: [{name, keys}]}}};
       if (r.behaviors?.listAllBehaviors) return {behaviors: {listAllBehaviors: {behaviors: Object.keys(behaviors).map(Number)}}};
       if (r.behaviors?.getBehaviorDetails) { const id = r.behaviors.getBehaviorDetails.behaviorId; return {behaviors: {getBehaviorDetails: {id, ...behaviors[id]}}}; }
-      if (r.keymap?.setLayerBinding) { const {layerId, keyPosition, binding} = r.keymap.setLayerBinding; layers.find(l => l.id === layerId)!.bindings[keyPosition] = binding; return {keymap: {setLayerBinding: 0}}; }
-      if (r.keymap?.checkUnsavedChanges) return {keymap: {checkUnsavedChanges: JSON.stringify(layers) !== JSON.stringify(saved)}};
-      if (r.keymap?.saveChanges) { saved = structuredClone(layers); removed = []; return {keymap: {saveChanges: {ok: true}}}; }
-      if (r.keymap?.discardChanges) { layers = structuredClone(saved); removed = []; return {keymap: {discardChanges: true}}; }
+      if (r.keymap?.setLayerBinding) {
+        const {layerId, keyPosition, binding} = r.keymap.setLayerBinding, l = memory[layerId], has = l.bindings[keyPosition];
+        // (A key written as it already is, is no change; one written and written back still counts as written.)
+        if (has.behaviorId !== binding.behaviorId || has.param1 !== binding.param1 || has.param2 !== binding.param2) { l.bindings[keyPosition] = binding; written.add(`${layerId}:${keyPosition}`); }
+        return {keymap: {setLayerBinding: 0}};
+      }
+      if (r.keymap?.checkUnsavedChanges) return {keymap: {checkUnsavedChanges: written.size > 0 || order.join() !== kept.order.join()}};
+      if (r.keymap?.saveChanges) {
+        kept = {order: [...order], keys: memory.map(l => structuredClone(l.bindings))};
+        for (const id of renamed) names.set(id, memory[id].name);
+        written.clear(); renamed.clear();
+        return {keymap: {saveChanges: {ok: true}}};
+      }
+      if (r.keymap?.discardChanges) { load(false); return {keymap: {discardChanges: true}}; }
       throw Error('demo: unsupported request');
     },
+    restart() { load(true); },
     async custom(id: string, codec: any, request: any) {
-      await new Promise(done => setTimeout(done, 15));
+      await wait(15);
       if (settings[id]) return settings[id](request);
       if (id !== 'zeroshift__v1' || !modes.length) throw Error('demo: no such subsystem');
       const bytes: Uint8Array = codec.encode(request), side = bytes[1] ?? 0;
@@ -138,5 +190,5 @@ export function mockSession(definition: KeyboardDefinition): StudioSession {
     onLock: () => () => {},
     onClose: () => () => {},
     async close() {},
-  } as unknown as StudioSession;
+  } as unknown as StudioSession & {restart: () => void};
 }

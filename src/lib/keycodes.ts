@@ -1,4 +1,4 @@
-import table from '@4mplelab/keebline-zmk/keycodes.json';
+import table from '@4mplelab/keebline-zmk/keycodes.json' with {type: 'json'};
 
 export interface Keycode {value: number; names: string[]}
 

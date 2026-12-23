@@ -97,7 +97,8 @@ test('power settings wait for the other half\'s answer before the next request i
     }};
   const began = Date.now();
   const a = await readActivity(settingsClient(session as never, 'activity')!);
-  assert.equal(a.idleMs, 30000);
+  // Only the two times: the answer also says which half it is from, and the same times would then not compare equal.
+  assert.deepEqual({...a}, {idleMs: 30000, sleepMs: 900000});
   // Not at this half's answer (5 ms): at the other half's (60 ms).
   assert.ok(Date.now() - began >= 55, `${Date.now() - began} ms`);
 });

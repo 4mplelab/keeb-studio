@@ -112,6 +112,26 @@ test('every part goes into the file and comes back: hold-taps and the LED at onc
   assert.ok(staged.some(k => k.startsWith('layer:')), staged.join());
 });
 
+test('a file\'s layer colours are fitted to the keyboard\'s layer places: fewer keep the rest, more are left out', async () => {
+  const colours = async (file: number[], was: number[]) => {
+    const to = full();
+    const now = (await to.statusLed!.call({get: {}})).value.current;
+    await to.statusLed!.call({set: {config: {...now, layerColors: was}, persist: true}});
+    const b = parse(JSON.stringify({...await collect(to, new Set(['device'])), device: {led: {...now, layerColors: file}}}));
+    const drafts: {set: {config: {layerColors: number[]}}}[] = [];
+    await restore(b, to, {applyMany: async () => true, renameLayer: async () => {}, mark: () => {}, setDraft: (_k, r) => drafts.push(r as never)});
+    // What the keyboard shows now, and what the save bar would send, are the same list.
+    const shown = (await to.statusLed!.call({get: {}})).value.current.layerColors;
+    assert.deepEqual(drafts.at(-1)?.set.config.layerColors ?? shown, shown);
+    return shown;
+  };
+  const was = [1, 2, 3, 4, 5, 6, 7, 8];
+  assert.deepEqual(await colours([0xff0000, 0x00ff00], was), [0xff0000, 0x00ff00, 3, 4, 5, 6, 7, 8]);
+  // (17 or more in one message is what the keyboard cannot read at all.)
+  assert.deepEqual(await colours(Array.from({length: 20}, (_, i) => 0x100 + i), was), [0x100, 0x101, 0x102, 0x103, 0x104, 0x105, 0x106, 0x107]);
+  assert.deepEqual(await colours(was, was), was);
+});
+
 test('layers the keyboard lacks are added, and keys that switch layers point at the added layer', async () => {
   const kb = keyboard();
   kb.behaviors.push({id: 9, name: 'Momentary Layer', alias: 'mo', metadata: []});
@@ -126,6 +146,12 @@ test('layers the keyboard lacks are added, and keys that switch layers point at 
   assert.deepEqual(writes.find(w => w.layerId === 0 && w.position === 0)?.binding, {behaviorId: 9, param1: 7, param2: 0});
   assert.equal(writes.filter(w => w.layerId === 7).length, 2);
   assert.ok(names.includes('7:Fn'));
+  // A layer the file has no name for keeps this keyboard's (the keyboard does not take a name away).
+  names.length = 0;
+  const unnamed = structuredClone(file); unnamed.keymap!.layers[0].name = ''; unnamed.keymap!.layers[1].name = 'Fn2';
+  await restore(unnamed, kb, {applyMany: async () => true, renameLayer: async (id, n) => { names.push(`${id}:${n}`); }, mark: () => {},
+    addLayer: async () => ({id: 7, name: '', bindings: [{behaviorId: 0, param1: 0, param2: 0}, {behaviorId: 0, param1: 0, param2: 0}]})});
+  assert.deepEqual(names, ['7:Fn2']);
 });
 
 test('layers are put in the file\'s order, and a connection\'s layer follows its layer there', async () => {
@@ -170,7 +196,8 @@ test('the radio, LisM Pro\'s settings, the encoder\'s sensitivity and the ball\'
 
   const to = {...keyboard(), radio: radio(8, ''), pro: pro(true)}, staged: string[] = [], handed: unknown[] = [], clicks: number[] = [];
   await restore(b, to, {applyMany: async () => true, renameLayer: async () => {}, mark: () => {},
-    stage: (_k, key) => staged.push(key), pointer: async r => { handed.push(...r); }, turn: async () => {}, clicks: (_s, v) => clicks.push(v)});
+    // (As Runtime.stage: a value is kept when it differs from the keyboard's.)
+    stage: (_k, key, before, after) => { if (JSON.stringify(before) !== JSON.stringify(after)) staged.push(key); }, pointer: async r => { handed.push(...r); }, turn: async () => {}, clicks: (_s, v) => clicks.push(v)});
   assert.deepEqual(staged.sort(), ['pro:touch_enabled:0', 'radio:name', 'radio:tx_power_dbm']);
   assert.deepEqual(clicks, [3]);
   assert.ok(handed.some(r => JSON.stringify(r) === JSON.stringify({setRotation: {id: 0, value: 90}})));
@@ -202,6 +229,30 @@ test('a combo whose behavior this keyboard lacks is not written, and leaves no n
   await restore(file, s, {applyMany: async () => true, renameLayer: async () => {}, mark: () => {}});
   assert.equal(asked.includes('setCombo'), false);
   assert.equal(asked.includes('setComboName'), false);
+});
+
+test('a combo this keyboard cannot do leaves no empty place: the others follow on, and the same file again changes nothing', async () => {
+  const s = keyboard(), marked: string[] = [], asked: string[] = [];
+  const b = await collect(s, new Set(['runtime']));
+  const gone = {name: 'gone', keys: [0, 1], binding: {behavior: 'nope', param1: 0, param2: 0}, layerMask: 0, enabled: true, timeoutMs: 0, requirePriorIdleMs: 0, slowRelease: 0};
+  const file = parse(JSON.stringify({...b, macros: undefined, tapdances: undefined, combos: [b.combos![0], gone, b.combos![1], b.combos![2]]}));
+  const apply = {applyMany: async () => true, renameLayer: async () => {}, mark: (k: string) => { marked.push(k); }};
+  // The keyboard has those three already: the one it cannot do is no reason to write them again.
+  await restore(file, s, apply);
+  assert.deepEqual(marked, []);
+  // With one of them changed they are written, in places 0, 1, 2.
+  const other = parse(JSON.stringify({...file, combos: file.combos!.map((c, n) => (n === 3 ? {...c, keys: [0, 1]} : c))}));
+  await restore(other, s, apply);
+  assert.deepEqual(marked, ['combo']);
+  assert.deepEqual((await readCombos(s.combo!, 16)).map(c => c.index), [0, 1, 2]);
+  assert.deepEqual((await readCombos(s.combo!, 16))[2].keys, [0, 1]);
+  // And the same file a second time is nothing new.
+  marked.length = 0;
+  const combo = s.combo!, call = combo.call.bind(combo);
+  combo.call = (async (r: Record<string, unknown>) => { asked.push(Object.keys(r)[0]); return call(r as never); }) as never;
+  await restore(other, s, apply);
+  assert.deepEqual(marked, []);
+  assert.deepEqual(asked.filter(x => !/^(get|list)/.test(x)), []);
 });
 
 test('a tap dance made by a restore is removed again by 破棄, and taps past the third are not written', async () => {

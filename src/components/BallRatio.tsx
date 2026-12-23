@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import type {CustomStore} from '../lib/custom-store';
+import type {SettingsSources, Stage} from '../lib/backup-settings';
 import {t} from '../lib/i18n';
 import {fwSince} from '../lib/fw-since';
 import {FwChip} from './FwSince';
@@ -17,14 +18,18 @@ const clamp = (v: number) => Math.max(MIN, Math.min(MAX, Math.round(v)));
 const toPos = (v: number) => Math.log(v / MIN) / Math.log(MAX / MIN);
 const fromPos = (x: number) => clamp(MIN * Math.pow(MAX / MIN, x));
 
-export function BallRatio({store, source, stage}: {store: CustomStore | null; source: number; stage?: (kind: 'device', key: string, before: unknown, after: unknown, write: () => Promise<unknown>) => void}) {
+export function BallRatio({store, source, stage, pending, version}: {store: CustomStore | null; source: number; stage?: Stage;
+  /** The value kept for 「キーボードに保存」 (Runtime.pending): shown over the keyboard's (a try that got lost is still saved). */
+  pending?: SettingsSources['pending'];
+  /** Counts 保存 and 破棄 (Runtime.version): the value is read again, as 破棄 puts the saved one back. */
+  version?: number}) {
   const [saved, setSaved] = useState<number | undefined>(undefined);
   const [v, setV] = useState(100);
   const [measuring, setMeasuring] = useState(false);
   useEffect(() => {
     if (!store) return;
-    store.list().then(items => { const x = items.find(i => i.key === KEY && i.source === source)?.value; if (typeof x === 'number') { setSaved(x); setV(x); } }, () => {});
-  }, [store, source]);
+    store.list().then(items => { const x = items.find(i => i.key === KEY && i.source === source)?.value; if (typeof x === 'number') { setSaved(x); setV((pending?.('device', `paw:${KEY}:${source}`) as number | undefined) ?? x); } }, () => {});
+  }, [store, source, version]);
   if (!store) {
     // An older firmware: the version that brings it (else nothing, as before).
     return fwSince('ball-ratio') ? (
@@ -36,7 +41,7 @@ export function BallRatio({store, source, stage}: {store: CustomStore | null; so
     const x = clamp(next);
     setV(x);
     void store.write(KEY, source, x, false); // tried at once
-    stage?.('device', `paw:${KEY}:${source}`, saved, x, () => store.write(KEY, source, x));
+    stage?.('device', `paw:${KEY}:${source}`, saved, x, () => store.write(KEY, source, x), was => store.write(KEY, source, was as number, false));
   };
   return (
     <Card>

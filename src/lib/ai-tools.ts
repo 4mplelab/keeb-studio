@@ -1,13 +1,15 @@
 import type {Snapshot} from '@4mplelab/keebline';
 import type {ZmkBinding} from '@4mplelab/keebline-zmk';
 import {textResult, type ToolInfo, type ToolResult} from '../../mcp/core/protocol.ts';
-import {collect, FORMAT, into, out, restore, type Apply, type Backup, type Part, type Portable, type Sources} from './backup.ts';
+import {collect, FORMAT, into, out, restore, shownMacros, shownTapDances, type Apply, type Backup, type Part, type Portable, type Sources} from './backup.ts';
+import {shownPower} from './backup-settings.ts';
 import {bindingProblem, exportKeyboardHub, fromKhExact, namedBehaviors, toKhExact, typeOf, type KhBinding, type KhExact} from './keyboard-hub.ts';
-import {heldAtEnd, macroBytes, packText, readCombos, readComboSettings, readHoldTaps, readMacros, readTapDances, runtimeEntryKind, unpackText, type MacroStep} from './runtime-behaviors.ts';
+import {heldAtEnd, macroActions, macroBytes, packText, readCombos, readComboSettings, readHoldTaps, readMacros, readTapDances, runtimeEntryKind, unpackText, type MacroStep} from './runtime-behaviors.ts';
 import {listProcessors} from './pointer.ts';
-import {readActivity} from './device.ts';
+import {readProfiles} from './device.ts';
 import {JIS_MAP, readLayoutShift, SWAP_MAP} from './layout-shift.ts';
-import {NAME_MAX_BYTES, nameBytes, TX_LEVELS} from './ble-radio.ts';
+import {NAME_MAX_BYTES, TX_LEVELS} from './ble-radio.ts';
+import {COMBO_NAME_MAX_BYTES, COMBO_NAME_MAX_CHARS, MACRO_MAX_ACTIONS, nameBytes, PROFILE_NAME_MAX_BYTES} from './name-limits.ts';
 import {unlockReach} from './unlock.ts';
 import type {Change, RawLayer} from './use-editor.ts';
 
@@ -41,7 +43,7 @@ export interface AiEdit {
   unsaved: () => {keys: Change[]; other: string[]; fromKeyboard: boolean};
   /** Shows 「AI が変更しました」 on the screen. */
   notify: () => void;
-  /** The longest layer name the keyboard takes (0: no limit known). */
+  /** The longest layer name the keyboard takes, in bytes of UTF-8 (0: no limit known). */
   maxLayerName?: number;
   /** The module types a socket can have (the keyboard definition's), when the keyboard has sockets. */
   moduleTypes?: string[];
@@ -54,7 +56,16 @@ const NOT_CONNECTED = 'No keyboard is connected in Keeb Studio. Ask the user to 
 const LOCKED = 'The keyboard is locked. Ask the user to unlock ZMK Studio on the keyboard (press its unlock key), then try again.';
 const READING = 'The keyboard is unlocked, but Keeb Studio has not read its keymap yet. Try again in a few seconds; if this goes on, ask the user to look at Keeb Studio (connecting the keyboard again reads it again).';
 const DEMO = 'This is Keeb Studio\'s sample keyboard: it cannot be changed. Ask the user to connect a real keyboard.';
-const SAVED_BY_USER = 'It is tried on the keyboard now and not saved: the user saves it with 「キーボードに保存」, or takes every unsaved change back with 破棄 (Discard, in the save button\'s menu).';
+const NOT_SAVED = 'the user saves it with 「キーボードに保存」, or takes every unsaved change back with 破棄 (Discard, in the save button\'s menu).';
+const SAVED_BY_USER = `It is tried on the keyboard now and not saved: ${NOT_SAVED}`;
+/**
+ * Settings whose firmware modules save every write at once: Keeb Studio keeps a change to them on its screen and
+ * writes it when the user saves, so until then the keyboard still works the old way.
+ */
+const KEPT = ['encoders', 'sockets', 'connection', 'device.power', 'device.pro'];
+const KEPT_HELP = `${KEPT.join(', ')} are kept on Keeb Studio's screen and start working on the keyboard only when the user saves; everything else is tried on the keyboard at once.`;
+/** What was asked cannot be done as given (not a failure of the keyboard): thrown before anything is written. */
+class Refused extends Error {}
 const json = (v: unknown) => textResult(JSON.stringify(v));
 const fail = (text: string) => textResult(text, true);
 const connected = (c: ToolContext) => !!c.snapshot && (c.state === 'ready' || c.state === 'locked');
@@ -97,7 +108,7 @@ const LAYER = {type: 'integer', minimum: 0, description: 'The layer\'s index (li
  */
 async function unlockCheck(s: Sources, layers: RawLayer[]): Promise<string | null> {
   const combos = s.combo ? await readCombos(s.combo, (await readComboSettings(s.combo)).maxCombo).catch(() => undefined) : undefined;
-  const tapDances = s.tapdance ? (await readTapDances(s.tapdance).catch(() => undefined))?.list : undefined;
+  const tapDances = s.tapdance ? await shownTapDances(s).catch(() => undefined) : undefined;
   const r = unlockReach(layers, s.behaviors, {combos, tapDances});
   if (!r || r.state === 'reachable') return null;
   return `WARNING: after this change no key can press Studio Unlock${r.state === 'unreachable' ? ` (it is on layer "${r.layer}", but no layer key leads there from the base layer)` : ''}. If the user saves it, the keyboard cannot be unlocked next time, and only a firmware that resets the settings brings it back. Put a Studio Unlock key back (or a way to its layer) unless the user really wants this, and tell the user.`;
@@ -109,7 +120,7 @@ async function unlockCheck(s: Sources, layers: RawLayer[]): Promise<string | nul
  */
 async function checkSettings(b: Backup, given: Args, s: Sources, c: ToolContext): Promise<{errors: string[]; warnings: string[]}> {
   const errors: string[] = [], warnings: string[] = [], zmk = into(s.behaviors), keyCount = c.snapshot!.keys.length;
-  const bytes = (v: string) => new TextEncoder().encode(v).length;
+  const bytes = nameBytes;
   /** A whole number from min to max, or an error naming it. `also`: other values allowed (-1 for off…). */
   const int = (what: string, v: unknown, min: number, max: number, also: number[] = []) => {
     if (v === undefined) return;
@@ -129,7 +140,7 @@ async function checkSettings(b: Backup, given: Args, s: Sources, c: ToolContext)
   const used = [b.combos?.map(x => x.binding), b.tapdances?.flatMap(d => (Array.isArray(d.taps) ? d.taps : [])), b.encoders?.flatMap(e => (e.layers ?? []).flatMap(l => [l.cw, l.ccw])),
     b.macros?.flatMap(m => (Array.isArray(m.steps) ? m.steps : []).map(x => ('binding' in x ? x.binding as Portable : null)))].flat(2).flatMap(x => (x?.macro !== undefined ? [x.macro] : []));
   if (used.length) {
-    const have = new Set([...(s.macro ? (await readMacros(s.macro)).macros.map(m => m.name) : []), ...(b.macros ?? []).map(m => m.name)]);
+    const have = new Set([...(await shownMacros(s)).map(m => m.name), ...(b.macros ?? []).map(m => m.name)]);
     for (const name of new Set(used)) if (!have.has(name)) errors.push(`No macro named "${name}" (list_behaviors lists them; apply_settings makes one with macros).`);
   }
   if (b.combos) {
@@ -142,7 +153,7 @@ async function checkSettings(b: Backup, given: Args, s: Sources, c: ToolContext)
       int(`combos[${i}].timeoutMs`, c.timeoutMs, 0, 2000); int(`combos[${i}].requirePriorIdleMs`, c.requirePriorIdleMs, 0, 2000);
       int(`combos[${i}].slowRelease`, c.slowRelease, 0, 2); int(`combos[${i}].layerMask`, c.layerMask, 0, 0xffffffff);
       only(`combos[${i}]`, c, ['name', 'keys', 'binding', 'layerMask', 'enabled', 'timeoutMs', 'requirePriorIdleMs', 'slowRelease']); bool(`combos[${i}].enabled`, c.enabled);
-      if (typeof c.name !== 'string' || c.name.length > 32 || bytes(c.name) > 63) errors.push(`combos[${i}].name: up to 32 characters (and 63 bytes: a Japanese character is 3).`);
+      if (typeof c.name !== 'string' || c.name.length > COMBO_NAME_MAX_CHARS || bytes(c.name) > COMBO_NAME_MAX_BYTES) errors.push(`combos[${i}].name: up to ${COMBO_NAME_MAX_CHARS} characters (and ${COMBO_NAME_MAX_BYTES} bytes: a Japanese character is 3).`);
       if (new Set(c.keys).size !== c.keys.length) errors.push(`combos[${i}]: the same key twice.`);
       if (c.keys.length > 4) errors.push(`combos[${i}]: at most 4 keys pressed together.`);
       if (c.keys.some(k => !(Number.isInteger(k) && k >= 0 && k < keyCount))) errors.push(`combos[${i}]: key positions are 0 to ${keyCount - 1}.`);
@@ -163,6 +174,8 @@ async function checkSettings(b: Backup, given: Args, s: Sources, c: ToolContext)
         if (!Array.isArray(m.steps) || !m.steps.every(stepOk)) { errors.push(`macro "${m.name}": each step is {"kind":"tap"|"down"|"up","binding":…}, {"kind":"delay","ms":…} (0 to 10000) or {"kind":"text","text":"…"}.`); continue; }
         const steps = m.steps.map(x => ('binding' in x ? {...x, binding: zmk(x.binding as Portable) ?? {behaviorId: 0, param1: 0, param2: 0}} : x)) as MacroStep[];
         if (macroBytes(steps) > limits.maxBytes) errors.push(`macro "${m.name}": too long (${macroBytes(steps)} of ${limits.maxBytes} bytes): use fewer steps.`);
+        // (The keyboard would refuse it as "pool full", which sends one looking at the other macros.)
+        if (macroActions(steps) > MACRO_MAX_ACTIONS) errors.push(`macro "${m.name}": a macro runs up to ${MACRO_MAX_ACTIONS} actions — a step is one, a text step one for each character — and this one has ${macroActions(steps)}: shorten it, or split it into two macros (a key runs one macro).`);
         const held = heldAtEnd(steps).length;
         if (held) warnings.push(`macro "${m.name}" ends with ${held} key(s) still held (a down with no up): they stay pressed until another macro releases them. Add the up steps unless that is meant.`);
       }
@@ -251,9 +264,13 @@ async function checkSettings(b: Backup, given: Args, s: Sources, c: ToolContext)
     }
     for (const o of n.osLayers ?? []) if (!(cur.osLayers ?? []).some(x => x.os === o.os)) errors.push(`connection.osLayers: this firmware has no layer setting for os ${o.os}.`);
     for (const o of n.overrides ?? []) if (!(cur.overrides ?? []).some(x => x.profile === o.profile)) errors.push(`connection.overrides: no Bluetooth profile ${o.profile}.`);
-    // The firmware keeps 31 bytes (zmk-module-ble-management); written on 「キーボードに保存」, so a longer one would fail there.
-    for (const x of n.names ?? []) if (typeof x.name !== 'string' || !x.name || bytes(x.name) > 31) errors.push('connection.names: a name of 1 to 31 bytes (UTF-8; a Japanese character is 3).');
-    for (const x of n.names ?? []) if (!(cur.names ?? []).some(y => y.profile === x.profile)) warnings.push(`connection.names: profile ${x.profile} is named only if a device is registered on it (the user pairs devices).`);
+    // Written on 「キーボードに保存」, so a longer one would fail there.
+    for (const x of n.names ?? []) if (typeof x.name !== 'string' || !x.name || bytes(x.name) > PROFILE_NAME_MAX_BYTES) errors.push(`connection.names: a name of 1 to ${PROFILE_NAME_MAX_BYTES} bytes (UTF-8; a Japanese character is 3).`);
+    // Only a profile with a device registered has a name: the others would be skipped without a word.
+    if (n.names?.length && has('connection.names', s.ble)) {
+      const registered = (await readProfiles(s.ble!)).profiles.filter(p => !p.open).map(p => p.index);
+      for (const x of n.names) if (!registered.includes(x.profile)) errors.push(`connection.names: profile ${x.profile} has no device registered, so there is no name to set (${registered.length ? `registered: profile ${registered.join(', ')}` : 'none is registered'}; the user pairs devices).`);
+    }
     if (n.priority !== undefined) has('connection.priority', cur.priority !== undefined);
     if (n.radio) has('connection.radio', cur.radio);
     for (const e of n.endpoints ?? []) int('connection.endpoints: layer (an index)', e.layer, 0, lastLayer, [-1, -2]);
@@ -317,46 +334,47 @@ async function checkSettings(b: Backup, given: Args, s: Sources, c: ToolContext)
  */
 async function fillIn(parts: Args, s: Sources) {
   for (const k of ['combos', 'macros', 'tapdances', 'holdTaps', 'pointer', 'encoders', 'ballRatio', 'sockets']) {
-    if (parts[k] !== undefined && !(Array.isArray(parts[k]) && (parts[k] as unknown[]).every(x => x && typeof x === 'object'))) throw Error(`${k}: a list of entries, as get_settings gives it.`);
+    if (parts[k] !== undefined && !(Array.isArray(parts[k]) && (parts[k] as unknown[]).every(x => x && typeof x === 'object'))) throw new Refused(`${k}: a list of entries, as get_settings gives it.`);
   }
-  for (const k of ['timing', 'connection', 'device']) if (parts[k] !== undefined && (!parts[k] || typeof parts[k] !== 'object' || Array.isArray(parts[k]))) throw Error(`${k}: an object, as get_settings gives it.`);
-  for (const m of (parts.macros ?? []) as {name?: string; steps?: unknown}[]) if (!Array.isArray(m.steps) || m.steps.some(x => !x || typeof x !== 'object')) throw Error(`macro "${m.name}": steps is a list of steps (see get_settings' notes).`);
-  for (const d of (parts.tapdances ?? []) as {name?: string; taps?: unknown}[]) if (!Array.isArray(d.taps)) throw Error(`tap dance "${d.name}": taps is a list of up to 3 (1, 2 and 3 taps).`);
+  for (const k of ['timing', 'connection', 'device']) if (parts[k] !== undefined && (!parts[k] || typeof parts[k] !== 'object' || Array.isArray(parts[k]))) throw new Refused(`${k}: an object, as get_settings gives it.`);
+  for (const m of (parts.macros ?? []) as {name?: string; steps?: unknown}[]) if (!Array.isArray(m.steps) || m.steps.some(x => !x || typeof x !== 'object')) throw new Refused(`macro "${m.name}": steps is a list of steps (see get_settings' notes).`);
+  for (const d of (parts.tapdances ?? []) as {name?: string; taps?: unknown}[]) if (!Array.isArray(d.taps)) throw new Refused(`tap dance "${d.name}": taps is a list of up to 3 (1, 2 and 3 taps).`);
   // An encoder given for its clicks alone has no turns to change.
   if (parts.encoders) parts.encoders = (parts.encoders as {layers?: unknown}[]).map(e => {
-    if (e.layers !== undefined && !(Array.isArray(e.layers) && e.layers.every(l => l && typeof l === 'object'))) throw Error('encoders: layers is a list of {layer, cw, ccw}.');
+    if (e.layers !== undefined && !(Array.isArray(e.layers) && e.layers.every(l => l && typeof l === 'object'))) throw new Refused('encoders: layers is a list of {layer, cw, ccw}.');
     return {...e, layers: e.layers ?? []};
   });
   const connection = parts.connection as Record<string, unknown> | undefined;
   if (connection) {
-    for (const k of ['endpoints', 'osLayers', 'overrides', 'names']) if (connection[k] !== undefined && !Array.isArray(connection[k])) throw Error(`connection.${k}: a list.`);
+    for (const k of ['endpoints', 'osLayers', 'overrides', 'names']) if (connection[k] !== undefined && !Array.isArray(connection[k])) throw new Refused(`connection.${k}: a list.`);
     // The restore finds a connection by usb: true / false and its profile.
     parts.connection = {...connection, endpoints: ((connection.endpoints ?? []) as {usb?: boolean; profile?: number}[]).map(e => ({...e, usb: !!e.usb, profile: e.usb ? 0 : e.profile}))};
   }
   if (Array.isArray(parts.holdTaps)) {
-    if (!s.holdTap) throw Error('holdTaps: this firmware cannot change hold-tap timing.');
+    if (!s.holdTap) throw new Refused('holdTaps: this firmware cannot change hold-tap timing.');
     const now = (await readHoldTaps(s.holdTap)).list;
     parts.holdTaps = (parts.holdTaps as {name: string; params?: object}[]).map(h => {
       const cur = now.find(x => x.name === h?.name);
-      if (!cur) throw Error(`No hold-tap named "${h?.name}": the keyboard has ${now.map(x => x.name).join(', ')}.`);
-      if (h.params !== undefined && (!h.params || typeof h.params !== 'object' || Array.isArray(h.params))) throw Error(`holdTaps "${cur.name}": params is an object of the settings to change.`);
+      if (!cur) throw new Refused(`No hold-tap named "${h?.name}": the keyboard has ${now.map(x => x.name).join(', ')}.`);
+      if (h.params !== undefined && (!h.params || typeof h.params !== 'object' || Array.isArray(h.params))) throw new Refused(`holdTaps "${cur.name}": params is an object of the settings to change.`);
       return {name: cur.name, params: {...cur.current, ...(h.params ?? {})}};
     });
   }
   if (Array.isArray(parts.pointer)) {
-    if (!s.pointer) throw Error('pointer: this firmware has no pointer settings.');
+    if (!s.pointer) throw new Refused('pointer: this firmware has no pointer settings.');
     const now = await listProcessors(s.pointer);
     parts.pointer = (parts.pointer as {name: string}[]).map(p => {
       const cur = now.find(x => x.name === p?.name);
-      if (!cur) throw Error(`No pointer named "${p?.name}": the keyboard has ${now.map(x => x.name).join(', ')}.`);
+      if (!cur) throw new Refused(`No pointer named "${p?.name}": the keyboard has ${now.map(x => x.name).join(', ')}.`);
       const {id: _id, ...rest} = cur;
       return {...rest, ...p};
     });
   }
   const device = parts.device as {power?: object} | undefined;
   if (device?.power) {
-    if (!s.activity) throw Error('device.power: this firmware has no power saving settings.');
-    parts.device = {...device, power: {...(await readActivity(s.activity)), ...device.power}};
+    if (!s.activity) throw new Refused('device.power: this firmware has no power saving settings.');
+    // The time not given stays as 本体 shows it (also one changed there and not saved yet).
+    parts.device = {...device, power: {...(await shownPower(s)), ...device.power}};
   }
 }
 
@@ -370,9 +388,9 @@ const macroText = (b: any, f: (step: any, macro: string) => any) =>
   (Array.isArray(b.macros) ? {...b, macros: b.macros.map((m: {name: string; steps: {kind?: string}[]}) => (Array.isArray(m?.steps) ? {...m, steps: m.steps.map(x => (x?.kind === 'text' ? f(x, m.name) : x))} : m))} : b);
 const textShown = (x: {keys: number[]}) => ({kind: 'text', text: unpackText(x.keys)});
 const textPacked = (x: {text?: unknown}, macro: string) => {
-  if (typeof x.text !== 'string') throw Error(`macro "${macro}": a text step is {"kind":"text","text":"…"}.`);
+  if (typeof x.text !== 'string') throw new Refused(`macro "${macro}": a text step is {"kind":"text","text":"…"}.`);
   const {keys, rejected} = packText(x.text);
-  if (rejected.length) throw Error(`macro "${macro}": a text step can type only US-layout ASCII (letters, digits, symbols, space, \\n, \\t), not ${[...new Set(rejected)].join(' ')}. Use tap steps with bindings for other keys.`);
+  if (rejected.length) throw new Refused(`macro "${macro}": a text step can type only US-layout ASCII (letters, digits, symbols, space, \\n, \\t), not ${[...new Set(rejected)].join(' ')}. Use tap steps with bindings for other keys.`);
   return {kind: 'text', keys};
 };
 
@@ -388,7 +406,7 @@ const CONNECTION_HELP = 'endpoints are the connections — {usb: true} for USB, 
 /** What each part of the settings means (given with get_settings, so it is read when it is needed). */
 const NOTES: Record<string, string> = {
   combos: 'keys: the positions pressed together (2 to 4). layerMask: bit i is the layer with id i; 0 is every layer. timeoutMs: 0 uses timing.comboMs, else up to 2000. requirePriorIdleMs: 0 is off. slowRelease: 0 as the firmware is set, 1 on (ends when every key is released), 2 off. name is optional (up to 32 characters and 63 bytes; a Japanese character is 3 bytes). Only combos that are on are listed; enabled: false turns one off, which is the same as leaving it out. apply_settings replaces the whole list.',
-  macros: 'steps run in order when the key is pressed: {"kind":"tap"|"down"|"up","binding":…}, {"kind":"delay","ms":…} (up to 10000), {"kind":"text","text":"…"} (typed as US-layout keys). A down without a later up of the same binding stays held. Written by name; a macro cannot be removed here.',
+  macros: 'steps run in order when the key is pressed: {"kind":"tap"|"down"|"up","binding":…}, {"kind":"delay","ms":…} (up to 10000), {"kind":"text","text":"…"} (typed as US-layout keys). A macro runs up to 64 actions: a step is one, a text step one for each character — a longer text takes two macros. A down without a later up of the same binding stays held. Written by name; a macro cannot be removed here.',
   tapdances: 'taps: what 1, 2 and 3 taps do (null: nothing). Written by name: a tap given as null is cleared, and a shorter list leaves the later taps as they are. A tap dance cannot be removed here. A key runs one as raw, {"type":"raw","zmk":"&<alias> <index>"} (list_behaviors gives the alias and each index).',
   timing: 'comboMs: how close together keys count as a combo (10 to 200). tapMs: the time between taps of a tap dance (50 to 600).',
   holdTaps: 'One per hold-tap behavior, for every key that uses it (mod_tap is &mt, layer_tap is &lt); a hold-tap not listed here cannot be changed. tappingTermMs: held this long is a hold. flavor: 0 hold-preferred, 1 balanced, 2 tap-preferred, 3 tap-unless-interrupted. quickTapMs and requirePriorIdleMs: -1 or 0 is off. apply_settings takes only the params to change. hold-trigger-key-positions cannot be changed.',
@@ -405,13 +423,14 @@ const NOTES: Record<string, string> = {
 /** Why a layer name cannot be used, or null. */
 const badLayerName = (c: ToolContext, name: string) => {
   const max = c.edit?.maxLayerName ?? 0;
-  return max && name.length > max ? `A layer name has at most ${max} characters.` : null;
+  return max && nameBytes(name) > max ? `A layer name has at most ${max} bytes (UTF-8; a Japanese character is 3).` : null;
 };
 
 /** Bindings both ways, between this keyboard's behavior ids and KeyboardHub (macros and tap dances by name). */
 export async function converter(s: Sources) {
-  const macros = s.macro ? (await readMacros(s.macro)).macros : [];
-  const taps = new Map(s.tapdance ? (await readTapDances(s.tapdance)).list.map(x => [x.index, x.name] as const) : []);
+  // As コンボ・マクロ lists them: one removed there goes with 「キーボードに保存」, so it is not one to run.
+  const macros = await shownMacros(s);
+  const taps = new Map((await shownTapDances(s)).map(x => [x.index, x.name] as const));
   const names = new Map(macros.map(m => [m.slot, m.name] as const));
   const byKey = new Map(s.behaviors.map(b => [b.alias || b.name, b]));
   const portable = out(s.behaviors), back = into(s.behaviors, new Map(macros.map(m => [m.name, m.slot] as const)));
@@ -420,16 +439,16 @@ export async function converter(s: Sources) {
   /** KeyboardHub → a portable binding, or an error saying what this firmware lacks. */
   const fromAi = (x: unknown): Portable => {
     const bad = bindingProblem(x, ids);
-    if (bad) throw Error(`Not a binding: ${JSON.stringify(x)} — ${bad}.`);
+    if (bad) throw new Refused(`Not a binding: ${JSON.stringify(x)} — ${bad}.`);
     const p = fromKhExact(x as KhExact, s.behaviors);
-    if (!p) throw Error(`This firmware has no behavior for ${JSON.stringify(x)} (see list_behaviors).`);
+    if (!p) throw new Refused(`This firmware has no behavior for ${JSON.stringify(x)} (see list_behaviors).`);
     return p;
   };
   return {
     kh, toKh: (b: ZmkBinding) => kh(portable(b)), portable: fromAi,
     zmk: (x: unknown): ZmkBinding => {
       const p = fromAi(x), b = back(p);
-      if (!b) throw Error(p.macro !== undefined ? `No macro named "${p.macro}".` : `This firmware has no behavior for ${JSON.stringify(x)}.`);
+      if (!b) throw new Refused(p.macro !== undefined ? `No macro named "${p.macro}".` : `This firmware has no behavior for ${JSON.stringify(x)}.`);
       return b;
     },
   };
@@ -546,8 +565,8 @@ const TOOLS: Tool[] = [
       const s = c.sources!;
       const params = (b: typeof s.behaviors[number], n: 'param1' | 'param2') => [...new Set(b.metadata.flatMap(m => m[n].map(p => p.name)).filter(Boolean))];
       const named = namedBehaviors(s.behaviors);
-      const macros = s.macro ? (await readMacros(s.macro)).macros.map(m => m.name) : [];
-      const tapdances = s.tapdance ? (await readTapDances(s.tapdance)).list.map(x => ({index: x.index, name: x.name})) : [];
+      const macros = (await shownMacros(s)).map(m => m.name);
+      const tapdances = (await shownTapDances(s)).map(x => ({index: x.index, name: x.name}));
       return json({
         howToWrite: BINDINGS_HELP,
         behaviors: s.behaviors.map(b => ({alias: b.alias, name: b.name, type: typeOf(b) ?? (runtimeEntryKind(b) === 'rmacro' ? 'macro' : 'raw'), ...(named.has(b.alias || b.name) ? {behavior: b.alias || b.name} : {}), param1: params(b, 'param1'), param2: params(b, 'param2')})),
@@ -559,12 +578,17 @@ const TOOLS: Tool[] = [
   {
     name: 'get_settings',
     title: 'Settings',
-    description: 'The keyboard\'s other settings, in the form apply_settings takes: combos, macros, tapdances, timing (combo and tap dance time; holdTaps: each hold-tap\'s timing), modules (pointer: the trackball; encoders; ballRatio; sockets: the module in each socket), connection (per connection: the layer it starts on, the OS, layout shift; BLE names; USB or BLE first; radio — e.g. a layer for the Mac and another for the iPad) and device (power saving, LED, LisM Pro\'s settings). notes: what the fields of each part mean, their units and limits — read them before changing a part, as numbering differs between parts (layers by id or by index). Bindings are KeyboardHub bindings. Ask only for the parts needed: it is shorter. Needs the keyboard unlocked.',
+    description: 'The keyboard\'s other settings, in the form apply_settings takes: combos, macros, tapdances, timing (combo and tap dance time; holdTaps: each hold-tap\'s timing), modules (pointer: the trackball; encoders; ballRatio; sockets: the module in each socket), connection (per connection: the layer it starts on, the OS, layout shift; BLE names; USB or BLE first; radio — e.g. a layer for the Mac and another for the iPad) and device (power saving, LED, LisM Pro\'s settings). notes: what the fields of each part mean, their units and limits — read them before changing a part, as numbering differs between parts (layers by id or by index). Bindings are KeyboardHub bindings. Ask only for the parts needed: it is shorter. It gives what Keeb Studio\'s screens show: changes not saved yet are in it (get_changes lists them), also those kept on the screen until the user saves. Needs the keyboard unlocked.',
     inputSchema: {type: 'object', properties: {parts: {type: 'array', items: {type: 'string', enum: [...SETTINGS]}, description: 'Which settings (all when left out).'}}, additionalProperties: false},
     annotations: READ,
     async run(c, a) {
       const why = blocked(c); if (why) return fail(why);
-      const s = c.sources!, want: Setting[] = Array.isArray(a.parts) && a.parts.length ? SETTINGS.filter(p => (a.parts as string[]).includes(p)) : [...SETTINGS];
+      // A name that is not a part is told, not left out: the answer would read as if the keyboard had no such setting.
+      const asked = a.parts ?? [], parts = `combos, macros, tapdances, timing (with holdTaps), modules (pointer, encoders, ballRatio, sockets), connection, device (power, led, pro)`;
+      if (!Array.isArray(asked)) return fail(`parts: a list of names, not ${JSON.stringify(asked)}. The parts are ${parts}.`);
+      const unknown = asked.filter(p => !(SETTINGS as readonly unknown[]).includes(p));
+      if (unknown.length) return fail(`parts: ${unknown.map(p => JSON.stringify(p)).join(', ')} ${unknown.length > 1 ? 'are' : 'is'} not a part. The parts are ${parts}.`);
+      const s = c.sources!, want: Setting[] = asked.length ? SETTINGS.filter(p => asked.includes(p)) : [...SETTINGS];
       const [b, cv] = await Promise.all([collect(s, new Set(want.map(p => PART[p]))), converter(s)]);
       // An encoder has a row for every layer the firmware has room for: only this keymap's are shown.
       if (b.encoders) b.encoders = b.encoders.map(e => ({...e, layers: e.layers.filter(l => s.layers.some(x => x.id === l.layer))}));
@@ -605,11 +629,11 @@ const TOOLS: Tool[] = [
       if (!Array.isArray(keys) || !keys.length) return fail('keys: give at least one key.');
       const s = c.sources!, cv = await converter(s);
       const writes = keys.map((k, i) => {
-        if (!k || typeof k !== 'object') throw Error(`keys[${i}]: each key is {"layer":…,"position":…,"binding":…}.`);
+        if (!k || typeof k !== 'object') throw new Refused(`keys[${i}]: each key is {"layer":…,"position":…,"binding":…}.`);
         const l = s.layers[indexOf(k.layer)], position = indexOf(k.position);
-        if (!l) throw Error(noLayer(k.layer, s.layers.length));
+        if (!l) throw new Refused(noLayer(k.layer, s.layers.length));
         // A position that is not a whole number (null, 1.5) would be written as another key.
-        if (!(position >= 0 && position < l.bindings.length)) throw Error(`No key ${JSON.stringify(k.position)}: positions are whole numbers 0 to ${l.bindings.length - 1} (get_key_positions).`);
+        if (!(position >= 0 && position < l.bindings.length)) throw new Refused(`No key ${JSON.stringify(k.position)}: positions are whole numbers 0 to ${l.bindings.length - 1} (get_key_positions).`);
         return {layerId: l.id, position, binding: cv.zmk(k.binding)};
       });
       // The keys are written one by one: when one fails, those before it are already set.
@@ -623,18 +647,23 @@ const TOOLS: Tool[] = [
   {
     name: 'add_layer',
     title: 'Add a layer',
-    description: `Adds a layer at the end, with a name if given, and answers its index and id. Its keys start transparent. ${SAVED_BY_USER}`,
+    description: `Adds a layer at the end, with a name if given, and answers its index and id. The keyboard puts in its lowest unused layer as it is in its memory: usually an empty one (every key transparent), but a layer that was removed before comes back with the keys and the name it had. The answer then says how many of its keys are set (keysSet): read them with get_keymap and set every key the layer should have. ${SAVED_BY_USER}`,
     inputSchema: {type: 'object', properties: {name: {type: 'string'}}, additionalProperties: false},
     annotations: {...WRITE, idempotentHint: false},
     async run(c, a) {
       const why = blocked(c, true); if (why) return fail(why);
       const bad = typeof a.name === 'string' && badLayerName(c, a.name); if (bad) return fail(bad);
       const made = await c.edit!.apply.addLayer?.();
-      if (!made) return fail('No layer was added: the keyboard has no room for another layer.');
-      const want = typeof a.name === 'string' && a.name ? a.name : made.name;
+      // (Null when it has no room — and when it did not answer.)
+      if (!made) return fail('The keyboard did not add a layer (Keeb Studio shows why): it may have no room for another one. list_layers shows the layers it has now.');
+      const want = typeof a.name === 'string' && a.name.trim() ? a.name : made.name;
       const named = want === made.name || !!(await c.edit!.apply.renameLayer(made.id, want));
+      // (A key with a behavior this app does not know counts as set.)
+      const set = made.bindings.filter(b => { const x = c.sources!.behaviors.find(y => y.id === b.behaviorId); return !x || typeOf(x) !== 'trans'; }).length;
       c.edit!.notify();
-      return json({index: c.sources!.layers.length, id: made.id, name: named ? want : made.name, note: SAVED_BY_USER + (named ? '' : ' The keyboard did not take the name (Keeb Studio shows why): the layer has its own.')});
+      return json({index: c.sources!.layers.length, id: made.id, name: named ? want : made.name, ...(set ? {keysSet: set} : {}),
+        note: SAVED_BY_USER + (set ? ` This layer was used before and came back as it was: ${set} of its keys are not transparent. Read it (get_keymap) and set every key it should have.` : '')
+          + (named ? '' : ' The keyboard did not take the name (Keeb Studio shows why): the layer has its own.')});
     },
   },
   {
@@ -683,6 +712,8 @@ const TOOLS: Tool[] = [
       const l = c.sources!.layers[indexOf(a.layer)], name = a.name;
       if (!l) return fail(noLayer(a.layer, c.sources!.layers.length));
       if (typeof name !== 'string') return fail(`name: a text, not ${JSON.stringify(name)}.`);
+      // (The keyboard would answer an empty name as done, and keep the one it has.)
+      if (!name.trim()) return fail('name: a layer\'s name cannot be empty — the keyboard does not take one away. Give the name it should have.');
       const bad = badLayerName(c, name); if (bad) return fail(bad);
       if (!(await c.edit!.apply.renameLayer(l.id, name))) return fail('The keyboard did not rename the layer (Keeb Studio shows why).');
       c.edit!.notify();
@@ -697,7 +728,7 @@ const TOOLS: Tool[] = [
       + 'macros and tapdances are written by name (made when new; others stay; removing one is left to the user, see get_keyboard\'s cannot). '
       + 'timing, holdTaps (by name), pointer (by name), encoders, ballRatio, sockets, connection and device change what they give; an entry may give only the fields to change. '
       + 'Values are checked as the screens check them: when one is refused, nothing is changed. '
-      + `Parts not given stay as they are. ${SAVED_BY_USER} Needs the keyboard unlocked.`,
+      + `Parts not given stay as they are. Nothing is saved: ${NOT_SAVED} ${KEPT_HELP} Needs the keyboard unlocked.`,
     inputSchema: {type: 'object', additionalProperties: false, properties: Object.fromEntries(ALL_FIELDS.map(f => [f, {}]))},
     annotations: {...WRITE, idempotentHint: false},
     async run(c, a) {
@@ -712,7 +743,7 @@ const TOOLS: Tool[] = [
       const asGiven: Args = macroText(Object.fromEntries(given.map(f => [f, a[f]])), textPacked), parts: Args = {...asGiven};
       await fillIn(parts, s);
       if (Array.isArray(parts.combos)) parts.combos = (parts.combos as Args[]).map(x => {
-        if (!Array.isArray(x?.keys) || x.keys.length < 2 || !x.binding) throw Error('Each combo needs keys (2 or more positions) and binding.');
+        if (!Array.isArray(x?.keys) || x.keys.length < 2 || !x.binding) throw new Refused('Each combo needs keys (2 or more positions) and binding.');
         return {name: '', layerMask: 0, enabled: true, timeoutMs: 0, requirePriorIdleMs: 0, slowRelease: 0, ...x};
       });
       const b: Backup = {format: FORMAT, version: 1, createdAt: new Date().toISOString(), keyboard: {deviceName: s.deviceName}, ...mapBindings(parts, cv.portable, turnRead(cv.portable))};
@@ -725,7 +756,14 @@ const TOOLS: Tool[] = [
       const unlock = parts.combos || parts.tapdances ? await unlockCheck(s, s.layers) : null;
       const w = [...checked.warnings, ...(unlock ? [unlock] : [])].join('\n');
       c.edit!.notify();
-      return textResult(`Applied ${given.join(', ')}. ${SAVED_BY_USER}${w ? `\n${w}` : ''}`);
+      // What the keyboard does not do yet is said: the AI would tell the user to try a change that is not there.
+      const device = (parts.device ?? {}) as Record<string, unknown>;
+      // (device: its power and pro are kept, its led is tried at once.)
+      const kept = given.flatMap(f => (f === 'device' ? ['power', 'pro'].filter(k => device[k] !== undefined).map(k => `device.${k}`) : KEPT.includes(f) ? [f] : []));
+      const tried = given.some(f => (f === 'device' ? device.led !== undefined : !KEPT.includes(f)));
+      const how = !kept.length ? 'It is tried on the keyboard now and not saved'
+        : `${kept.join(', ')} ${kept.length > 1 ? 'are' : 'is'} kept on Keeb Studio's screen and start${kept.length > 1 ? '' : 's'} working on the keyboard only when the user saves${tried ? '; the rest is tried on the keyboard now' : ''}. Nothing is saved`;
+      return textResult(`Applied ${given.join(', ')}. ${how}: ${NOT_SAVED}${w ? `\n${w}` : ''}`);
     },
   },
   {
@@ -798,11 +836,18 @@ export const toolList = (): ToolInfo[] => TOOLS.map(({run: _run, ...info}) => in
 async function runNow(tool: Tool, args: Args, ctx: ToolContext): Promise<ToolResult> {
   const call = ctx.sources ? forCall(ctx.sources) : null;
   try { return await tool.run(call ? {...ctx, sources: call.sources} : ctx, args ?? {}); }
-  catch (e) { return textResult(`Failed: ${e instanceof Error ? e.message : String(e)}${call?.at() ? ` (the last request to the keyboard: ${call.at()})` : ''}`, true); }
+  catch (e) {
+    if (e instanceof Refused) return textResult(`Nothing was changed: ${e.message}`, true);
+    // (破棄 tries every part even when one fails: the AI is told what that leaves, so it does not report all or nothing.)
+    const left = tool.name === 'discard_changes' ? '\nThe other unsaved changes were taken back. get_changes lists what is still not saved; discard_changes again finishes it.' : '';
+    return textResult(`Failed: ${e instanceof Error ? e.message : String(e)}${call?.at() ? ` (the last request to the keyboard: ${call.at()})` : ''}${left}`, true);
+  }
 }
 
 /** Answered from what the screen holds, with no request to the keyboard: these do not wait their turn. */
 const AT_ONCE = ['get_keyboard', 'list_layers', 'get_key_positions'];
+/** What a client sends on its own with a tool that takes no arguments (Cursor: "random_string"): not an argument of the call. */
+const FILLER = ['random_string'];
 /** The relay stops waiting for an answer after 30 s and tells the AI so (mcp/core/page-link): a call still waiting its turn by then is not run afterwards. */
 const WAIT_MS = 25_000;
 /** A call that has not ended after this long no longer holds the others back. */
@@ -823,6 +868,15 @@ const ended = (p: Promise<unknown>, ms: number) => new Promise<void>(resolve => 
 export function runTool(name: string, args: Args, ctx: ToolContext | (() => ToolContext)): Promise<ToolResult> {
   const tool = TOOLS.find(t => t.name === name);
   if (!tool) return Promise.resolve(textResult(`No such tool: ${name}`, true));
+  // An argument the tool does not take is told, not skipped: the call would look done with part of it left out
+  // (discard_changes with "only the combos" would take back everything). null is how some clients leave a field out.
+  // (apply_settings names its parts itself, and takes the notes get_settings adds.)
+  // Not a tool that takes none and only reads: nothing of its answer could be left out, and a client may give such a
+  // tool an argument of its own (FILLER is one; under another name it would be locked out of get_keyboard).
+  const takes = Object.keys(tool.inputSchema.properties ?? {});
+  const open = name === 'apply_settings' || (!takes.length && tool.annotations?.readOnlyHint === true);
+  const extra = open ? [] : Object.keys(args ?? {}).filter(k => args[k] !== undefined && args[k] !== null && !takes.includes(k) && !FILLER.includes(k));
+  if (extra.length) return Promise.resolve(textResult(`Not run: ${name} does not take ${extra.map(k => JSON.stringify(k)).join(', ')} (${takes.length ? `it takes: ${takes.join(', ')}` : 'it takes no arguments'}).`, true));
   const now = typeof ctx === 'function' ? ctx : () => ctx;
   // `now` may refuse (the connection the call came through is gone): the call is then not run.
   const run = async () => runNow(tool, args, now());
@@ -833,7 +887,7 @@ export function runTool(name: string, args: Args, ctx: ToolContext | (() => Tool
   return new Promise<ToolResult>(resolve => {
     turn = turn.then(() => {
       const result = (async () => {
-        if (Date.now() - asked > WAIT_MS) return textResult('Not run: the calls before this one took too long. This call changed nothing; ask again.', true);
+        if (Date.now() - asked > WAIT_MS) return textResult('Not run: what came before this call took too long (other calls, or the user saving or discarding in Keeb Studio). This call changed nothing; ask again.', true);
         // After another call, the screen first takes in what that one changed (the state is set when it draws).
         if (behind) await new Promise(r => setTimeout(r, 30));
         return run();
@@ -842,4 +896,24 @@ export function runTool(name: string, args: Args, ctx: ToolContext | (() => Tool
       return ended(result, STUCK_MS);
     });
   });
+}
+
+/**
+ * 「キーボードに保存」 and 破棄 take their turn with the AI's calls. Both end by counting everything as saved (or taken
+ * back): a call woven into one left its change on the keyboard listed nowhere and kept nowhere, or had it written
+ * over by the save. `work` starts once the call under way has ended and the screen has drawn what it changed — so it
+ * reads the screen then, not when the button was pressed — and the calls that come meanwhile wait for it, as long as
+ * it takes (the save may ask the user first; the relay tells the AI when a call waited too long).
+ * `settled` (lib/use-runtime): the same for a change the page itself is still sending — pressed right after it (the
+ * click that leaves a number box sends the number and presses the button), the save went without it.
+ */
+export function inTurn<T>(work: () => Promise<T>, settled?: () => Promise<boolean>): Promise<T> {
+  const behind = waiting > 0;
+  waiting++;
+  const result = turn.then(async () => {
+    if ((await settled?.()) || behind) await new Promise(r => setTimeout(r, 30));
+    return work();
+  }).finally(() => { waiting--; });
+  turn = result.then(() => {}, () => {});
+  return result;
 }

@@ -10,7 +10,7 @@ export const BLE_RADIO = 'simplelab__ble_radio';
 export const TX_LEVELS = [8, 4, 0, -4, -8];
 /** The name's limit: CONFIG_BT_DEVICE_NAME_MAX bytes of UTF-8 (a Japanese character takes 3). */
 export const NAME_MAX_BYTES = 16;
-export const nameBytes = (name: string) => new TextEncoder().encode(name).length;
+export {nameBytes} from './name-limits.ts';
 
 /** One link of the central: a host (`profile` its BLE profile index) or the other half. rssi undefined: not read. */
 export interface Link {kind: 'host' | 'half'; rssi?: number; tx: number; profile?: number}

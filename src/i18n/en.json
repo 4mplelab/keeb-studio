@@ -224,7 +224,6 @@
  "{0} バイト": "{0} bytes",
  "＋ マクロを追加（あと {0} 個）": "+ Add a macro ({0} left)",
  "全体の容量：{0} / {1} バイト": "Total storage: {0} / {1} bytes",
- "{0} / {1} バイト": "{0} / {1} bytes",
  "マクロ「{0}」を削除しますか？\nキーボードからすぐ消え、破棄では戻せません。割り当てたキーは何もしなくなります。": "Delete macro \"{0}\"?\nIt is removed from the keyboard at once and Discard can't bring it back. Keys assigned to it will do nothing.",
  "使えない文字：{0}（半角の英数字・記号だけ。US 配列で入力）": "Can't type: {0} (ASCII letters, digits and symbols only, typed with the US layout)",
  "タップダンスの名前（{0} バイトまで）": "Tap dance name (up to {0} bytes)",
@@ -1883,5 +1882,10 @@
  "この URL を知っている人は、このページを開いている間、キーボードの情報を読んだり、設定を変えたりできます。人に見せないでください。": "Anyone who knows this URL can read the keyboard's information and change its settings while this page is open. Do not show it to others.",
  "「設定」で「AI とつなぐ」をオンにしたときだけ、AI が読んだキーボードの情報・キーマップ・設定を、中継を通して AI に渡します。": "Only when \"Connect to AI\" is turned on in Settings, the keyboard information, keymap and settings the AI reads are passed to the AI through a relay.",
  "AI が変更しました": "The AI made a change",
- "まだ保存していません。右上の「キーボードに保存」で保存、そのメニューの「変更を見る」で中身を確かめ、「破棄」で元に戻せます。": "Not saved yet. Save it with \"Save to keyboard\" at the top right; in its menu, \"See changes\" shows what changed and \"Discard\" undoes it."
+ "まだ保存していません。右上の「キーボードに保存」で保存、そのメニューの「変更を見る」で中身を確かめ、「破棄」で元に戻せます。": "Not saved yet. Save it with \"Save to keyboard\" at the top right; in its menu, \"See changes\" shows what changed and \"Discard\" undoes it.",
+ "名前が長すぎます（英数字で {0} 文字、日本語で {1} 文字まで）": "The name is too long (up to {0} letters or digits, or {1} Japanese characters)",
+ "ここに入れられるのは {0} 文字までです（1 つのマクロの動作は、ほかの手順と合わせて {1} 個まで。文字は 1 文字で 1 個）。長い文は、マクロを分けてください": "Up to {0} characters fit here (a macro runs up to {1} actions together with its other steps; a character is one). Split a long text over two macros",
+ "1 つのマクロでできる動作は {0} 個までです（これは {1} 個。文字は 1 文字で 1 個）。手順を減らすか、マクロを分けてください。": "A macro runs up to {0} actions (this one has {1}; a character is one). Use fewer steps, or split it into two macros.",
+ "動作 {0} / {1} 個・{2} / {3} バイト": "{0} / {1} actions · {2} / {3} bytes",
+ "レイヤーの名前は空にできません（キーボードが、空の名前を受け取りません）": "A layer's name can't be empty (the keyboard doesn't take an empty name)"
 }

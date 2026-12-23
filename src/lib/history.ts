@@ -9,14 +9,16 @@ import {useSyncExternalStore} from 'react';
 /** `tag` names what the step writes to ("macro:3"), so the steps can be dropped when that is deleted. */
 export interface Step {undo: () => Promise<unknown>; redo: () => Promise<unknown>; tag?: string}
 
-let done: Step[] = [], undone: Step[] = [], running = false, version = 0;
+let done: Step[] = [], undone: Step[] = [], running = false, version = 0, cleared = 0;
 const listeners = new Set<() => void>();
 const changed = () => { version++; for (const l of listeners) l(); };
 
 export const history = {
   record(step: Step) { if (running) return; done = [...done, step]; undone = []; changed(); },
   /** After saving or on a new connection: what is on the keyboard is the new starting point. */
-  clear() { done = []; undone = []; changed(); },
+  clear() { done = []; undone = []; cleared++; changed(); },
+  /** How often the steps were cleared: a step that waits for its turn asks whether it still counts (lib/use-editor). */
+  get cleared() { return cleared; },
   /** Drop the steps of something deleted from the keyboard (they would write to what is no longer there). */
   forget(tag: string) { done = done.filter(s => s.tag !== tag); undone = undone.filter(s => s.tag !== tag); changed(); },
   async undo() { await move(done, s => s.undo(), s => { done = done.slice(0, -1); undone = [...undone, s]; }); },
@@ -27,7 +29,9 @@ async function move(from: Step[], apply: (s: Step) => Promise<unknown>, after: (
   const step = from.at(-1);
   if (!step || running) return;
   running = true; changed();
-  try { await apply(step); after(step); } finally { running = false; changed(); }
+  // (A step under way when the steps were cleared is not put back: it was one of the keymap before.)
+  const at = cleared;
+  try { await apply(step); if (at === cleared) after(step); } finally { running = false; changed(); }
 }
 
 /** Records the undo of a change from `before` to `after`, made by `apply` (which must not record itself). */

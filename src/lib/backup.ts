@@ -5,7 +5,7 @@ import {
   writeCombo, writeMacroSteps, type Combo, type MacroStep,
 } from './runtime-behaviors.ts';
 import {listProcessors, pointerSetters, type Processor} from './pointer.ts';
-import {readClicks, readRotations, readSensors, writeClicks, writeRotation} from './encoder.ts';
+import {readClicks, readRotations, readSensors, writeClicks, writeRotation, type Rotation} from './encoder.ts';
 import {
   readConnection, readDevice, readHoldTapBackup, restoreConnection, restoreDevice, restoreHoldTaps, sameValues,
   type ConnectionBackup, type DeviceBackup, type HoldTapBackup, type SettingsApply, type SettingsSources,
@@ -58,9 +58,17 @@ export interface Sources extends SettingsSources {
   deviceName: string; definitionId?: string; layers: RawLayer[]; behaviors: ZmkBehavior[];
   combo: SettingsClient | null; macro: SettingsClient | null; tapdance: SettingsClient | null;
   pointer: SettingsClient | null; encoder: SettingsClient | null; sensors: number[]; appearance?: unknown;
-  /** The module saved in each socket (ZeroShift). */
-  sockets?: {slot: string; savedType: string | null}[];
+  /** The module saved in each socket (ZeroShift), and the one picked on the screen and not saved yet. */
+  sockets?: {slot: string; savedType: string | null; picked?: string}[];
+  /** An encoder's turn / detents changed on the screen and not written yet (useModuleSettings): shown over the keyboard's, like `pending`. */
+  turn?: (sensor: number, layer: number, direction: 'cw' | 'ccw') => (ZmkBinding & {tapMs: number}) | undefined;
+  clicks?: (sensor: number) => number | undefined;
 }
+/** A macro (slot) or tap dance (index) removed on コンボ・マクロ: still on the keyboard until 「キーボードに保存」, and not shown. */
+const removed = (s: Pick<Sources, 'pending'>, kind: 'macro' | 'tapdance', id: number) => !!s.pending?.(kind, `delete:${id}`);
+/** The macros / tap dances as コンボ・マクロ lists them (the keyboard's, without the ones removed there). */
+export const shownMacros = async (s: Pick<Sources, 'macro' | 'pending'>) => (s.macro ? (await readMacros(s.macro)).macros.filter(m => !removed(s, 'macro', m.slot)) : []);
+export const shownTapDances = async (s: Pick<Sources, 'tapdance' | 'pending'>) => (s.tapdance ? (await readTapDances(s.tapdance)).list.filter(x => !removed(s, 'tapdance', x.index)) : []);
 
 export async function collect(s: Sources, parts: Set<Part>): Promise<Backup> {
   const o = out(s.behaviors);
@@ -69,10 +77,10 @@ export async function collect(s: Sources, parts: Set<Part>): Promise<Backup> {
   if (parts.has('runtime')) {
     if (s.combo) { const g = await readComboSettings(s.combo); b.combos = (await readCombos(s.combo, g.maxCombo)).map(({index: _i, source: _s, binding, ...c}) => ({...c, binding: o(binding)})); }
     if (s.macro) {
-      const {macros} = await readMacros(s.macro); b.macros = [];
-      for (const m of macros) b.macros.push({name: m.name, steps: (await readMacro(s.macro, m.slot)).steps.map(x => ('binding' in x ? {...x, binding: o(x.binding)} : x)) as never});
+      b.macros = [];
+      for (const m of await shownMacros(s)) b.macros.push({name: m.name, steps: (await readMacro(s.macro, m.slot)).steps.map(x => ('binding' in x ? {...x, binding: o(x.binding)} : x)) as never});
     }
-    if (s.tapdance) b.tapdances = (await readTapDances(s.tapdance)).list.filter(t => !t.broken).map(t => ({name: t.name, taps: t.taps.map(x => (x ? o(x) : null))}));
+    if (s.tapdance) b.tapdances = (await shownTapDances(s)).filter(t => !t.broken).map(t => ({name: t.name, taps: t.taps.map(x => (x ? o(x) : null))}));
   }
   if (parts.has('timing')) {
     b.timing = {comboMs: s.combo ? (await readComboSettings(s.combo)).timeoutMs : undefined, tapMs: s.tapdance ? (await readTapDances(s.tapdance)).limits.intervalMs : undefined};
@@ -84,9 +92,13 @@ export async function collect(s: Sources, parts: Set<Part>): Promise<Backup> {
       // Only the sensors the firmware has: LisM's firmware has one (both halves' encoders), its definition names two slots.
       const has = await readSensors(s.encoder).catch(() => null);
       const clicks = await readClicks(s.encoder).catch(() => new Map<number, number>());
-      b.encoders = []; for (const sensor of s.sensors.filter(x => !has || has.includes(x))) b.encoders.push({sensor, clicks: clicks.get(sensor), layers: (await readRotations(s.encoder, sensor)).map(r => ({layer: r.layer, cw: {...o(r.cw), tapMs: r.cw.tapMs}, ccw: {...o(r.ccw), tapMs: r.ccw.tapMs}}))}); }
-    if (s.paw) { const r = (await s.paw.list().catch(() => [])).flatMap(i => (i.key === 'y_percent' && typeof i.value === 'number' ? [{source: i.source, value: i.value}] : [])); if (r.length) b.ballRatio = r; }
-    if (s.sockets) b.sockets = s.sockets.flatMap(x => (x.savedType ? [{slot: x.slot, type: x.savedType}] : []));
+      // As モジュール shows them: a turn or the detents changed there and not written yet, else the keyboard's.
+      const turn = (sensor: number, r: Rotation, dir: 'cw' | 'ccw') => { const x = s.turn?.(sensor, r.layer, dir) ?? r[dir]; return {...o(x), tapMs: x.tapMs}; };
+      b.encoders = []; for (const sensor of s.sensors.filter(x => !has || has.includes(x))) b.encoders.push({sensor, clicks: clicks.has(sensor) ? s.clicks?.(sensor) ?? clicks.get(sensor) : undefined, layers: (await readRotations(s.encoder, sensor)).map(r => ({layer: r.layer, cw: turn(sensor, r, 'cw'), ccw: turn(sensor, r, 'ccw')}))}); }
+    // The ball's ratio as its slider shows it: the one kept for 「キーボードに保存」, else the keyboard's. (It is tried on
+    // the keyboard at once, so they are the same — unless the try got lost: the save still writes the kept one.)
+    if (s.paw) { const r = (await s.paw.list().catch(() => [])).flatMap(i => (i.key === 'y_percent' && typeof i.value === 'number' ? [{source: i.source, value: (s.pending?.('device', `paw:y_percent:${i.source}`) as number | undefined) ?? i.value}] : [])); if (r.length) b.ballRatio = r; }
+    if (s.sockets) b.sockets = s.sockets.flatMap(x => { const type = x.picked ?? x.savedType; return type ? [{slot: x.slot, type}] : []; });
   }
   if (parts.has('connection')) b.connection = await readConnection(s);
   if (parts.has('device')) b.device = await readDevice(s);
@@ -148,8 +160,10 @@ export interface Apply extends Omit<SettingsApply, 'mark'> {
   pointer?: (requests: Record<string, unknown>[]) => Promise<void>;
   /** An encoder turn, kept until 「キーボードに保存」 (useModuleSettings). */
   turn?: (sensor: number, layer: number, direction: 'cw' | 'ccw', binding: ZmkBinding, tapMs: number) => Promise<void>;
-  /** An encoder's turn sensitivity, kept until 「キーボードに保存」 (useModuleSettings). */
-  clicks?: (sensor: number, value: number) => void;
+  /** An encoder's turn sensitivity, kept until 「キーボードに保存」 (useModuleSettings); `kept`: what the keyboard has. */
+  clicks?: (sensor: number, value: number, kept: number) => void;
+  /** A macro (slot) or tap dance (index) removed on the screen is written again: it is not removed any more (Runtime.unstage). */
+  undelete?: (k: 'macro' | 'tapdance', id: number) => void;
   /** Picks a socket's module (saved with 「キーボードに保存」), leaving its keys as restored. */
   pickModule?: (slot: string, type: string) => void;
 }
@@ -207,24 +221,27 @@ export async function restore(file: Backup, s: Sources, a: Apply) {
   // The file's macros are made first, so anything bound to a macro by name (a key, a combo, a tap dance, an encoder,
   // another macro's step) finds its slot.
   const slots = new Map<string, number>();
-  let wrote = false;
+  // A kind is marked as changed before its first write, not after the last: when a request fails partway (no answer,
+  // no room), what went through before it is on the keyboard — and listed, so 破棄 takes it back.
   if (b.macros && s.macro) {
     for (const m of b.macros) {
       let slot = (await readMacros(s.macro)).macros.find(x => x.name === m.name)?.slot;
       if (slot === undefined) {
+        a.mark('macro');
         await createMacro(s.macro, m.name); slot = (await readMacros(s.macro)).macros.find(x => x.name === m.name)?.slot;
         // 破棄 removes it by the name it has then (it may have been renamed on the screen since), as コンボ・マクロ does.
         const c = s.macro, made = slot;
         if (made !== undefined) a.create?.('macro', made, async () => { const now = (await readMacros(c)).macros.find(x => x.slot === made); if (now) await deleteMacro(c, now.name); });
-        wrote = true;
-      }
+      // Removed on the screen and still on the keyboard: the file has it, so it stays.
+      } else if (removed(s, 'macro', slot)) a.undelete?.('macro', slot);
       if (slot !== undefined) slots.set(m.name, slot);
     }
   }
   const named = [b.keymap?.layers.flatMap(l => l.bindings), b.combos?.map(c => c.binding), b.tapdances?.flatMap(d => d.taps),
     b.macros?.flatMap(m => m.steps.map(x => ('binding' in x ? x.binding as Portable : null))), b.encoders?.flatMap(e => e.layers.flatMap(l => [l.cw, l.ccw]))];
+  // (Not one removed on the screen: it goes with 「キーボードに保存」, and its key would be left running nothing.)
   if (s.macro && named.flat(2).some(x => x?.macro !== undefined))
-    i = into(s.behaviors, new Map((await readMacros(s.macro)).macros.map(m => [m.name, m.slot] as const)));
+    i = into(s.behaviors, new Map((await shownMacros(s)).map(m => [m.name, m.slot] as const)));
   if (b.macros && s.macro) {
     for (const m of b.macros) {
       const slot = slots.get(m.name);
@@ -236,39 +253,38 @@ export async function restore(file: Backup, s: Sources, a: Apply) {
       });
       // The same steps are not written again (and not counted as a change to save).
       if (JSON.stringify((await readMacro(s.macro, slot)).steps) === JSON.stringify(steps)) continue;
-      await writeMacroSteps(s.macro, slot, steps); wrote = true;
+      a.mark('macro');
+      await writeMacroSteps(s.macro, slot, steps);
     }
-    if (wrote) a.mark('macro');
   }
   if (b.tapdances && s.tapdance) {
-    let set = false;
     for (const t of b.tapdances) {
       let cur = (await readTapDances(s.tapdance)).list.find(x => x.name === t.name);
       if (!cur) {
+        a.mark('tapdance');
         await createTapDance(s.tapdance, t.name); cur = (await readTapDances(s.tapdance)).list.find(x => x.name === t.name);
         const c = s.tapdance, made = cur?.index;
         if (made !== undefined) a.create?.('tapdance', made, () => deleteTapDance(c, made));
-        set = true;
-      }
+      } else if (removed(s, 'tapdance', cur.index)) a.undelete?.('tapdance', cur.index);
       if (!cur) continue;
       for (const [n, x] of t.taps.slice(0, 3).entries()) {
         // null: that many taps do nothing. Cleared where the keyboard has one (as the screen clears it).
         const y = x ? i(x) : cur.taps[n] ? {behaviorId: 0, param1: 0, param2: 0} : null;
-        if (y && !sameBinding(y, cur.taps[n])) { await setTap(s.tapdance, cur.index, (n + 1) as 1 | 2 | 3, y); set = true; }
+        if (y && !sameBinding(y, cur.taps[n])) { a.mark('tapdance'); await setTap(s.tapdance, cur.index, (n + 1) as 1 | 2 | 3, y); }
       }
     }
-    if (set) a.mark('tapdance');
   }
   if (b.combos && s.combo) {
     const g = await readComboSettings(s.combo), current = await readCombos(s.combo, g.maxCombo);
+    // A combo whose behavior this firmware lacks is left out before the others are counted and placed: an empty
+    // place would read back as a shorter list, and the same file would be written again each time.
+    const want = b.combos.flatMap(c => { const y = i(c.binding); return y ? [{...c, binding: y}] : []; }).slice(0, g.maxCombo);
+    const plain = (c: Omit<Combo, 'source' | 'index'>) => JSON.stringify([c.name ?? '', c.keys, [c.binding.behaviorId, c.binding.param1 >>> 0, c.binding.param2 >>> 0], c.layerMask >>> 0, !!c.enabled, c.timeoutMs, c.requirePriorIdleMs, c.slowRelease]);
     // The list the keyboard already has (the same combos in the same order) is left alone.
-    const want = b.combos.slice(0, g.maxCombo).map(c => ({...c, binding: i(c.binding)}));
-    const plain = (c: Omit<Combo, 'binding' | 'source' | 'index'> & {binding: ZmkBinding | null}) => JSON.stringify([c.name ?? '', c.keys, c.binding && [c.binding.behaviorId, c.binding.param1 >>> 0, c.binding.param2 >>> 0], c.layerMask >>> 0, !!c.enabled, c.timeoutMs, c.requirePriorIdleMs, c.slowRelease]);
     if (current.length !== want.length || current.some((c, n) => plain(c) !== plain(want[n]))) {
-      for (const c of current) await s.combo.call({deleteCombo: {index: c.index, persist: false}});
-      // A combo whose behavior this firmware lacks is not written, so it has no name to set either.
-      for (const [index, c] of want.entries()) { const y = c.binding; if (!y) continue; await writeCombo(s.combo, {...c, index, binding: y, source: 3}); if (c.name) await s.combo.call({setComboName: {index, name: c.name, persist: false}}); }
       a.mark('combo');
+      for (const c of current) await s.combo.call({deleteCombo: {index: c.index, persist: false}});
+      for (const [index, c] of want.entries()) { await writeCombo(s.combo, {...c, index, source: 3}); if (c.name) await s.combo.call({setComboName: {index, name: c.name, persist: false}}); }
     }
   }
   if (b.keymap) {
@@ -280,14 +296,16 @@ export async function restore(file: Backup, s: Sources, a: Apply) {
       });
     });
     if (writes.length && !(await a.applyMany(writes))) throw Error(t('キーマップを書き換えられませんでした'));
-    for (const [li, l] of b.keymap.layers.entries()) { const x = targets[li]; if (x && l.name !== x.name) await a.renameLayer(x.id, l.name); }
+    // (A layer the file has no name for keeps this keyboard's: a name cannot be taken away, lib/use-editor.)
+    for (const [li, l] of b.keymap.layers.entries()) { const x = targets[li]; if (x && l.name && l.name !== x.name) await a.renameLayer(x.id, l.name); }
   }
   if (b.timing) {
-    if (b.timing.comboMs && s.combo && (await readComboSettings(s.combo)).timeoutMs !== b.timing.comboMs) { await setComboTimeout(s.combo, b.timing.comboMs); a.mark('combo'); }
-    if (b.timing.tapMs && s.tapdance && (await readTapDances(s.tapdance)).limits.intervalMs !== b.timing.tapMs) { await setTapInterval(s.tapdance, b.timing.tapMs); a.mark('tapdance'); }
+    if (b.timing.comboMs && s.combo && (await readComboSettings(s.combo)).timeoutMs !== b.timing.comboMs) { a.mark('combo'); await setComboTimeout(s.combo, b.timing.comboMs); }
+    if (b.timing.tapMs && s.tapdance && (await readTapDances(s.tapdance)).limits.intervalMs !== b.timing.tapMs) { a.mark('tapdance'); await setTapInterval(s.tapdance, b.timing.tapMs); }
   }
   if (b.holdTaps && s.holdTap) await restoreHoldTaps(b.holdTaps, s.holdTap, a);
-  if (b.sockets && a.pickModule) for (const x of b.sockets) { const cur = s.sockets?.find(y => y.slot === x.slot); if (cur && cur.savedType !== x.type) a.pickModule(x.slot, x.type); }
+  // (Picking the saved module again takes the pick back: useModuleChanges counts only what differs from it.)
+  if (b.sockets && a.pickModule) for (const x of b.sockets) { const cur = s.sockets?.find(y => y.slot === x.slot); if (cur && (cur.picked ?? cur.savedType) !== x.type) a.pickModule(x.slot, x.type); }
   if (b.pointer && s.pointer) {
     const live = await listProcessors(s.pointer);
     for (const p of b.pointer) {
@@ -310,7 +328,8 @@ export async function restore(file: Backup, s: Sources, a: Apply) {
   }
   if (b.encoders && s.encoder) {
     const has = await readClicks(s.encoder).catch(() => new Map<number, number>());
-    for (const e of b.encoders) if (e.clicks && has.has(e.sensor) && has.get(e.sensor) !== e.clicks) { if (a.clicks) a.clicks(e.sensor, e.clicks); else await writeClicks(s.encoder, e.sensor, e.clicks); }
+    // Kept until 「キーボードに保存」 (the keyboard's value again is nothing to save); without the screen, written when it differs.
+    for (const e of b.encoders) if (e.clicks && has.has(e.sensor)) { if (a.clicks) a.clicks(e.sensor, e.clicks, has.get(e.sensor)!); else if (has.get(e.sensor) !== e.clicks) await writeClicks(s.encoder, e.sensor, e.clicks); }
     for (const e of b.encoders) for (const l of e.layers) for (const dir of ['cw', 'ccw'] as const) {
       const y = i(l[dir]); if (!y) continue;
       if (a.turn) await a.turn(e.sensor, l.layer, dir, y, l[dir].tapMs); else await writeRotation(s.encoder, e.sensor, l.layer, dir, y, l[dir].tapMs);
@@ -320,7 +339,11 @@ export async function restore(file: Backup, s: Sources, a: Apply) {
     const store = s.paw, now = await store.list().catch(() => []);
     for (const x of b.ballRatio) {
       const cur = now.find(i => i.key === 'y_percent' && i.source === x.source)?.value;
-      if (cur !== undefined && cur !== x.value) a.stage('device', `paw:y_percent:${x.source}`, cur, x.value, () => store.write('y_percent', x.source, x.value));
+      if (cur === undefined) continue;
+      // As the slider: tried on the keyboard at once (in memory) and kept for 「キーボードに保存」; 破棄 puts the saved one back.
+      // (Kept before it is tried, as the kinds above are marked: a try with no answer may have arrived.)
+      a.stage('device', `paw:y_percent:${x.source}`, cur, x.value, () => store.write('y_percent', x.source, x.value), saved => store.write('y_percent', x.source, saved as number, false));
+      if (cur !== x.value) await store.write('y_percent', x.source, x.value, false);
     }
   }
   if (b.connection && a.stage) await restoreConnection(b.connection, s, a.stage, order);

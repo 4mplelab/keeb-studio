@@ -7,7 +7,7 @@ import {keyPlace} from '../lib/key-place';
 import type {Notation} from '../lib/roles';
 import type {Runtime} from '../lib/use-runtime';
 import {
-  comboProblems, createMacro, setMacroTapMs, createTapDance, deleteCombo, deleteMacro, deleteTapDance, macroBytes, nameCombo, packText, readCombos, readComboSettings,
+  comboProblems, createMacro, setMacroTapMs, createTapDance, deleteCombo, deleteMacro, deleteTapDance, macroActions, macroBytes, nameCombo, packText, readCombos, readComboSettings,
   heldAtEnd, readMacro, readMacros, readTapDances, renameMacro, renameTapDance, setTap, unpackText, writeCombo, writeMacroSteps,
   type Combo, type ComboSettings, type MacroLimits, type MacroStep, type MacroSummary, type TapDance, type TapDanceLimits,
 } from '../lib/runtime-behaviors';
@@ -17,6 +17,7 @@ import {EDIT_KEYBOARD_AREA, KeymapView, PAGE_TITLE_ROW, type Tile} from './Keyma
 import type {Decoration} from '../lib/modules-view';
 import {LayerBar} from './LayerBar';
 import {t} from '../lib/i18n';
+import {COMBO_NAME_MAX_BYTES, COMBO_NAME_MAX_CHARS, MACRO_MAX_ACTIONS, nameBytes, tooLong} from '../lib/name-limits';
 import {NeedsFw} from './FwSince';
 import type {FwFeature} from '../lib/fw-since';
 import {useAsk} from './Dialog';
@@ -138,7 +139,8 @@ function Combos(p: Props & {onCount: (n: number) => void}) {
     setState(s => s && {...s, list: [...s.list, fresh]}); setPick(index);
   };
   const rename = async (c: Combo) => {
-    const name = await ask.prompt({title: t('コンボの名前'), value: c.name, ok: t('名前を付ける'), maxLength: 32}); if (name === null) return;
+    const name = await ask.prompt({title: t('コンボの名前'), value: c.name, ok: t('名前を付ける'), maxLength: COMBO_NAME_MAX_CHARS}); if (name === null) return;
+    if (nameBytes(name) > COMBO_NAME_MAX_BYTES) { setError(tooLong(COMBO_NAME_MAX_BYTES, COMBO_NAME_MAX_CHARS)); return; }
     try { await nameCombo(client, c.index, name.slice(0, 32)); const was = onKeyboard.current.get(c.index) ?? null, now = {...c, name: name.slice(0, 32)}; p.runtime.change('combo', String(c.index), was, now); onKeyboard.current.set(c.index, now); undoable(applyCombo(c.index), was, now); await load(); } catch (e) { setError((e as Error).message); }
   };
   const remove = async (c: Combo) => {
@@ -253,16 +255,25 @@ function Macros(p: Props & {onCount: (n: number) => void} & Want) {
   if (!client) return <><Stage {...p} /><Unsupported what={t('マクロ')} module="runtime-macro" feature="macro" /></>;
   if (!state) return <><Stage {...p} /><p className="text-sm text-muted">{error || t('読み込んでいます…')}</p></>;
   const current = state.macros.find(m => m.slot === pick) ?? null;
-  const size = steps ? macroBytes(steps) : 0;
+  const size = steps ? macroBytes(steps) : 0, actions = steps ? macroActions(steps) : 0;
   const held = steps ? heldAtEnd(steps) : [];
   const commit = async (next: MacroStep[]) => {
     if (!current) return;
     if (macroBytes(next) > state.limits.maxBytes) { setError(t`マクロが長すぎます（${macroBytes(next)} / ${state.limits.maxBytes} バイト）。手順を減らしてください。`); return; }
+    // (The keyboard would refuse it in the words of a full pool, which is not what is wrong.)
+    if (macroActions(next) > MACRO_MAX_ACTIONS) { setError(t`1 つのマクロでできる動作は ${MACRO_MAX_ACTIONS} 個までです（これは ${macroActions(next)} 個。文字は 1 文字で 1 個）。手順を減らすか、マクロを分けてください。`); return; }
     setSteps(next);
     const slot = current.slot, before = steps;
     const apply = async (s: MacroStep[] | null) => { if (!s) return; await writeMacroSteps(client, slot, s); p.runtime.change('macro', `${slot}:steps`, s, s); p.runtime.reload(); };
-    try { await writeMacroSteps(client, slot, next); p.runtime.change('macro', `${slot}:steps`, steps, next); undoable(apply, before, next, `macro:${slot}`); setError(''); await load(); }
-    catch (e) { setError(/pool/i.test((e as Error).message) ? t('マクロ全体の容量がいっぱいです。ほかのマクロを短くするか、削除してください。') : (e as Error).message); }
+    try { await writeMacroSteps(client, slot, next); }
+    catch (e) {
+      // The keyboard has part of the new steps now: the steps it had are put back, and shown again.
+      // (If that fails as well, the macro is listed as changed, so 破棄 takes it back.)
+      if (before) { await writeMacroSteps(client, slot, before).catch(() => p.runtime.mark('macro')); setSteps(before); }
+      setError(/pool/i.test((e as Error).message) ? t('マクロ全体の容量がいっぱいです。ほかのマクロを短くするか、削除してください。') : (e as Error).message);
+      return;
+    }
+    p.runtime.change('macro', `${slot}:steps`, steps, next); undoable(apply, before, next, `macro:${slot}`); setError(''); await load();
   };
   const add = async () => {
     try {
@@ -317,13 +328,13 @@ function Macros(p: Props & {onCount: (n: number) => void} & Want) {
                 onRename={async name => { const slot = current.slot, was = current.name;
                   const rename = async (from: string, to: string) => { await renameMacro(client, from, to); p.runtime.change('macro', `${slot}:name`, from, to); p.runtime.reload(); };
                   try { await renameMacro(client, was, name); p.runtime.change('macro', `${slot}:name`, was, name); history.record({undo: () => rename(name, was), redo: () => rename(was, name), tag: `macro:${slot}`}); setError(''); await load(); } catch (e) { setError((e as Error).message); } }} />
-              <span className={`text-help ${size > state.limits.maxBytes ? 'text-accent-text' : 'text-muted'}`}>{t`${size} / ${state.limits.maxBytes} バイト`}</span>
+              <span className={`text-help ${size > state.limits.maxBytes || actions > MACRO_MAX_ACTIONS ? 'text-accent-text' : 'text-muted'}`}>{t`動作 ${actions} / ${MACRO_MAX_ACTIONS} 個・${size} / ${state.limits.maxBytes} バイト`}</span>
             </Head>
             <Section title={t('手順')}>
             <div className="flex flex-col gap-2">
               {steps.length === 0 && <p className="text-sm text-muted">{t('手順がありません。下のボタンで追加します。')}</p>}
               {steps.map((s, i) => (
-                <StepRow key={i} index={i} step={s} count={steps.length} {...p}
+                <StepRow key={i} index={i} step={s} count={steps.length} room={MACRO_MAX_ACTIONS - (actions - macroActions([s]))} {...p}
                   onChange={x => void commit(steps.map((o, j) => (j === i ? x : o)))}
                   onMove={d => { const next = [...steps]; const [x] = next.splice(i, 1); next.splice(i + d, 0, x); void commit(next); }}
                   onRemove={() => void commit(steps.filter((_, j) => j !== i))} />
@@ -351,7 +362,7 @@ function Macros(p: Props & {onCount: (n: number) => void} & Want) {
   );
 }
 
-function StepRow(p: Props & {index: number; step: MacroStep; count: number; onChange: (s: MacroStep) => void; onMove: (d: -1 | 1) => void; onRemove: () => void}) {
+function StepRow(p: Props & {index: number; step: MacroStep; count: number; /** The actions this step may be: what the others leave of the macro's. */ room: number; onChange: (s: MacroStep) => void; onMove: (d: -1 | 1) => void; onRemove: () => void}) {
   const [open, setOpen] = useState(false);
   const s = p.step;
   const names = {tap: t('押して離す'), down: t('押したまま'), up: t('離す'), delay: t('待つ'), text: t('文字をまとめて入力')};
@@ -361,7 +372,7 @@ function StepRow(p: Props & {index: number; step: MacroStep; count: number; onCh
         <span className="w-5 text-help text-muted">{p.index + 1}</span>
         <span>{names[s.kind]}</span>
         {s.kind === 'delay' && <><Num value={s.ms} min={0} max={10000} onCommit={ms => p.onChange({kind: 'delay', ms})} /> ms</>}
-        {s.kind === 'text' && <TextStep keys={s.keys} onChange={keys => p.onChange({kind: 'text', keys})} />}
+        {s.kind === 'text' && <TextStep keys={s.keys} max={p.room} onChange={keys => p.onChange({kind: 'text', keys})} />}
         {(s.kind === 'tap' || s.kind === 'down' || s.kind === 'up') && <button onClick={() => setOpen(o => !o)}><Cap>{p.label(s.binding)}</Cap></button>}
         <span className="ml-auto flex gap-1">
           <IconBtn label={t('上へ')} disabled={p.index === 0} onClick={() => p.onMove(-1)}>↑</IconBtn>
@@ -376,15 +387,17 @@ function StepRow(p: Props & {index: number; step: MacroStep; count: number; onCh
     </div>
   );
 }
-function TextStep({keys, onChange}: {keys: number[]; onChange: (keys: number[]) => void}) {
+function TextStep({keys, max, onChange}: {keys: number[]; /** The characters that fit: a character is one of the macro's actions. */ max: number; onChange: (keys: number[]) => void}) {
   const [text, setText] = useState(unpackText(keys));
   const [bad, setBad] = useState<string[]>([]);
+  const [long, setLong] = useState(false);
   useEffect(() => setText(unpackText(keys)), [keys]);
   return (
     <span className="flex flex-wrap items-center gap-2">
       <input value={text} onChange={e => setText(e.target.value)} className="w-56 rounded border border-line bg-ground px-2 py-1"
-        onBlur={() => { const r = packText(text); setBad(r.rejected); if (!r.rejected.length && r.keys.join() !== keys.join()) onChange(r.keys); }} aria-label={t('入力する文字')} />
+        onBlur={() => { const r = packText(text), over = r.keys.length > max; setBad(r.rejected); setLong(over); if (!r.rejected.length && !over && r.keys.join() !== keys.join()) onChange(r.keys); }} aria-label={t('入力する文字')} />
       {bad.length > 0 && <span className="text-xs text-accent-text">{t`使えない文字：${[...new Set(bad)].join(' ')}（半角の英数字・記号だけ。US 配列で入力）`}</span>}
+      {long && <span className="text-xs text-accent-text">{t`ここに入れられるのは ${max} 文字までです（1 つのマクロの動作は、ほかの手順と合わせて ${MACRO_MAX_ACTIONS} 個まで。文字は 1 文字で 1 個）。長い文は、マクロを分けてください`}</span>}
     </span>
   );
 }
@@ -613,7 +626,7 @@ function NameTitle({name, maxBytes, taken, onRename, onError}: {name: string; ma
     setEditing(false);
     const v = value.trim();
     if (!v || v === name) return;
-    if (new TextEncoder().encode(v).length > maxBytes) { onError(t`名前が長すぎます（${maxBytes} バイトまで。日本語は 1 文字 3 バイト）`); return; }
+    if (nameBytes(v) > maxBytes) { onError(t`名前が長すぎます（${maxBytes} バイトまで。日本語は 1 文字 3 バイト）`); return; }
     if (taken.includes(v)) { onError(t`「${v}」はすでに使われています`); return; }
     onRename(v);
   };

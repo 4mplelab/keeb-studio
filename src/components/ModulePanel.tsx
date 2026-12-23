@@ -15,6 +15,7 @@ import {demoOldFw} from '../lib/demo-fw';
 import {Switch} from './ui/switch';
 import {BallRatio} from './BallRatio';
 import type {CustomStore} from '../lib/custom-store';
+import type {SettingsSources, Stage} from '../lib/backup-settings';
 
 interface Props {
   slot: Slot; type: string; typeName: string; device: string;
@@ -29,8 +30,8 @@ interface Props {
   ballSizes: number[]; ballMm: number; onBallSize: (mm: number) => void;
   /** The trackball sensor's settings (the driver's custom settings: the Y speed), and which half's (0: the one the app is on). */
   paw?: CustomStore | null; pawSource?: number;
-  /** Keeps a setting change until 「キーボードに保存」 (Runtime.stage). */
-  stage?: (kind: 'device', key: string, before: unknown, after: unknown, write: () => Promise<unknown>) => void;
+  /** Keeps a setting change until 「キーボードに保存」 (Runtime.stage), and reads the kept one (Runtime.pending); `version` counts 保存 and 破棄 (Runtime.version). */
+  stage?: Stage; pending?: SettingsSources['pending']; version?: number;
   /** What the firmware can do (zmk-feature-web-firmware-updater's features): rip-alt, scroll layers follow the active layer. */
   features?: string[];
   onClose: () => void;
@@ -219,7 +220,7 @@ function PointerSettings(p: Props) {
           <NumberField value={percent(move)} min={10} max={400} step={10} unit="%" onCommit={v => void send(pointerSetters.speed(move.id, v))} />
         </Row>
         {/* Up/down against sideways: also how the pointer moves, so in this card. */}
-        <BallRatio store={p.paw ?? null} source={p.pawSource ?? 0} stage={p.stage} />
+        <BallRatio store={p.paw ?? null} source={p.pawSource ?? 0} stage={p.stage} pending={p.pending} version={p.version} />
       </Group>
       {scroll && (
         <Group title={t('スクロール')} sub={t('ボールでページを動かすとき')}>

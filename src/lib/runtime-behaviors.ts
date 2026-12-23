@@ -1,5 +1,6 @@
 import type {SettingsClient, ZmkBinding} from '@4mplelab/keebline-zmk';
 import {t} from './i18n.ts';
+import {TAP_DANCE_NAME_MAX_BYTES} from './name-limits.ts';
 
 /*
  * Combos, macros and tap dances made at runtime (cormoran's runtime-combo / runtime-macro / runtime-tapdance).
@@ -102,9 +103,14 @@ function toWire(s: MacroStep) {
   if (s.kind === 'text') return {keyTapSequence: {packedKeys: Uint8Array.from(s.keys)}};
   return {[s.kind]: wire(s.binding)};
 }
-/** Replaces the macro's steps (the firmware has no insert or move, so the whole list is written). */
+/**
+ * Replaces the macro's steps (the firmware has no insert or move, so the whole list is written). Emptied first: the
+ * keyboard checks the macro's size after every request, and old steps beside new ones can be more than it holds
+ * though the new ones alone fit (two long text steps changing places).
+ */
 export async function writeMacroSteps(c: SettingsClient, slot: number, steps: MacroStep[]) {
-  await c.call({setMacroStepCount: {slot, stepCount: steps.length, persist: false}});
+  await c.call({setMacroStepCount: {slot, stepCount: 0, persist: false}});
+  if (steps.length) await c.call({setMacroStepCount: {slot, stepCount: steps.length, persist: false}});
   for (const [stepIndex, s] of steps.entries()) await c.call({setMacroStep: {slot, stepIndex, step: toWire(s), persist: false}});
 }
 export const createMacro = (c: SettingsClient, name: string) => c.call({createMacro: {name, persist: false}});
@@ -126,6 +132,9 @@ export function heldAtEnd(steps: MacroStep[]): ZmkBinding[] {
   }
   return held;
 }
+
+/** The actions the steps play as, which lib/name-limits' MACRO_MAX_ACTIONS bounds: a step is one, a text step one for each character (an empty one still is a step). */
+export const macroActions = (steps: MacroStep[]) => steps.reduce((n, s) => n + (s.kind === 'text' ? Math.max(1, s.keys.length) : 1), 0);
 
 /**
  * Encoded size of the steps, as runtime-macro stores them (README "Binary Format"): a version byte, then
@@ -183,7 +192,7 @@ export async function readTapDances(c: SettingsClient): Promise<{list: TapDance[
     const one = (x?: Record<string, number>) => (x && x.behaviorId ? b(x) : null);
     list.push({index: e.index, name: s.name || e.name, taps: [one(cfg.singleBinding), one(cfg.doubleBinding), one(cfg.tripleBinding)]});
   }
-  return {list, limits: {intervalMs: g.intervalMs, maxEntries: g.maxEntries, used: g.usedEntries, maxName: g.maxNameLength}};
+  return {list, limits: {intervalMs: g.intervalMs, maxEntries: g.maxEntries, used: g.usedEntries, maxName: Math.min(g.maxNameLength, TAP_DANCE_NAME_MAX_BYTES)}};
 }
 export const setTap = (c: SettingsClient, index: number, tapCount: 1 | 2 | 3, x: ZmkBinding) => c.call({set: {index, tapCount, binding: wire(x), persist: false}});
 export const createTapDance = (c: SettingsClient, name: string) => c.call({create: {name, persist: false}});

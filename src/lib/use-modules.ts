@@ -12,26 +12,33 @@ export function useModules(open: (() => ZeroShift | null) | null, generation: nu
   const [round, setRound] = useState(0);
   // A refresh (round) keeps what is shown until the new reading arrives; a new keyboard or connection clears it.
   const source = useRef<unknown[]>([]);
+  // The reading under way: only its answer is taken. (One begun before a save tells of before it.)
+  const reading = useRef(0);
   useEffect(() => {
     const now = [open, generation, definition];
     if (now.some((x, i) => x !== source.current[i])) { setState(null); source.current = now; }
     setError('');
     if (!open || !definition?.slots.length) return;
-    let live = true;
+    const mine = ++reading.current;
     (async () => {
       try {
         const z = open();
         if (!z) return;
         const left = await z.read('left');
         const right = await z.read('right');
-        if (live) setState({left, right});
-      } catch (e) { if (live) setError((e as Error).message); }
+        if (mine === reading.current) setState({left, right});
+      } catch (e) { if (mine === reading.current) setError((e as Error).message); }
     })();
-    return () => { live = false; };
+    return () => { reading.current++; };
   }, [open, generation, definition, round]);
   const sockets: SocketState[] = useMemo(() => (definition?.slots ?? []).map(slot => {
     const side = state?.[slot.half];
     return {slot, type: side ? typeOfMode(definition, side.active[slot.zeroshift.slot]) : null, savedType: side ? typeOfMode(definition, side.saved[slot.zeroshift.slot]) : null};
   }), [state, definition]);
-  return {sockets, known: !!state, error, refresh: () => setRound(r => r + 1)};
+  return {sockets, known: !!state, error, refresh: () => setRound(r => r + 1),
+    /**
+     * A half's answer to a save: its modules from here on, without waiting for a reading (which takes a moment, or
+     * fails). A reading under way was begun before the save, so it is not taken: the sockets are read again.
+     */
+    written: (half: 'left' | 'right', side: Side) => { reading.current++; setState(s => s && {...s, [half]: side}); setRound(r => r + 1); }};
 }
