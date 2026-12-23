@@ -35,7 +35,8 @@ type KhModule =
   | {name: string; type: string; firmwareDialect?: Dialect};
 export interface KhKeymap {
   $schema: string; keyboard: string; name: string; description?: string; layout?: 'us' | 'jis';
-  layers: {name: string; bindings: KhBinding[]; modules?: KhModule[]}[];
+  /** `id`: only for the AI's tools (exact), as bindings name layers by id. */
+  layers: {id?: number; name: string; bindings: KhBinding[]; modules?: KhModule[]}[];
   modules?: KhModule[]; combos?: {positions: number[]; binding: KhBinding}[]; macros?: {name: string; bindings: KhStep[]}[];
 }
 
@@ -56,14 +57,20 @@ const FIND: Record<string, {alias: string[]; name?: RegExp}> = {
   grave_escape: {alias: ['gresc'], name: /grave/i}, bootloader: {alias: ['bootloader'], name: /bootloader/i}, reset: {alias: ['sys_reset'], name: /^(sys_)?reset$/i},
   trans: {alias: ['trans'], name: /^transparent$/i}, none: {alias: ['none'], name: /^none$/i},
 };
-const typeOf = (b: ZmkBehavior): string | undefined =>
+export const typeOf = (b: ZmkBehavior): string | undefined =>
   Object.keys(FIND).find(k => FIND[k].alias.includes(b.alias)) ?? Object.keys(FIND).find(k => FIND[k].name?.test(b.name));
 const find = (behaviors: ZmkBehavior[], type: string) =>
   behaviors.find(b => FIND[type]?.alias.includes(b.alias)) ?? behaviors.find(b => FIND[type]?.name?.test(b.name));
 const key = (b: ZmkBehavior) => b.alias || b.name;
+/** How a behavior is named in a raw binding ("&name"): its alias, or its display name in that shape when the firmware gives no alias. */
+const rawName = (b: ZmkBehavior | undefined) => b?.alias || (b?.name ?? 'behavior').toLowerCase().replace(/[^a-z0-9]+/g, '_');
 
 const signed16 = (v: number) => { const u = v & 0xffff; return u > 0x7fff ? u - 0x10000 : u; };
 const usageOf = (v: number) => { const page = (v >>> 16) & 0xff; return {usage: v & 0xffff, usagePage: (page === 0x0c ? 'consumer' : 'keyboard') as Page}; };
+/** A key value the format can say: the keyboard or consumer page (0: ZMK takes it as the keyboard page). */
+const knownPage = (v: number) => [0, 0x07, 0x0c].includes((v >>> 16) & 0xff);
+/** The same, with no modifiers on it (a mod-tap's or layer-tap's tap has no `mods` in the format). */
+const plain = (v: number) => knownPage(v) && !(v >>> 24);
 const valueOf = (usage: number, page?: Page, mods: Mod[] = []) =>
   ((mods.reduce((m, x) => m | (1 << MODS.indexOf(x)), 0) << 24) | ((page === 'consumer' ? 0x0c : 0x07) << 16) | (usage & 0xffff)) >>> 0;
 const modOf = (usage: number): Mod | undefined => (usage >= 0xe0 && usage <= 0xe7 ? MODS[usage - 0xe0] : undefined);
@@ -71,16 +78,21 @@ const modsOf = (v: number) => MODS.filter((_, i) => (v >>> 24) & (1 << i));
 
 // ---------------- export: this keyboard → KeyboardHub ----------------
 
-/** The keyboard's keymap, combos, macros and module settings as a KeyboardHub keymap. */
-export async function exportKeyboardHub(s: Sources, name: string, layout: 'us' | 'jis'): Promise<KhKeymap> {
+/**
+ * The keyboard's keymap, combos, macros and module settings as a KeyboardHub keymap.
+ * `exact` (the AI's tools): a binding also names its behavior when that is not the one its type is written to.
+ */
+export async function exportKeyboardHub(s: Sources, name: string, layout: 'us' | 'jis', exact = false): Promise<KhKeymap> {
   const b = await collect(s, new Set(['keymap', 'runtime', 'modules']));
   const macroNames = new Map(s.macro ? (await readMacros(s.macro)).macros.map(m => [m.slot, m.name] as const) : []);
   const tapNames = new Map(s.tapdance ? (await readTapDances(s.tapdance)).list.map(x => [x.index, x.name] as const) : []);
   const byKey = new Map(s.behaviors.map(x => [key(x), x]));
-  const conv = (p: Portable): KhBinding => toKh(p, byKey.get(p.behavior), macroNames, tapNames);
-  const layers: KhKeymap['layers'] = (b.keymap?.layers ?? []).map(l => ({name: l.name, bindings: l.bindings.map(conv)}));
+  const ids = s.layers.map(l => l.id);
+  const conv = (p: Portable): KhBinding => (exact ? toKhExact(p, byKey.get(p.behavior), s.behaviors, macroNames, tapNames, ids) : toKh(p, byKey.get(p.behavior), macroNames, tapNames));
+  const layers: KhKeymap['layers'] = (b.keymap?.layers ?? []).map(l => ({...(exact ? {id: l.id} : {}), name: l.name, bindings: l.bindings.map(conv)}));
   for (const e of b.encoders ?? []) for (const r of e.layers) {
-    const l = layers[r.layer]; if (!l) continue;
+    // An encoder's layer is a layer id (not its place in the list).
+    const l = layers[(b.keymap?.layers ?? []).findIndex(x => x.id === r.layer)]; if (!l) continue;
     (l.modules ??= []).push({name: `encoder-${e.sensor}`, type: 'rotary_encoder', clockwise: conv(r.cw), counterClockwise: conv(r.ccw),
       firmwareDialect: {zmk: {cormoran_rsr: {sensorIndex: e.sensor, ...(r.cw.tapMs ? {clockwiseTapMs: r.cw.tapMs} : {}), ...(r.ccw.tapMs ? {counterClockwiseTapMs: r.ccw.tapMs} : {})}}}});
   }
@@ -103,16 +115,24 @@ export async function exportKeyboardHub(s: Sources, name: string, layout: 'us' |
   };
 }
 
+/** The binding as the firmware has it ("&alias 1 2"): both numbers when the second is set, so it is not read back as the first. */
+function rawKh(p: Portable, b: ZmkBehavior | undefined, macros: Map<number, string>, taps: Map<number, string>): KhBinding {
+  const kind = runtimeEntryKind(b);
+  return {type: 'raw', zmk: `&${rawName(b)}${[p.param1, p.param2].filter((v, i) => v || i === 0 && (p.param2 || b?.metadata.some(m => m.param1.length))).map(v => ` ${v}`).join('')}`,
+    label: kind === 'rtd' ? taps.get(p.param1) : kind === 'rmacro' ? macros.get(p.param1) : b?.name};
+}
+
 export function toKh(p: Portable, b: ZmkBehavior | undefined, macros: Map<number, string>, taps: Map<number, string>): KhBinding {
   const kind = runtimeEntryKind(b);
   if (kind === 'rmacro' && macros.has(p.param1)) return {type: 'macro', macro: macros.get(p.param1)!};
-  const raw = (): KhBinding => ({type: 'raw', zmk: `&${b?.alias || (b?.name ?? 'behavior').toLowerCase().replace(/[^a-z0-9]+/g, '_')}${[p.param1, p.param2].filter((v, i) => v || i === 0 && b?.metadata.some(m => m.param1.length)).map(v => ` ${v}`).join('')}`,
-    label: kind === 'rtd' ? taps.get(p.param1) : kind === 'rmacro' ? macros.get(p.param1) : b?.name});
+  const raw = (): KhBinding => rawKh(p, b, macros, taps);
   switch (b && typeOf(b)) {
-    case 'key': { const u = usageOf(p.param1), mods = modsOf(p.param1); return {type: 'key', ...u, ...(mods.length ? {mods} : {})}; }
-    case 'key_toggle': case 'sticky_key': { const u = usageOf(p.param1), mods = modsOf(p.param1); return {type: typeOf(b!) as 'key_toggle', ...u, ...(mods.length ? {mods} : {})}; }
-    case 'mt': { const mod = modOf(p.param1 & 0xffff); return mod ? {type: 'mt', mod, ...usageOf(p.param2)} : raw(); }
-    case 'lt': return {type: 'lt', layer: p.param1, ...usageOf(p.param2)};
+    // What the format cannot say (another usage page, a tap with modifiers, a hold of two modifiers) stays raw:
+    // written by meaning it would come back as another key.
+    case 'key': { if (!knownPage(p.param1)) return raw(); const u = usageOf(p.param1), mods = modsOf(p.param1); return {type: 'key', ...u, ...(mods.length ? {mods} : {})}; }
+    case 'key_toggle': case 'sticky_key': { if (!knownPage(p.param1)) return raw(); const u = usageOf(p.param1), mods = modsOf(p.param1); return {type: typeOf(b!) as 'key_toggle', ...u, ...(mods.length ? {mods} : {})}; }
+    case 'mt': { const mod = plain(p.param1) && ((p.param1 >>> 16) & 0xff) !== 0x0c ? modOf(p.param1 & 0xffff) : undefined; return mod && plain(p.param2) ? {type: 'mt', mod, ...usageOf(p.param2)} : raw(); }
+    case 'lt': return plain(p.param2) ? {type: 'lt', layer: p.param1, ...usageOf(p.param2)} : raw();
     case 'mo': case 'tog': case 'to': case 'sl': return {type: typeOf(b!) as 'mo', layer: p.param1};
     case 'mouse_button': { const n = MOUSE_BITS.indexOf(p.param1); return n >= 0 ? {type: 'mouse_button', button: n + 1} : raw(); }
     case 'mouse_move': case 'mouse_scroll': {
@@ -128,6 +148,66 @@ export function toKh(p: Portable, b: ZmkBehavior | undefined, macros: Map<number
     default: return raw();
   }
 }
+
+/**
+ * A firmware can have several behaviors of one type (LisM: &mt and &mtls are both mod-taps), and a type is written
+ * to the first of them. So that a binding read and written back stays on its own behavior, these name the behavior
+ * (`behavior`: its alias) when it is not that first one. Not part of the KeyboardHub format: for the AI's tools.
+ */
+export type KhExact = KhBinding & {behavior?: string};
+export function toKhExact(p: Portable, b: ZmkBehavior | undefined, behaviors: ZmkBehavior[], macros: Map<number, string>, taps: Map<number, string>, layerIds: number[]): KhExact {
+  const x = toKh(p, b, macros, taps);
+  if (!b || x.type === 'raw') return x;
+  // Read by meaning only when it can be written back as read: a binding the check takes (bindingProblem), giving the
+  // same numbers. What the type has no place for (&mo with a second number, a key without its usage page, usage 0, a
+  // layer that is no longer there, a macro without a name) stays raw.
+  if (bindingProblem(x, layerIds)) return rawKh(p, b, macros, taps);
+  if (x.type === 'macro') return x;
+  const back = fromKh(x, [b]);
+  if (!back || back.param1 !== p.param1 >>> 0 || back.param2 !== p.param2 >>> 0) return rawKh(p, b, macros, taps);
+  return find(behaviors, x.type) !== b ? {...x, behavior: key(b)} : x;
+}
+export function fromKhExact(x: KhExact, behaviors: ZmkBehavior[]): Portable | null {
+  if (x.behavior === undefined || x.type === 'raw' || x.type === 'macro') return fromKh(x, behaviors);
+  const b = behaviors.find(y => key(y) === x.behavior && typeOf(y) === x.type);
+  return b ? fromKh(x, [b]) : null;
+}
+/**
+ * What is wrong with a binding someone wrote by hand (the AI), or null. fromKh trusts its input (a file made by a
+ * tool): a mistyped modifier or a missing number would become another key without a word.
+ * `layerIds`: the keyboard's layer ids.
+ */
+export function bindingProblem(v: unknown, layerIds: number[]): string | null {
+  if (!v || typeof v !== 'object' || typeof (v as {type?: unknown}).type !== 'string') return 'a binding is an object with a "type"';
+  const x = v as Record<string, unknown>, type = x.type as string;
+  const int = (n: unknown, min: number, max: number) => typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max;
+  const usage = () => (!int(x.usage, 1, 0xffff) ? '"usage" is a HID usage number (e.g. 4 for A)'
+    : x.usagePage !== undefined && x.usagePage !== 'keyboard' && x.usagePage !== 'consumer' ? '"usagePage" is "keyboard" or "consumer"' : null);
+  const layer = () => (layerIds.includes(x.layer as number) ? null : `"layer" is a layer id, one of ${layerIds.join(', ')} (list_layers)`);
+  const noMods = () => (x.mods !== undefined ? `"mods" is only for key, key_toggle and sticky_key; write this one as raw` : null);
+  switch (type) {
+    case 'key': case 'key_toggle': case 'sticky_key':
+      return usage() ?? (x.mods !== undefined && !(Array.isArray(x.mods) && x.mods.every(m => MODS.includes(m as Mod))) ? `"mods" is a list of ${MODS.join(', ')}` : null);
+    case 'mt': return (MODS.includes(x.mod as Mod) ? null : `"mod" is one of ${MODS.join(', ')}`) ?? usage() ?? noMods();
+    case 'lt': return layer() ?? usage() ?? noMods();
+    case 'mo': case 'tog': case 'to': case 'sl': return layer();
+    case 'mouse_button': return int(x.button, 1, 5) ? null : '"button" is 1 to 5 (1 left, 2 right, 3 middle)';
+    case 'mouse_move': case 'mouse_scroll':
+      return !['up', 'down', 'left', 'right'].includes(x.direction as string) ? '"direction" is "up", "down", "left" or "right"'
+        : x.speed !== undefined && !int(x.speed, 1, 32767) ? '"speed" is 1 to 32767 (leave it out for the usual speed)' : null;
+    case 'bluetooth':
+      return !(BT as readonly string[]).includes(x.action as string) ? `"action" is one of ${BT.join(', ')}`
+        : ['select', 'disconnect'].includes(x.action as string) && !int(x.profile, 0, 15) ? '"profile" is the Bluetooth profile, from 0 (BT 1)'
+        : x.profile !== undefined && !int(x.profile, 0, 15) ? '"profile" is the Bluetooth profile, from 0 (BT 1)' : null;
+    case 'output': return Object.values(OUT).includes(x.action as string) ? null : `"action" is one of ${Object.values(OUT).join(', ')}`;
+    case 'macro': return typeof x.macro === 'string' && x.macro ? null : '"macro" is the macro\'s name';
+    case 'raw': return typeof x.zmk === 'string' && /^&\S+(\s+-?\d+){0,2}\s*$/.test(x.zmk) ? null : '"zmk" is "&alias", "&alias 1" or "&alias 1 2" (numbers as read)';
+    default: return null;
+  }
+}
+/** Behaviors written as their type only with `behavior` (see toKhExact): alias → type. */
+export const namedBehaviors = (behaviors: ZmkBehavior[]) =>
+  new Map(behaviors.flatMap(b => { const type = typeOf(b); return type && find(behaviors, type) !== b ? [[key(b), type] as const] : []; }));
 
 // ---------------- import: KeyboardHub → a backup for this keyboard ----------------
 
@@ -179,12 +259,13 @@ export function fromKeyboardHub(doc: KhKeymap, s: Sources): {backup: Backup; not
   return {backup, notes: [...notes]};
 }
 
-function fromKh(x: KhBinding, behaviors: ZmkBehavior[]): Portable | null {
+export function fromKh(x: KhBinding, behaviors: ZmkBehavior[]): Portable | null {
   if (x.type === 'macro') { const b = behaviors.find(y => runtimeEntryKind(y) === 'rmacro'); return b ? {behavior: key(b), param1: 0, param2: 0, macro: x.macro} : null; }
   if (x.type === 'raw') {
     // "&alias 1 2": usable when this firmware has a behavior of that alias.
     const m = /^&(\S+)((?:\s+-?\d+){0,2})\s*$/.exec(x.zmk ?? '');
-    const b = m && behaviors.find(y => y.alias === m[1]);
+    // By alias; a behavior the firmware gives no alias is written with its name (toKh), and read back by it.
+    const b = m && (behaviors.find(y => y.alias === m[1]) ?? behaviors.find(y => !y.alias && rawName(y) === m[1]));
     if (!m || !b) return null;
     const [p1 = 0, p2 = 0] = m[2].trim().split(/\s+/).filter(Boolean).map(Number);
     return {behavior: key(b), param1: p1 >>> 0, param2: p2 >>> 0};

@@ -1,0 +1,11 @@
+{
+  // The remote relay: keeb-studio-mcp.<account>.workers.dev (Workers Free plan).
+  "name": "keeb-studio-mcp",
+  "main": "cloudflare/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": {"bindings": [{"name": "ROOM", "class_name": "Room"}]},
+  "migrations": [{"tag": "v1", "new_sqlite_classes": ["Room"]}],
+  // The pages that may connect as Keeb Studio (comma-separated; https://*.domain for its previews).
+  "vars": {"PAGE_ORIGINS": "https://4mple-keeb-studio.pages.dev,https://*.4mple-keeb-studio.pages.dev,http://localhost:5173,http://localhost:5180"},
+  "observability": {"enabled": false}
+}

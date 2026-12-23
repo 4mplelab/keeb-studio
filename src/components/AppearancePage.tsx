@@ -12,6 +12,7 @@ import {Label} from './ui/info';
 import {handoffEnabled, setHandoffEnabled} from '../lib/viewer-handoff';
 import {ChangelogLink, LicenseLink, PrivacyLink} from './SiteFooter';
 import {SocialLinks} from './SocialLinks';
+import {AiLinkCard} from './AiLinkCard';
 
 interface Props {
   snapshot: Snapshot; hidden: Set<number>; tiles?: Tile[]; outside?: Set<number>; palette?: {case?: [string, string][]; caps?: [string, string][]};
@@ -65,6 +66,7 @@ export function AppearancePage(p: Props) {
         </div>
       </Card>
       <ViewerHandoff />
+      <AiLinkCard />
       {/* This app's release notes and the fine print, as on the start screen's footer. Kept quiet, at the very end.
           The links are made for the footer's columns (self-start); in this row they are centred on the icons. */}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-help text-muted *:self-center">

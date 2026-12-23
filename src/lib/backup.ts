@@ -1,13 +1,13 @@
 import type {SettingsClient, ZmkBehavior, ZmkBinding} from '@4mplelab/keebline-zmk';
 import type {RawLayer} from './use-editor';
 import {
-  createMacro, createTapDance, readCombos, readComboSettings, readMacro, readMacros, readTapDances, setComboTimeout, setTap, setTapInterval,
+  createMacro, createTapDance, deleteMacro, deleteTapDance, readCombos, readComboSettings, readMacro, readMacros, readTapDances, setComboTimeout, setTap, setTapInterval,
   writeCombo, writeMacroSteps, type Combo, type MacroStep,
 } from './runtime-behaviors.ts';
 import {listProcessors, pointerSetters, type Processor} from './pointer.ts';
 import {readClicks, readRotations, readSensors, writeClicks, writeRotation} from './encoder.ts';
 import {
-  readConnection, readDevice, readHoldTapBackup, restoreConnection, restoreDevice, restoreHoldTaps,
+  readConnection, readDevice, readHoldTapBackup, restoreConnection, restoreDevice, restoreHoldTaps, sameValues,
   type ConnectionBackup, type DeviceBackup, type HoldTapBackup, type SettingsApply, type SettingsSources,
 } from './backup-settings.ts';
 import {t} from './i18n.ts';
@@ -44,7 +44,7 @@ export type Part = 'keymap' | 'runtime' | 'timing' | 'modules' | 'connection' | 
 export const ALL_PARTS: Part[] = ['keymap', 'runtime', 'timing', 'modules', 'connection', 'device', 'appearance'];
 
 const key = (b: ZmkBehavior) => b.alias || b.name;
-const out = (behaviors: ZmkBehavior[]) => (x: ZmkBinding): Portable => ({behavior: key(behaviors.find(b => b.id === x.behaviorId) ?? {id: 0, name: '', alias: '', metadata: []}), param1: x.param1 >>> 0, param2: x.param2 >>> 0});
+export const out = (behaviors: ZmkBehavior[]) => (x: ZmkBinding): Portable => ({behavior: key(behaviors.find(b => b.id === x.behaviorId) ?? {id: 0, name: '', alias: '', metadata: []}), param1: x.param1 >>> 0, param2: x.param2 >>> 0});
 /** Back to this keyboard's ids; null when the firmware has no such behavior. */
 export const into = (behaviors: ZmkBehavior[], macroSlots?: Map<string, number>) => (x: Portable): ZmkBinding | null => {
   if (!x.behavior) return {behaviorId: 0, param1: 0, param2: 0};
@@ -139,6 +139,8 @@ export function preview(b: Backup, s: Sources): {lines: string[]; missing: strin
 export interface Apply extends Omit<SettingsApply, 'mark'> {
   applyMany: (w: {layerId: number; position: number; binding: ZmkBinding}[]) => Promise<boolean>; renameLayer: (id: number, name: string) => Promise<unknown>;
   mark: (k: 'combo' | 'macro' | 'tapdance' | 'holdTap' | 'statusLed') => void;
+  /** A macro (slot) or tap dance (index) made by the restore: 破棄 deletes it again (Runtime.create). */
+  create?: (k: 'macro' | 'tapdance', id: number, remove: () => Promise<unknown>) => void;
   /** Adds a layer at the end (kept until 「キーボードに保存」); null when the keyboard has no room. */
   addLayer?: () => Promise<RawLayer | null>;
   moveLayer?: (from: number, to: number) => Promise<unknown>;
@@ -152,6 +154,7 @@ export interface Apply extends Omit<SettingsApply, 'mark'> {
   pickModule?: (slot: string, type: string) => void;
 }
 
+const sameBinding = (a: ZmkBinding, b: ZmkBinding | null | undefined) => (b ? a.behaviorId === b.behaviorId && a.param1 >>> 0 === b.param1 >>> 0 && a.param2 >>> 0 === b.param2 >>> 0 : !a.behaviorId);
 const LAYER_KEYS = ['mo', 'tog', 'to', 'sl', 'lt'];
 /** Layer numbers in keys, the trackball and the encoders, from the file's layer ids to this keyboard's. */
 export function relayer(b: Backup, ids: Map<number, number>): Backup {
@@ -165,7 +168,8 @@ export function relayer(b: Backup, ids: Map<number, number>): Backup {
     combos: b.combos?.map(c => ({...c, binding: k(c.binding), layerMask: c.layerMask ? mask(c.layerMask) : c.layerMask})),
     macros: b.macros?.map(m => ({...m, steps: m.steps.map(x => ('binding' in x ? {...x, binding: k(x.binding as Portable)} : x)) as never})),
     tapdances: b.tapdances?.map(d => ({...d, taps: d.taps.map(k)})),
-    pointer: b.pointer?.map(p => ({...p, activeLayers: mask(p.activeLayers), tempLayerLayer: id(p.tempLayerLayer)})),
+    // activeLayers counts layers by their place in the list (lib/pointer), which the restore keeps: not renumbered.
+    pointer: b.pointer?.map(p => ({...p, tempLayerLayer: id(p.tempLayerLayer)})),
     encoders: b.encoders?.map(e => ({...e, layers: e.layers.map(l => ({layer: id(l.layer), cw: k(l.cw), ccw: k(l.ccw)}))})),
   };
 }
@@ -198,37 +202,72 @@ export async function restore(file: Backup, s: Sources, a: Apply) {
   const order = (n: number) => { const x = targets[n]; const at = x ? layers.findIndex(y => y.id === x.id) : -1; return at < 0 ? n : at; };
 
   let i = into(s.behaviors);
+  // The file's macros are made first, so anything bound to a macro by name (a key, a combo, a tap dance, an encoder,
+  // another macro's step) finds its slot.
+  const slots = new Map<string, number>();
+  let wrote = false;
   if (b.macros && s.macro) {
     for (const m of b.macros) {
       let slot = (await readMacros(s.macro)).macros.find(x => x.name === m.name)?.slot;
-      if (slot === undefined) { await createMacro(s.macro, m.name); slot = (await readMacros(s.macro)).macros.find(x => x.name === m.name)?.slot; }
+      if (slot === undefined) {
+        await createMacro(s.macro, m.name); slot = (await readMacros(s.macro)).macros.find(x => x.name === m.name)?.slot;
+        // 破棄 removes it by the name it has then (it may have been renamed on the screen since), as コンボ・マクロ does.
+        const c = s.macro, made = slot;
+        if (made !== undefined) a.create?.('macro', made, async () => { const now = (await readMacros(c)).macros.find(x => x.slot === made); if (now) await deleteMacro(c, now.name); });
+        wrote = true;
+      }
+      if (slot !== undefined) slots.set(m.name, slot);
+    }
+  }
+  const named = [b.keymap?.layers.flatMap(l => l.bindings), b.combos?.map(c => c.binding), b.tapdances?.flatMap(d => d.taps),
+    b.macros?.flatMap(m => m.steps.map(x => ('binding' in x ? x.binding as Portable : null))), b.encoders?.flatMap(e => e.layers.flatMap(l => [l.cw, l.ccw]))];
+  if (s.macro && named.flat(2).some(x => x?.macro !== undefined))
+    i = into(s.behaviors, new Map((await readMacros(s.macro)).macros.map(m => [m.name, m.slot] as const)));
+  if (b.macros && s.macro) {
+    for (const m of b.macros) {
+      const slot = slots.get(m.name);
       if (slot === undefined) continue;
       const steps: MacroStep[] = m.steps.flatMap((x): MacroStep[] => {
         if (!('binding' in x)) return [x as MacroStep];
         const y = i(x.binding as Portable);
         return y ? [{kind: (x as {kind: 'tap' | 'down' | 'up'}).kind, binding: y}] : [];
       });
-      await writeMacroSteps(s.macro, slot, steps);
+      // The same steps are not written again (and not counted as a change to save).
+      if (JSON.stringify((await readMacro(s.macro, slot)).steps) === JSON.stringify(steps)) continue;
+      await writeMacroSteps(s.macro, slot, steps); wrote = true;
     }
-    a.mark('macro');
+    if (wrote) a.mark('macro');
   }
   if (b.tapdances && s.tapdance) {
+    let set = false;
     for (const t of b.tapdances) {
-      let index = (await readTapDances(s.tapdance)).list.find(x => x.name === t.name)?.index;
-      if (index === undefined) { await createTapDance(s.tapdance, t.name); index = (await readTapDances(s.tapdance)).list.find(x => x.name === t.name)?.index; }
-      if (index === undefined) continue;
-      for (const [n, x] of t.taps.entries()) { const y = x && i(x); if (y) await setTap(s.tapdance, index, (n + 1) as 1 | 2 | 3, y); }
+      let cur = (await readTapDances(s.tapdance)).list.find(x => x.name === t.name);
+      if (!cur) {
+        await createTapDance(s.tapdance, t.name); cur = (await readTapDances(s.tapdance)).list.find(x => x.name === t.name);
+        const c = s.tapdance, made = cur?.index;
+        if (made !== undefined) a.create?.('tapdance', made, () => deleteTapDance(c, made));
+        set = true;
+      }
+      if (!cur) continue;
+      for (const [n, x] of t.taps.slice(0, 3).entries()) {
+        // null: that many taps do nothing. Cleared where the keyboard has one (as the screen clears it).
+        const y = x ? i(x) : cur.taps[n] ? {behaviorId: 0, param1: 0, param2: 0} : null;
+        if (y && !sameBinding(y, cur.taps[n])) { await setTap(s.tapdance, cur.index, (n + 1) as 1 | 2 | 3, y); set = true; }
+      }
     }
-    a.mark('tapdance');
+    if (set) a.mark('tapdance');
   }
-  // Macros first, so keys and combos bound to a macro by name find its slot.
-  if (s.macro && [b.keymap?.layers.flatMap(l => l.bindings), b.combos?.map(c => c.binding)].flat(2).some(x => x?.macro !== undefined))
-    i = into(s.behaviors, new Map((await readMacros(s.macro)).macros.map(m => [m.name, m.slot] as const)));
   if (b.combos && s.combo) {
     const g = await readComboSettings(s.combo), current = await readCombos(s.combo, g.maxCombo);
-    for (const c of current) await s.combo.call({deleteCombo: {index: c.index, persist: false}});
-    for (const [index, c] of b.combos.slice(0, g.maxCombo).entries()) { const y = i(c.binding); if (y) await writeCombo(s.combo, {...c, index, binding: y, source: 3}); if (c.name) await s.combo.call({setComboName: {index, name: c.name, persist: false}}); }
-    a.mark('combo');
+    // The list the keyboard already has (the same combos in the same order) is left alone.
+    const want = b.combos.slice(0, g.maxCombo).map(c => ({...c, binding: i(c.binding)}));
+    const plain = (c: Omit<Combo, 'binding' | 'source' | 'index'> & {binding: ZmkBinding | null}) => JSON.stringify([c.name ?? '', c.keys, c.binding && [c.binding.behaviorId, c.binding.param1 >>> 0, c.binding.param2 >>> 0], c.layerMask >>> 0, !!c.enabled, c.timeoutMs, c.requirePriorIdleMs, c.slowRelease]);
+    if (current.length !== want.length || current.some((c, n) => plain(c) !== plain(want[n]))) {
+      for (const c of current) await s.combo.call({deleteCombo: {index: c.index, persist: false}});
+      // A combo whose behavior this firmware lacks is not written, so it has no name to set either.
+      for (const [index, c] of want.entries()) { const y = c.binding; if (!y) continue; await writeCombo(s.combo, {...c, index, binding: y, source: 3}); if (c.name) await s.combo.call({setComboName: {index, name: c.name, persist: false}}); }
+      a.mark('combo');
+    }
   }
   if (b.keymap) {
     const writes = b.keymap.layers.flatMap((l, li) => {
@@ -242,8 +281,8 @@ export async function restore(file: Backup, s: Sources, a: Apply) {
     for (const [li, l] of b.keymap.layers.entries()) { const x = targets[li]; if (x && l.name !== x.name) await a.renameLayer(x.id, l.name); }
   }
   if (b.timing) {
-    if (b.timing.comboMs && s.combo) { await setComboTimeout(s.combo, b.timing.comboMs); a.mark('combo'); }
-    if (b.timing.tapMs && s.tapdance) { await setTapInterval(s.tapdance, b.timing.tapMs); a.mark('tapdance'); }
+    if (b.timing.comboMs && s.combo && (await readComboSettings(s.combo)).timeoutMs !== b.timing.comboMs) { await setComboTimeout(s.combo, b.timing.comboMs); a.mark('combo'); }
+    if (b.timing.tapMs && s.tapdance && (await readTapDances(s.tapdance)).limits.intervalMs !== b.timing.tapMs) { await setTapInterval(s.tapdance, b.timing.tapMs); a.mark('tapdance'); }
   }
   if (b.holdTaps && s.holdTap) await restoreHoldTaps(b.holdTaps, s.holdTap, a);
   if (b.sockets && a.pickModule) for (const x of b.sockets) { const cur = s.sockets?.find(y => y.slot === x.slot); if (cur && cur.savedType !== x.type) a.pickModule(x.slot, x.type); }
@@ -251,14 +290,20 @@ export async function restore(file: Backup, s: Sources, a: Apply) {
     const live = await listProcessors(s.pointer);
     for (const p of b.pointer) {
       const t = live.find(x => x.name === p.name); if (!t) continue;
-      for (const r of [...pointerSetters.scale(t.id, p.scaleMultiplier, p.scaleDivisor), ...pointerSetters.activeLayers(t.id, p.activeLayers), ...pointerSetters.invert(t.id, p.xInvert, p.yInvert),
-        ...pointerSetters.snap(t.id, p.axisSnapMode), ...pointerSetters.tempLayer(t.id, p.tempLayerEnabled), ...pointerSetters.tempLayerLayer(t.id, p.tempLayerLayer),
-        ...pointerSetters.tempLayerOn(t.id, p.tempLayerActivationDelayMs), ...pointerSetters.tempLayerOff(t.id, p.tempLayerDeactivationDelayMs),
+      // Only what differs from the keyboard, and a processor's requests together (each one is a round trip, slow over Bluetooth).
+      const requests = [
+        ...(p.scaleMultiplier !== t.scaleMultiplier || p.scaleDivisor !== t.scaleDivisor ? pointerSetters.scale(t.id, p.scaleMultiplier, p.scaleDivisor) : []),
+        ...(p.activeLayers >>> 0 !== t.activeLayers >>> 0 ? pointerSetters.activeLayers(t.id, p.activeLayers) : []),
+        ...(p.xInvert !== t.xInvert || p.yInvert !== t.yInvert ? pointerSetters.invert(t.id, p.xInvert, p.yInvert) : []),
+        ...(p.axisSnapMode !== t.axisSnapMode ? pointerSetters.snap(t.id, p.axisSnapMode) : []), ...(p.tempLayerEnabled !== t.tempLayerEnabled ? pointerSetters.tempLayer(t.id, p.tempLayerEnabled) : []),
+        ...(p.tempLayerLayer !== t.tempLayerLayer ? pointerSetters.tempLayerLayer(t.id, p.tempLayerLayer) : []),
+        ...(p.tempLayerActivationDelayMs !== t.tempLayerActivationDelayMs ? pointerSetters.tempLayerOn(t.id, p.tempLayerActivationDelayMs) : []),
+        ...(p.tempLayerDeactivationDelayMs !== t.tempLayerDeactivationDelayMs ? pointerSetters.tempLayerOff(t.id, p.tempLayerDeactivationDelayMs) : []),
         // The ball's direction, where both the file and this firmware have it.
-        ...(p.rotationDegrees !== undefined && t.rotationDegrees !== undefined ? pointerSetters.rotation(t.id, p.rotationDegrees) : []),
-        ...(p.xySwapEnabled !== undefined && t.xySwapEnabled !== undefined ? pointerSetters.swap(t.id, p.xySwapEnabled) : [])]) {
-        if (a.pointer) await a.pointer([r]); else await s.pointer.call(r);
-      }
+        ...(p.rotationDegrees !== undefined && t.rotationDegrees !== undefined && p.rotationDegrees !== t.rotationDegrees ? pointerSetters.rotation(t.id, p.rotationDegrees) : []),
+        ...(p.xySwapEnabled !== undefined && t.xySwapEnabled !== undefined && p.xySwapEnabled !== t.xySwapEnabled ? pointerSetters.swap(t.id, p.xySwapEnabled) : [])];
+      if (!requests.length) continue;
+      if (a.pointer) await a.pointer(requests); else for (const r of requests) await s.pointer.call(r);
     }
   }
   if (b.encoders && s.encoder) {

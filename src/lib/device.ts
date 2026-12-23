@@ -93,22 +93,50 @@ export interface Activity {idleMs: number; sleepMs: number}
  * The current idle / sleep times. settings-rpc (78f86df) answers GetActivitySettings without the values
  * (has_settings is not set), so when they are missing, ask for the notification that carries them.
  */
-export async function readActivity(c: SettingsClient): Promise<Activity> {
+const activityReads = new WeakMap<SettingsClient, Promise<Activity>>();
+/** How long the other half's answer is waited for after this half's. */
+const OTHER_HALF_MS = 1500;
+/**
+ * Read from the keyboard once per connection (the client is one per connection), then kept: only this app changes
+ * these times, and writeActivity keeps what it wrote.
+ * Asking again is what has to be avoided. GetAllActivitySettings also makes the other half report, a moment later,
+ * and the firmware sends that notification from another thread: when it meets a large reply being sent (the LED
+ * settings, read right after), the keyboard answers no further request and the connection is dropped (seen on LisM
+ * over Bluetooth, whenever the AI's tools read the times a second time).
+ */
+export function readActivity(c: SettingsClient): Promise<Activity> {
+  let value = activityReads.get(c);
+  if (!value) {
+    const read = value = readActivityNow(c);
+    activityReads.set(c, read);
+    read.catch(() => { if (activityReads.get(c) === read) activityReads.delete(c); });
+  }
+  return value;
+}
+async function readActivityNow(c: SettingsClient): Promise<Activity> {
   const direct = (await c.call({getActivitySettings: {}})).value?.settings;
   if (direct) return direct;
   return new Promise((resolve, reject) => {
+    let mine: Activity | undefined, other = false, settle: ReturnType<typeof setTimeout> | undefined;
+    const done = () => { clearTimeout(timer); clearTimeout(settle); off(); resolve(mine!); };
     // Over BLE, with the page's other reads queued before it, the answer can take several seconds.
-    const timer = setTimeout(() => { off(); reject(Error(t('省電力の設定を読めませんでした'))); }, 10000);
+    // (This half's answer is enough: only the wait for the other half is cut short.)
+    const timer = setTimeout(() => { if (mine) { done(); return; } clearTimeout(settle); off(); reject(Error(t('省電力の設定を読めませんでした'))); }, 10000);
     const off = c.subscribe(n => {
       const s = n.type === 'activitySettings' ? n.value?.settings : undefined;
-      if (s && (s.source ?? 0) === 0) { clearTimeout(timer); off(); resolve(s); }
+      if (!s) return;
+      if ((s.source ?? 0) !== 0) other = true; else if (!mine) mine = s;
+      if (!mine) return;
+      // Not before the other half has answered too (or had the time to): its notification must not meet the next request's reply.
+      if (other) done(); else settle ??= setTimeout(done, OTHER_HALF_MS);
     });
-    c.call({getAllActivitySettings: {}}).catch(e => { clearTimeout(timer); off(); reject(e); });
+    c.call({getAllActivitySettings: {}}).catch(e => { clearTimeout(timer); clearTimeout(settle); off(); reject(e); });
   });
 }
 export async function writeActivity(c: SettingsClient, a: Activity) {
   const r = await c.call({setActivitySettings: {settings: {idleMs: a.idleMs, sleepMs: a.sleepMs, source: 0}}});
   if (!r.value?.success) throw Error(t('省電力の設定を保存できませんでした'));
+  activityReads.set(c, Promise.resolve({idleMs: a.idleMs, sleepMs: a.sleepMs}));
 }
 
 // ---- Bluetooth (zmk-module-ble-management) ----

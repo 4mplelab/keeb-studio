@@ -45,14 +45,18 @@ export interface SettingsApply {
   setDraft?: (kind: 'statusLed', request: Record<string, unknown>) => void;
 }
 
+/** The same settings, whatever the order of their names (only the names `a` has). */
+export const sameValues = (a: object, b: object) => Object.entries(a).every(([k, v]) => JSON.stringify(v) === JSON.stringify((b as Record<string, unknown>)[k]));
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export async function readHoldTapBackup(c: SettingsClient): Promise<HoldTapBackup> {
   return (await readHoldTaps(c)).list.map(h => ({name: h.name, params: h.current}));
 }
 export async function restoreHoldTaps(b: HoldTapBackup, c: SettingsClient, a: SettingsApply) {
-  const have = new Set((await readHoldTaps(c)).list.map(h => h.name));
+  const have = new Map((await readHoldTaps(c)).list.map(h => [h.name, h.current] as const));
   let changed = false;
-  for (const h of b) if (have.has(h.name)) { await setHoldTap(c, h.name, h.params); changed = true; }
+  // Only what differs: a setting sent back as it is changes nothing (and is not counted as a change to save).
+  for (const h of b) { const cur = have.get(h.name); if (cur && !sameValues(cur, h.params)) { await setHoldTap(c, h.name, h.params); changed = true; } }
   if (changed) a.mark('holdTap');
 }
 
@@ -170,15 +174,19 @@ export async function restoreDevice(b: DeviceBackup, s: SettingsSources, a: Sett
     }
   }
   if (b.power && s.activity && a.stage) {
-    const c = s.activity, before = await readActivity(c), next = {idleMs: b.power.idleMs, sleepMs: b.power.sleepMs};
+    // Only the two times: the keyboard's answer can carry more (which half), and the same times are no change.
+    const c = s.activity, read = await readActivity(c), before = {idleMs: read.idleMs, sleepMs: read.sleepMs}, next = {idleMs: b.power.idleMs, sleepMs: b.power.sleepMs};
     a.stage('power', 'activity', before, next, () => writeActivity(c, next));
   }
   if (b.led && s.statusLed) {
     // Values this firmware does not have are left out; ones the file does not have keep this keyboard's.
     const now = (await readLed(s.statusLed)).current;
     const config = {...now, ...Object.fromEntries(Object.entries(b.led).filter(([k]) => k in now))} as LedConfig;
-    await setLed(s.statusLed, config);
-    a.setDraft?.('statusLed', {set: {config, persist: true}});
-    a.mark('statusLed');
+    // The same values are not written (and not counted as a change to save).
+    if (!sameValues(config, now)) {
+      await setLed(s.statusLed, config);
+      a.setDraft?.('statusLed', {set: {config, persist: true}});
+      a.mark('statusLed');
+    }
   }
 }

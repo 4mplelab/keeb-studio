@@ -20,6 +20,7 @@ import {HelpButton, openHelp} from './components/HelpPage';
 import {helpTopic} from './help/pages';
 import {SiteFooter} from './components/SiteFooter';
 import {Header, UnlockMap, type Notice} from './components/Header';
+import {Info} from './components/ui/info';
 import {ModulePanel} from './components/ModulePanel';
 import {ComboPage} from './components/ComboPage';
 import {TimingPage} from './components/TimingPage';
@@ -61,6 +62,7 @@ import {JIS_MAP, has as hasMap, type LayoutShiftState} from './lib/layout-shift'
 import {history} from './lib/history';
 import {useModuleSettings} from './lib/use-module-settings';
 import {useModuleChanges} from './lib/use-module-changes';
+import {noAiContext, setAiContext, startAiLink} from './lib/ai-link';
 
 type Status = Extract<SourceEvent, {type: 'status'}>;
 type Entry = KeyboardDefinition;
@@ -105,6 +107,8 @@ export function App() {
   const [drawerVersion, setDrawerVersion] = useState(0);
   const [transport, setTransport] = useState<Transport | 'mock' | null>(null);
   const [notices, setNotices] = useState<Notice[]>([]);
+  /** 「AI が変更しました」: counts the AI's changes, so the notice pops in again for each (0: closed). */
+  const [aiNote, setAiNote] = useState(0);
   /** コンボ・マクロ opened from a key's マクロ / タップダンス: that tab, with that one chosen. */
   const [comboOpen, setComboOpen] = useState<{tab: 'macro' | 'tapdance'; pick: number | null; layer: number} | null>(null);
   const [battery, setBattery] = useState<Record<number, number>>({});
@@ -137,6 +141,7 @@ export function App() {
     try { await work(); } finally { savingNow.current = false; setSaving(false); }
   };
   const hasKeyboard = !!snapshot;
+  useEffect(() => { if (!hasKeyboard) setAiNote(0); }, [hasKeyboard]); // the AI's last change, of the keyboard that left
   useEffect(() => { if (!hasKeyboard) setTrackpadOpen(false); else if (page === 'trackpad') setTrackpadOpen(true); }, [page, hasKeyboard]); // closed with the keyboard
   const [comboList, setComboList] = useState<Combo[]>([]);
   /** Names of the runtime tap dances / macros by index, so a key bound to &rtd 0 shows "Q / 2回 Esc", not "rtd". */
@@ -277,6 +282,7 @@ export function App() {
   // A firmware that converts US -> JIS itself (the keymap stays US): the keys are drawn with US characters.
   const hasLayoutShift = useMemo(() => !!clientOf('layoutShift'), [clientOf]);
   const jisLabels = appearance.look.layout === 'jis' && !hasLayoutShift;
+  useEffect(() => startAiLink(), []);
   const layoutShift = useMemo(() => (status?.state === 'ready' ? clientOf('layoutShift') : null), [clientOf, status?.state]);
   // This computer's own layout, and what the keyboard converts for now (from the header): the keymap says whether the
   // drawing is what comes out.
@@ -442,6 +448,7 @@ export function App() {
 
   wasLive.current = !!snapshot && !snapshot.demo;
   const updateOverlay = update && <FirmwareUpdate plan={update} onClose={() => setUpdate(null)} />;
+  if (!snapshot || !shown) setAiContext(noAiContext);
   if (!snapshot || !shown) return <>{updateOverlay}<Start onConnect={connect} onDemo={demo} error={error} lost={lost} connecting={status?.state === 'connecting'} transport={transport} theme={appearance.look.theme} onTheme={theme => appearance.update({theme})} />{timing.panel}</>;
 
   const matched = definition;
@@ -484,10 +491,17 @@ export function App() {
     // Browser settings: the look, the keyboard's colours and each half's ball size.
     appearance: {look: appearance.look, colors: appearance.colors, balls: Object.fromEntries((['left', 'right'] as const).map(h => [h, ballSize(definition, snapshot.deviceName ?? '', h)])),
       pushes: Object.fromEntries((['left', 'right'] as const).map(h => [h, encoderPush(snapshot.deviceName ?? '', h)]))}} : null;
-  const backupApply = {applyMany: edit.applyMany, renameLayer: edit.renameLayer, mark: runtime.mark, addLayer: edit.addLayer, moveLayer: edit.moveLayer,
+  const backupApply = {applyMany: edit.applyMany, renameLayer: edit.renameLayer, mark: runtime.mark, create: runtime.create, addLayer: edit.addLayer, moveLayer: edit.moveLayer,
     stage: runtime.stage, setDraft: runtime.setDraft, pickModule: (slot: string, type: string) => moduleChanges.pick(slot, type, false),
     pointer: pointerClient ? moduleSettings.applyPointer : undefined, turn: encoderClient ? moduleSettings.applyTurn : undefined,
     clicks: encoderClient ? moduleSettings.stageClicks : undefined};
+  /** Resolves false when the keymap could not be put back (the editor shows why); the rest throws. */
+  const discardAll = async () => { const keys = !edit.unsaved || await edit.discard(); await runtime.discard(); if (padChanges.count > 0) pad.current?.revert(); moduleChanges.revert(); if (moduleSettings.unsaved) await moduleSettings.discard(); return keys; };
+  const otherChanges = [...edit.layerChanges, ...runtime.dirty.map(k => t`${{combo: t('コンボ'), macro: t('マクロ'), tapdance: t('タップダンス'), holdTap: t('長押しの判定時間'), statusLed: 'LED', connection: t('接続の設定'), power: t('省電力'), device: t('本体の設定')}[k]}の変更`),
+    ...(padChanges.count > 0 ? [t`トラックパッドの設定（${padChanges.count} 項目）`] : []), ...moduleChanges.labels, ...moduleSettings.labels];
+  // The AI's tools (lib/ai-tools) change the keyboard as the screen does, and only while it is unlocked and read.
+  setAiContext({snapshot, state: connected ? status?.state ?? null : null, transport: transport === 'mock' ? null : transport, model: definition?.name, sources: backupSources, layout: jisLabels ? 'jis' : 'us', demo: transport === 'mock',
+    edit: backupSources ? {apply: backupApply, removeLayer: edit.removeLayer, discard: discardAll, unsaved: () => ({keys: edit.changes, other: otherChanges, fromKeyboard: edit.fromKeyboard}), notify: () => setAiNote(n => n + 1), maxLayerName: edit.limits.maxLayerNameLength, moduleTypes: definition?.modules?.map(m => m.type)} : null});
   const applyAppearance = (a: unknown) => {
     const x = a as {look?: Parameters<typeof appearance.update>[0]; colors?: Parameters<typeof appearance.paint>[0]; balls?: Record<string, number>; pushes?: Record<string, boolean>};
     if (x.look) appearance.update(x.look);
@@ -513,6 +527,7 @@ export function App() {
   // update a second time (two writers on one port).
   return (<>
     {updateOverlay}
+    {aiNote > 0 && <AiNote key={aiNote} onClose={() => setAiNote(0)} />}
     <div className="flex min-h-full flex-col">
       <Header onHelp={() => openHelp(helpTopic(page))} appName={app.name} deviceName={snapshot.deviceName} known={!!matched} demo={transport === 'mock'}
         transport={transport === 'mock' ? null : transport} state={status?.state ?? null} statusText={statusText(status, false)}
@@ -526,8 +541,7 @@ export function App() {
         tools={<><LayoutShiftStatus client={layoutShift} host={hostLayout} onState={setShiftNow} locked={hasLayoutShift && !snapshot.demo && status?.state === 'locked'} os={osUsed} onConnection={() => void setPage('connection')} />
           <HeaderTools zmk={notation === 'zmk'} onZmk={on => { const n = on ? 'zmk' : 'easy'; setNotation(n); store('notation', n); }}
           os={appearance.look.os} onOs={os => appearance.update({os})} /></>}
-        save={saveBar ? <SaveBar changes={edit.changes} layerChanges={[...edit.layerChanges, ...runtime.dirty.map(k => t`${{combo: t('コンボ'), macro: t('マクロ'), tapdance: t('タップダンス'), holdTap: t('長押しの判定時間'), statusLed: 'LED', connection: t('接続の設定'), power: t('省電力'), device: t('本体の設定')}[k]}の変更`),
-                ...(padChanges.count > 0 ? [t`トラックパッドの設定（${padChanges.count} 項目）`] : []), ...moduleChanges.labels, ...moduleSettings.labels]}
+        save={saveBar ? <SaveBar changes={edit.changes} layerChanges={otherChanges}
               unsaved={unsavedAny} fromKeyboard={edit.fromKeyboard} busy={busyAny} saving={saving} justSaved={justSaved && !unsavedAny}
               onSave={once(async () => { try {
                 // Studio Unlock that no key, combo or tap dance can reach after saving: the next connection could not be unlocked.
@@ -551,7 +565,7 @@ export function App() {
                 if (moduleSettings.unsaved) { const why = await moduleSettings.save(); if (why) { setError(t`モジュールの設定を保存できませんでした：${why}`); return; } }
                 setJustSaved(true);
               } catch (e) { setError((e as Error).message); } })}
-              onDiscard={once(async () => { try { if (edit.unsaved) await edit.discard(); await runtime.discard(); if (padChanges.count > 0) pad.current?.revert(); moduleChanges.revert(); if (moduleSettings.unsaved) await moduleSettings.discard(); } catch (e) { setError((e as Error).message); } })}
+              onDiscard={once(async () => { try { await discardAll(); } catch (e) { setError((e as Error).message); } })}
               describe={c => { const p = keyPlace(snapshot.keys, c.position); return {
                 where: easy ? t`レイヤー ${layerNo(c.layerId)} ・ ${p.half} ${p.row} 段目 ${p.col} 番目` : `layer ${layerNo(c.layerId)} ・ position ${c.position}`,
                 before: label(c.before), after: label(c.after)}; }} /> : undefined} />
@@ -848,6 +862,18 @@ function useTiming() {
   return {log, start, panel};
 }
 
+
+/** 「AI が変更しました」: what the AI changed last (it waits for 「キーボードに保存」 like any change). */
+// Floating at the top right, by the save button, so it is seen without moving the page; it pops in again for each change.
+// What changed is in the save button's 「変更を見る」 (several changes asked at once are all there).
+function AiNote({onClose}: {onClose: () => void}) {
+  return <div role="status" className="ai-note fixed top-[72px] right-4 z-40 flex animate-pop-in items-center gap-2.5 rounded-xl py-2.5 pr-2 pl-3 text-sm shadow-[0_12px_32px_rgba(0,0,0,.22)]">
+    <span className="chip chip-info font-bold">AI</span>
+    <span className="font-bold">{t('AI が変更しました')}</span>
+    <Info label={t('AI が変更しました')}>{t('まだ保存していません。右上の「キーボードに保存」で保存、そのメニューの「変更を見る」で中身を確かめ、「破棄」で元に戻せます。')}</Info>
+    <button onClick={onClose} aria-label={t('閉じる')} className="flex size-7 items-center justify-center rounded-md text-muted hover:bg-ground hover:text-text">×</button>
+  </div>;
+}
 
 function Notice({text, onClose}: {text: string; onClose: () => void}) {
   return <div className="flex items-start justify-between gap-3 text-sm text-muted"><span>{text}</span><button onClick={onClose} aria-label={t('閉じる')}>×</button></div>;

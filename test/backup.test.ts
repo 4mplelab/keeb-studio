@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {settingsClient} from '@4mplelab/keebline-zmk/settings';
 import {mockSettings} from '../src/lib/mock-settings.ts';
 import {collect, parse, preview, restore, type Sources} from '../src/lib/backup.ts';
-import {readCombos} from '../src/lib/runtime-behaviors.ts';
+import {readCombos, readMacros, readTapDances, renameMacro} from '../src/lib/runtime-behaviors.ts';
+import {pointerSetters} from '../src/lib/pointer.ts';
 import {memoryStore} from '../src/lib/custom-store.ts';
 
 function keyboard() {
@@ -33,7 +34,8 @@ test('a backup taken and restored on another keyboard gives the same combos, key
   await restore(backup, to, {applyMany: async w => { writes.push(...w); return true; }, renameLayer: async () => {}, mark: k => marked.push(k)});
   assert.deepEqual(writes, [{layerId: 0, position: 0, binding: {behaviorId: 1, param1: 0x70004, param2: 0}}]);
   assert.equal((await readCombos(to.combo!, 16)).length, 3);
-  assert.ok(marked.includes('combo') && marked.includes('macro'));
+  // The combos differ (one was deleted); the macros are the same, so they are not written again nor counted as a change.
+  assert.ok(marked.includes('combo') && !marked.includes('macro'));
   const p = (await to.pointer!.call({getInputProcessor: {id: 0}})).value.processor;
   assert.equal(p.scaleMultiplier, 150);
 });
@@ -174,4 +176,83 @@ test('the radio, LisM Pro\'s settings, the encoder\'s sensitivity and the ball\'
   assert.ok(handed.some(r => JSON.stringify(r) === JSON.stringify({setRotation: {id: 0, value: 90}})));
   // Staged only: nothing written to the keyboard yet.
   assert.equal((await to.radio.list()).find(i => i.key === 'tx_power_dbm')?.value, 8);
+});
+
+test('a macro made by a restore is removed again by 破棄, also after it was renamed on the screen', async () => {
+  const s = keyboard(), made: (() => Promise<unknown>)[] = [];
+  const file = parse(JSON.stringify({...(await collect(s, new Set(['runtime']))), combos: undefined, tapdances: undefined, macros: [{name: 'restored', steps: []}]}));
+  await restore(file, s, {applyMany: async () => true, renameLayer: async () => {}, mark: () => {}, create: (_k, _id, remove) => { made.push(remove); }});
+  assert.equal(made.length, 1);
+  await renameMacro(s.macro!, 'restored', 'renamed');
+  const names = async () => (await readMacros(s.macro!)).macros.map(m => m.name);
+  assert.ok((await names()).includes('renamed'));
+  await made[0]();
+  assert.equal((await names()).includes('renamed'), false);
+  // Already gone (removed on the screen): nothing to do, and no error.
+  await made[0]();
+});
+
+test('a combo whose behavior this keyboard lacks is not written, and leaves no name behind', async () => {
+  const s = keyboard(), asked: string[] = [];
+  const combo = s.combo!, call = combo.call.bind(combo);
+  combo.call = (async (r: Record<string, unknown>) => { asked.push(Object.keys(r)[0]); return call(r as never); }) as never;
+  const b = await collect(s, new Set(['runtime']));
+  const file = parse(JSON.stringify({...b, macros: undefined, tapdances: undefined, combos: [{name: 'gone', keys: [0, 1], binding: {behavior: 'nope', param1: 0, param2: 0}, layerMask: 0, enabled: true, timeoutMs: 0, requirePriorIdleMs: 0, slowRelease: 0}]}));
+  asked.length = 0;
+  await restore(file, s, {applyMany: async () => true, renameLayer: async () => {}, mark: () => {}});
+  assert.equal(asked.includes('setCombo'), false);
+  assert.equal(asked.includes('setComboName'), false);
+});
+
+test('a tap dance made by a restore is removed again by 破棄, and taps past the third are not written', async () => {
+  const s = keyboard(), made: {kind: string; remove: () => Promise<unknown>}[] = [], sets: number[] = [];
+  const td = s.tapdance!, call = td.call.bind(td);
+  td.call = (async (r: {set?: {tapCount: number}}) => { if (r.set) sets.push(r.set.tapCount); return call(r as never); }) as never;
+  const A = {behavior: 'kp', param1: 0x70004, param2: 0};
+  const file = parse(JSON.stringify({format: '4mple-keeb-studio-backup', version: 1, createdAt: '', keyboard: {deviceName: 'LisM'}, tapdances: [{name: 'restored', taps: [A, null, A, A]}]}));
+  await restore(file, s, {applyMany: async () => true, renameLayer: async () => {}, mark: () => {}, create: (kind, _id, remove) => { made.push({kind, remove}); }});
+  // The first and the third tap; the second is "nothing" on a new tap dance already, and there is no fourth.
+  assert.deepEqual(sets, [1, 3]);
+  assert.deepEqual(made.map(m => m.kind), ['tapdance']);
+  const names = async () => (await readTapDances(s.tapdance!)).list.map(x => x.name);
+  assert.ok((await names()).includes('restored'));
+  await made[0].remove();
+  assert.equal((await names()).includes('restored'), false);
+});
+
+test('combos that differ only in what they do are written again; the same file a second time changes nothing', async () => {
+  const s = keyboard(), marked: string[] = [];
+  const b = await collect(s, new Set(['runtime']));
+  const file = parse(JSON.stringify({...b, macros: undefined, tapdances: undefined, combos: b.combos!.map((c, n) => (n === 0 ? {...c, binding: {behavior: 'kp', param1: 0x70010, param2: 0}} : c))}));
+  const apply = {applyMany: async () => true, renameLayer: async () => {}, mark: (k: string) => { marked.push(k); }};
+  await restore(file, s, apply);
+  const list = await readCombos(s.combo!, 16);
+  assert.equal(list.length, 3);
+  assert.deepEqual(list[0].binding, {behaviorId: 1, param1: 0x70010, param2: 0});
+  assert.deepEqual(marked, ['combo']);
+  marked.length = 0;
+  await restore(file, s, apply);
+  assert.deepEqual(marked, []);
+});
+
+test('each trackball setting that differs is sent, and only that one', async () => {
+  const cases: [Record<string, unknown>, Record<string, unknown>[]][] = [
+    [{scaleMultiplier: 3, scaleDivisor: 2}, pointerSetters.scale(0, 3, 2)],
+    [{activeLayers: 6}, pointerSetters.activeLayers(0, 6)],
+    [{xInvert: true}, pointerSetters.invert(0, true, false)],
+    [{axisSnapMode: 2}, pointerSetters.snap(0, 2)],
+    [{tempLayerEnabled: true}, pointerSetters.tempLayer(0, true)],
+    [{tempLayerLayer: 3}, pointerSetters.tempLayerLayer(0, 3)],
+    [{tempLayerActivationDelayMs: 120}, pointerSetters.tempLayerOn(0, 120)],
+    [{tempLayerDeactivationDelayMs: 900}, pointerSetters.tempLayerOff(0, 900)],
+    [{rotationDegrees: 90}, pointerSetters.rotation(0, 90)],
+    [{xySwapEnabled: true}, pointerSetters.swap(0, true)],
+  ];
+  for (const [change, expected] of cases) {
+    const s = keyboard(), handed: unknown[] = [];
+    const b = await collect(s, new Set(['modules']));
+    const file = parse(JSON.stringify({...b, encoders: undefined, pointer: b.pointer!.map(p => (p.name === 'central' ? {...p, ...change} : p))}));
+    await restore(file, s, {applyMany: async () => true, renameLayer: async () => {}, mark: () => {}, pointer: async r => { handed.push(...r); }, turn: async () => {}});
+    assert.deepEqual(handed, expected, JSON.stringify(change));
+  }
 });

@@ -120,6 +120,9 @@ input[type="range"]:hover::-webkit-slider-thumb, input[type="range"]:active::-we
 .chip-accent, .glow-accent { --chip: #E0453F; }
 .chip-ok, .glow-ok { --chip: #2FA35A; }
 .chip-warn, .glow-warn { --chip: #D49A12; }
+.chip-info { --chip: var(--state-on); }
+/* 「AI が変更しました」: the info colour, strong enough to be noticed over the page. */
+.ai-note { border: 1.5px solid var(--state-on); background: color-mix(in srgb, var(--state-on) 12%, var(--panel)); }
 /* Caution as plain text (a note that something works other than expected): the warn colour, readable on the panel. */
 .text-warn { color: color-mix(in srgb, #D49A12 72%, var(--text)); }
 .chip-muted { --chip: var(--muted); box-shadow: none; }

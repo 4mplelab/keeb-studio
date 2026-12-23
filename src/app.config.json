@@ -28,5 +28,6 @@
    "kind": "x",
    "url": "https://x.com/4mple_"
   }
- ]
+ ],
+ "mcpRelay": "https://keeb-studio-mcp.4mple-lab.workers.dev"
 }

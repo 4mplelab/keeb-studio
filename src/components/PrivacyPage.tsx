@@ -41,6 +41,9 @@ export function PrivacyPage() {
     {title: t('キーボードの設定'), body: <>
       <p>{t('キーマップや設定は、ブラウザとキーボードの間だけでやり取りします。外部には送りません。')}<br />{t('アプリの設定（テーマなど）は、このブラウザの中だけに保存します。')}</p>
     </>},
+    {title: t('AI とつなぐ'), body: <>
+      <p>{t('「設定」で「AI とつなぐ」をオンにしたときだけ、AI が読んだキーボードの情報・キーマップ・設定を、中継を通して AI に渡します。')}<br />{t('「インターネット経由」では、4mple Lab の中継（Cloudflare, Inc. のサービス）を通ります。中継はやり取りを渡すだけで、キーマップを保存しません。')}<br />{t('AI に渡した情報の扱いは、使う AI のサービスの決まりに従います。')}</p>
+    </>},
     {title: t('お問い合わせ'), body: <>
       <p>{t('このページについてのお問い合わせは、GitHub の Issues へどうぞ。')}</p>
       <p><External href="https://github.com/4mplelab/keeb-studio/issues">GitHub Issues</External></p>
@@ -58,7 +61,7 @@ export function PrivacyPage() {
       <main className="mx-auto flex w-full max-w-[720px] flex-1 flex-col gap-12 px-5 py-10 sm:px-8">
         <div className="flex flex-col gap-2">
           <h1 className="text-[24px] leading-tight font-bold tracking-[-0.01em]">{t('プライバシーポリシー')}</h1>
-          <p className="text-help leading-relaxed text-muted">{t('2026 年 12 月 11 日 制定')}</p>
+          <p className="text-help leading-relaxed text-muted">{t('2026 年 12 月 11 日 制定、12 月 23 日 改定')}</p>
         </div>
         {sections.map(s => (
           <section key={s.title} className="flex flex-col gap-3 text-[13px] leading-[1.8]">

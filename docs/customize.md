@@ -31,6 +31,7 @@
 - `links`：キーボードを選ぶ画面の下に並ぶリンク
 - `sponsor`：寄付のページの URL（GitHub Sponsors など）。GitHub・X のアイコンの左に「寄付」と出る。消すと出ない
 - `social`：GitHub・X のアイコンのリンク
+- `mcpRelay`：「AI とつなぐ」のインターネット経由の中継の URL。自分の Cloudflare に置く（[mcp/README.md](../mcp/README.md)）。消すと「このパソコンの中継」だけになる
 
 ## 2. 色
 

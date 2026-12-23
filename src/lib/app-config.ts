@@ -9,4 +9,6 @@ export const app = config as {name: string; catch?: string; lead?: string; base?
   /** Icon links (the source on GitHub, X), as on the 4mple Lab site. */
   social?: {kind: 'github' | 'x'; url: string}[];
   /** Where to donate (GitHub Sponsors…), shown with the icon links as 「寄付」. None: not shown. */
-  sponsor?: string};
+  sponsor?: string;
+  /** The AI relay on Cloudflare (mcp/cloudflare, https://…workers.dev). None: AI とつなぐ offers only this computer. */
+  mcpRelay?: string};
