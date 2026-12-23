@@ -256,3 +256,17 @@ test('each trackball setting that differs is sent, and only that one', async () 
     assert.deepEqual(handed, expected, JSON.stringify(change));
   }
 });
+
+test('a file without layer ids: the trackball\'s layers stay by place, and its temp layer is the layer at that place', async () => {
+  const kp = (code: number) => ({behaviorId: 1, param1: code, param2: 0}), key = (code: number) => ({behavior: 'kp', param1: code, param2: 0});
+  const s = keyboard(), handed: unknown[] = [];
+  // This keyboard's layers were moved: the second place holds the layer whose id is 2.
+  s.layers = [{id: 0, name: 'Base', bindings: [kp(4), kp(5)]}, {id: 2, name: 'A', bindings: [kp(6), kp(7)]}, {id: 1, name: 'B', bindings: [kp(8), kp(9)]}];
+  const ball = (await collect(s, new Set(['modules']))).pointer!.find(p => p.name === 'central')!;
+  const file = parse(JSON.stringify({format: '4mple-keeb-studio-backup', version: 1, createdAt: '', keyboard: {deviceName: 'LisM'},
+    keymap: {layers: [{name: 'Base', bindings: [key(4), key(5)]}, {name: 'A', bindings: [key(6), key(7)]}, {name: 'B', bindings: [key(8), key(9)]}]},
+    // On the second layer of the file only; the temp layer is the second layer too.
+    pointer: [{...ball, activeLayers: 0b010, tempLayerEnabled: true, tempLayerLayer: 1}]}));
+  await restore(file, s, {applyMany: async () => true, renameLayer: async () => {}, mark: () => {}, pointer: async r => { handed.push(...r); }, turn: async () => {}});
+  assert.deepEqual(handed, [...pointerSetters.activeLayers(0, 0b010), ...pointerSetters.tempLayer(0, true), ...pointerSetters.tempLayerLayer(0, 2)]);
+});

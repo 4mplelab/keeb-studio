@@ -62,6 +62,8 @@ export const typeOf = (b: ZmkBehavior): string | undefined =>
 const find = (behaviors: ZmkBehavior[], type: string) =>
   behaviors.find(b => FIND[type]?.alias.includes(b.alias)) ?? behaviors.find(b => FIND[type]?.name?.test(b.name));
 const key = (b: ZmkBehavior) => b.alias || b.name;
+/** The types whose first number is a layer. */
+const LAYER_TYPES = ['mo', 'tog', 'to', 'sl', 'lt'];
 /** How a behavior is named in a raw binding ("&name"): its alias, or its display name in that shape when the firmware gives no alias. */
 const rawName = (b: ZmkBehavior | undefined) => b?.alias || (b?.name ?? 'behavior').toLowerCase().replace(/[^a-z0-9]+/g, '_');
 
@@ -87,8 +89,13 @@ export async function exportKeyboardHub(s: Sources, name: string, layout: 'us' |
   const macroNames = new Map(s.macro ? (await readMacros(s.macro)).macros.map(m => [m.slot, m.name] as const) : []);
   const tapNames = new Map(s.tapdance ? (await readTapDances(s.tapdance)).list.map(x => [x.index, x.name] as const) : []);
   const byKey = new Map(s.behaviors.map(x => [key(x), x]));
+  // The format has no layer ids: a key names a layer by its place in the file's list. This keyboard's keys name it by
+  // id, which is another number once a layer was added, moved or removed. (`exact`, for the AI's tools: ids, as read.)
+  const place = new Map((b.keymap?.layers ?? []).flatMap((l, i) => (l.id === undefined ? [] : [[l.id, i] as const])));
+  // Renumbered before it is written, so a layer key that has to stay raw ("&lt 2 …", a tap with a modifier) is by place too.
+  const placed = (p: Portable): Portable => { const x = byKey.get(p.behavior); return x && LAYER_TYPES.includes(typeOf(x) ?? '') ? {...p, param1: place.get(p.param1) ?? p.param1} : p; };
   const ids = s.layers.map(l => l.id);
-  const conv = (p: Portable): KhBinding => (exact ? toKhExact(p, byKey.get(p.behavior), s.behaviors, macroNames, tapNames, ids) : toKh(p, byKey.get(p.behavior), macroNames, tapNames));
+  const conv = (p: Portable): KhBinding => (exact ? toKhExact(p, byKey.get(p.behavior), s.behaviors, macroNames, tapNames, ids) : toKh(placed(p), byKey.get(p.behavior), macroNames, tapNames));
   const layers: KhKeymap['layers'] = (b.keymap?.layers ?? []).map(l => ({...(exact ? {id: l.id} : {}), name: l.name, bindings: l.bindings.map(conv)}));
   for (const e of b.encoders ?? []) for (const r of e.layers) {
     // An encoder's layer is a layer id (not its place in the list).
@@ -100,7 +107,7 @@ export async function exportKeyboardHub(s: Sources, name: string, layout: 'us' |
     $schema: KH_SCHEMA, keyboard: s.deviceName.toLowerCase().replace(/[^a-z0-9]+/g, '-'), name, layout, layers,
     modules: (b.pointer ?? []).map((p, id) => ({
       name: p.name, type: 'trackball', scaleX: p.scaleDivisor ? p.scaleMultiplier / p.scaleDivisor : p.scaleMultiplier, scaleY: p.scaleDivisor ? p.scaleMultiplier / p.scaleDivisor : p.scaleMultiplier,
-      invertX: p.xInvert, invertY: p.yInvert, ...(p.tempLayerEnabled ? {tempLayer: p.tempLayerLayer} : {}),
+      invertX: p.xInvert, invertY: p.yInvert, ...(p.tempLayerEnabled ? {tempLayer: exact ? p.tempLayerLayer : place.get(p.tempLayerLayer) ?? p.tempLayerLayer} : {}),
       ...(p.activeLayers ? {activeLayers: Array.from({length: 32}, (_, i) => i).filter(i => (p.activeLayers >>> i) & 1)} : {}),
       firmwareDialect: {zmk: {cormoran_rip: {processorId: id, scaleMultiplier: p.scaleMultiplier, scaleDivisor: p.scaleDivisor, axisSnapMode: p.axisSnapMode, xyToScrollEnabled: p.xyToScrollEnabled,
         tempLayerActivationDelayMs: p.tempLayerActivationDelayMs, tempLayerDeactivationDelayMs: p.tempLayerDeactivationDelayMs}}},
@@ -218,6 +225,8 @@ export function isKeyboardHub(v: unknown): v is KhKeymap {
 /**
  * A backup of this keyboard made from a KeyboardHub keymap, to go through the usual preview and restore.
  * `notes` lists what could not be carried over.
+ * Layer numbers stay as the file has them (places in its list): the restore turns them into this keyboard's layer
+ * ids, as for any file whose layers have no id.
  */
 export function fromKeyboardHub(doc: KhKeymap, s: Sources): {backup: Backup; notes: string[]} {
   const notes = new Set<string>();

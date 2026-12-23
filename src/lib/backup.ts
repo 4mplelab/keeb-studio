@@ -195,8 +195,10 @@ export async function restore(file: Backup, s: Sources, a: Apply) {
       const [m] = layers.splice(from, 1); layers.splice(li, 0, m);
     }
   }
+  // A file without layer ids (a KeyboardHub keymap; a backup from before layers could be added or moved) names a
+  // layer by its place in the file, which was its id then: the same renumbering, from the place.
   const ids = new Map<number, number>();
-  file.keymap?.layers.forEach((l, li) => { if (l.id !== undefined && targets[li]) ids.set(l.id, targets[li]!.id); });
+  file.keymap?.layers.forEach((l, li) => { if (targets[li]) ids.set(l.id ?? li, targets[li]!.id); });
   const b = relayer(file, ids);
   // A layer's order number in the file (connections remember layers by it) → its order here.
   const order = (n: number) => { const x = targets[n]; const at = x ? layers.findIndex(y => y.id === x.id) : -1; return at < 0 ? n : at; };
