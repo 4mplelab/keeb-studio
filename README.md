@@ -117,7 +117,7 @@ src/
 ├── lib/              接続・機種の判定・キーの見た目・デモ
 ├── components/       キーマップの図など
 └── styles/           色・フォント（tokens.css）
-mcp/                  「AI とつなぐ」の中継（Cloudflare 用・このパソコン用）→ mcp/README.md
+mcp/                  「AI とつなぐ」の中継（Cloudflare 用・このパソコン用）→ mcp/DEVELOPMENT.md
 ```
 
 ## 🌏 言語

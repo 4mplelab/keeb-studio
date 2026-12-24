@@ -1,7 +1,7 @@
 import type {ReactNode} from 'react';
 import {t} from '../lib/i18n';
 import {fwSince} from '../lib/fw-since';
-import {Figure, Flow, Important, Item, Note, Points, Shot, Step, Tabs, To} from './parts';
+import {Figure, Flow, Important, Item, Note, Points, Shot, Step, Steps, Tabs, To} from './parts';
 
 /*
  * The help, a page for each screen of the app (BASE/help/<id>). The ? in the app's header opens the page of the
@@ -464,6 +464,62 @@ export function helpPages(): HelpPageDef[] {
       {id: 'chirakey', title: t('Chirakey との連携'), body: <>
         <p>{t('オンにすると、つなぐときに Chirakey から接続を譲ってもらい、切断したら Chirakey に戻します。')}</p>
         <Note>{t('はじめてのとき、Chrome が「ローカルネットワークへのアクセス」の許可を求めます。許可しなかったときは、アドレスバーの左のアイコンのサイトの設定から変えられます。')}</Note>
+      </>},
+    ]},
+
+    {id: 'ai', title: t('AI とつなぐ'), lead: t('Claude などの AI に頼んで、キーマップや設定を読んだり変えたりできます。'), sections: [
+      {id: 'can', title: t('AI に頼めること'), body: <>
+        <Points items={[
+          <Item name={t('相談する')}>{t('「いまのキーマップで使いにくそうなところを教えて」「記号はどこにある？」')}</Item>,
+          <Item name={t('キーを変える')}>{t('「左手の親指に英数、右手の親指にかなを割り当てて」（まとめて変えられます）')}</Item>,
+          <Item name={t('レイヤー')}>{t('「数字と記号のレイヤーを足して」（消す・並べ替える・名前を変えることもできます）')}</Item>,
+          <Item name={t('Mac・iPad・Windows の使い分け')}>{t('「Mac 用と iPad 用のレイヤーを作って、接続先ごとに切り替わるようにして」')}</Item>,
+          <Item name={t('コンボ')}>{t('「J と K を同時に押したら Esc にして」')}</Item>,
+          <Item name={t('マクロ・タップダンス')}>{t('「メールの署名を打つマクロを作って」「2 回押したら Caps Lock になるキーにして」')}</Item>,
+          <Item name={t('判定時間')}>{t('「長押しのつもりがないのに Shift になる。直して」')}</Item>,
+          <Item name={t('トラックボール・エンコーダー')}>{t('「カーソルを少し遅くして」「左のエンコーダーで音量を変えられるようにして」')}</Item>,
+          <Item name={t('LED・省電力')}>{t('「LED を暗めにして」「電池が長持ちする設定にして」')}</Item>,
+          <Item name={t('変更の確認と取り消し')}>{t('「まだ保存していない変更を教えて」「全部元に戻して」')}</Item>,
+        ]} />
+        <Important>
+          <b>{t('AI が変えたものは、「キーボードに保存」を押すまで保存されません。')}</b>
+          <span>{t('保存する前に、保存ボタンのメニューの「変更を見る」で確かめてください。「破棄」で全部取り消せます。')}</span>
+        </Important>
+        <Note>{t('保存・キーボードとの接続・ロックの解除・FW の更新は、AI にはできません。')}</Note>
+      </>},
+      {id: 'connect', title: t('つなぎ方'), body: <>
+        <Tabs items={[
+          {label: t('インターネット経由（おすすめ）'), body: <>
+            <p>{t('インストールは要りません。')}</p>
+            <Steps items={[
+              t('「設定」の「AI とつなぐ」で「AI から使う」にチェックを入れ、「AI に入れる URL」をコピーします。'),
+              t('AI の設定に URL を入れます。Claude では「カスタマイズ」→「コネクタ」→「追加」→「カスタムコネクタを追加」です。'),
+              t('Keeb Studio でキーボードをつなぎ、ロックを解除して、AI に頼みます。'),
+            ]} />
+            <Important>
+              <b>{t('URL は人に見せないでください。')}</b>
+              <span>{t('URL を知っている人は、ページを開いている間、設定を読んだり変えたりできます。見られたときは「URL を作り直す」を押します。')}</span>
+            </Important>
+            <Note>{t('インターネット経由には利用量の制限があり、一時的に使えなくなることがあります。そのときは、時間をおくか「このパソコンの中継」を使ってください。画面での設定は、いつもどおりできます。')}</Note>
+          </>},
+          {label: t('このパソコンの中継'), body: <>
+            <p>{t('4mple Lab の中継を通したくないときに使います。Node.js（20 以降）が要ります。')}</p>
+            <Steps items={[
+              t('AI に中継を登録します（コマンドは、下の「くわしい使い方」にあります）。'),
+              t('「設定」の「AI とつなぐ」で「AI から使う」にチェックを入れ、「つなぎ先」を「このパソコンの中継」にします。'),
+              t('Chrome が「ローカルネットワークへのアクセス」の許可を求めたら、許可します。'),
+            ]} />
+          </>},
+        ]} />
+        <Note>{t('どちらのつなぎ方でも、AI が読んだキーマップや設定は、お使いの AI のサービスに送られます。')}</Note>
+        <p><a href="https://github.com/4mplelab/keeb-studio/blob/main/docs/ai.md" target="_blank" rel="noreferrer">{t('くわしい使い方（GitHub）')}</a></p>
+      </>},
+      {id: 'trouble', title: t('AI から使えないとき'), body: <>
+        <Points items={[
+          <Item name={t('「開いていない」と言われる')}>{t('Keeb Studio のページを開き、「AI から使う」にチェックが入っているか確かめてください。')}</Item>,
+          <Item name={t('「ロックされている」と言われる')}>{t('キーボードの「Studio 解除」のキーを押してください。')}</Item>,
+          <Item name={t('「別のタブで使っています」と出る')}>{t('使いたいほうのタブで「このタブでつなぐ」を押してください。')}</Item>,
+        ]} />
       </>},
     ]},
 

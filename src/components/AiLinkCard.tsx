@@ -24,7 +24,7 @@ export function AiLinkCard() {
           {s.on && <StatusChip status={status} local={s.target === 'local'} />}
         </span>
 
-        <Label info={t('インターネット経由は、4mple Lab の中継（Cloudflare）を通ります。中継はやり取りを渡すだけで、キーマップを保存しません。このパソコンの中継は、外にキーマップを出しませんが、中継を起動しておく必要があります。')}>{t('つなぎ先')}</Label>
+        <Label info={t('インターネット経由は、4mple Lab の中継（Cloudflare）を通ります。中継はやり取りを渡すだけで、キーマップを保存しません。利用量の制限があり、一時的に使えなくなることがあります。このパソコンの中継は、外にキーマップを出しませんが、中継を起動しておく必要があります。')}>{t('つなぎ先')}</Label>
         <Choice label={t('つなぎ先')} value={s.target} options={targets} onPick={target => updateAiSettings({target})} />
 
         <Label info={t('AI の設定（Claude ならコネクタ、Claude Code なら claude mcp add）に、この URL を入れます。')}>{t('AI に入れる URL')}</Label>
