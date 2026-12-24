@@ -434,8 +434,9 @@ export function App() {
   };
   /** キーボードなしで試す: the demo keyboard of this definition — everything works, nothing leaves the browser. */
   const demo = (chosen: Entry) => connect(chosen, 'mock');
+  const anyUnsaved = edit.unsaved || runtime.dirty.length > 0 || padChanges.count > 0 || moduleChanges.pending.length > 0 || moduleSettings.unsaved;
   const leave = async () => {
-    if ((edit.unsaved || runtime.dirty.length > 0 || padChanges.count > 0 || moduleChanges.pending.length > 0 || moduleSettings.unsaved) && !(await ask.confirm({title: t('切断しますか？'), body: t('保存していない変更があります。キーボードの電源を切ると元に戻ります。'), ok: t('切断する'), danger: true}))) return false;
+    if (anyUnsaved && !(await ask.confirm({title: t('切断しますか？'), body: t('保存していない変更があります。キーボードの電源を切ると元に戻ります。'), ok: t('切断する'), danger: true}))) return false;
     leaving.current = true;
     try { await keyboard.current?.disconnect(); } finally { leaving.current = false; }
     wasLive.current = false; setSnapshot(null); setEntry(undefined); setStatus(null); setSelected(null); setModuleOpen(null);
@@ -607,7 +608,7 @@ export function App() {
         <main className="flex min-w-0 flex-[999_1_640px] flex-col gap-5 px-4 pt-5 pb-8 sm:px-8 sm:pt-7">
           <DevicePage info={clientOf('deviceInfo')} activity={clientOf('activity')} watchdog={clientOf('watchdog')} definition={definition} onBackup={() => setPage('backup')} demo={!!snapshot.demo} locked={status?.state === 'locked'} runtime={runtime}
             fw={live && !snapshot.demo ? (() => { const index = fwUpdateIndex(keyboard.current?.studio()), client = clientOf('customSettings'); return index !== undefined && client ? {client, index} : null; })() : null}
-            fwRead={fwKb} fwDemo={transport === 'mock'} fwBle={transport === 'ble'} drawing={halfDrawing} pro={pro}
+            fwRead={fwKb} unsaved={anyUnsaved} fwDemo={transport === 'mock'} fwBle={transport === 'ble'} drawing={halfDrawing} pro={pro}
             onUpdate={o => {
               if (snapshot.demo || transport === 'mock') {
                 openUpdate({keyboard: definition?.name ?? snapshot.deviceName, drawing: o.drawing, folder: null, wipe: o.wipe, central: o.central, rebootCentral: async () => {}, demo: {tag: o.demoTag ?? '', self: demoSelfUpdate}});

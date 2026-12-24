@@ -1597,7 +1597,6 @@
  "「閉じる」を押す": "Press Close",
  "目安（LisM）": "ROUGHLY (LisM)",
  "合わせて 2〜3 分。左手を USB で送ると、合わせて 1 分ほど。": "2–3 minutes in all; about 1 minute if the left half is sent over USB.",
- "右手を USB でつなぎ、ロックを解除して、「本体」の画面の「最新にする」を押します。": "Connect the right half over USB, unlock, and press Update on the Device screen.",
  "「完了」が出るまで、両手とも電源を切らず、右手のケーブルを抜かないでください。": "Until it says Done, keep both halves powered and keep the right half's cable in.",
  "送り終えたあとも、右手は 20 秒ほど自分で書き換えます（更新の画面に「書き換え中」と出ます）。": "After it is sent, the right half installs it itself for about 20 seconds (the update shows Installing).",
  "途中で電源が切れたときは、右手を USB でつなぎ直してください。更新の画面が、書き込みモードで書き直します（「もう一度」を押すこともあります）。": "If it loses power, connect the right half over USB again: the update writes it again in write mode (you may need to press Retry).",
@@ -1968,5 +1967,17 @@
  "「このパソコンの中継が見つかりません」と出る": "“Relay on this computer not found” appears",
  "中継を登録した AI を開いてください（登録したあとは開き直します）。開いているのに出るときは、Chrome のサイトの設定で「ローカルネットワークへのアクセス」を許可してください。": "Open the AI you registered the relay with (restart it after registering). If it still appears, allow access to the local network in Chrome’s site settings.",
  "「AI とつなぐ」で「このパソコンの中継」を選んだとき、使う AI（Claude Code・Claude Desktop・そのほか）ごとに、登録する内容をコピーできるようにしました。": "In “Connect to AI”, when “Relay on this computer” is chosen, you can now copy what to register for each AI (Claude Code, Claude Desktop or another).",
- "そのほか": "Other"
+ "そのほか": "Other",
+ "右手を USB でつなぎ、ロックを解除して、「本体」の画面の「最新にする」を押します。確認が出るので、「更新する」を押すと始まります。": "Connect the right half over USB, unlock, and press Update on the Device screen. A confirmation appears; press “Update” to start.",
+ "「最新にする」や FW のファイルの書き込みを押したとき、始める前に確認を出すようにしました。抜いてはいけないことと、保存していない変更が消えることを知らせます。": "Pressing Update, or writing chosen firmware files, now asks before it starts. It tells you not to unplug the cable, and that unsaved changes will be lost.",
+ "「完了」が出るまで、両手とも電源を切らず、USB ケーブルを抜かないでください。": "Until “Done” appears, keep both halves on and do not unplug the USB cable.",
+ "画面に案内が出るまで、USB ケーブルを抜かず、電源も切らないでください。": "Do not unplug the USB cable or switch the keyboard off until the screen tells you to.",
+ "終わるまで数分かかります。その間、キーボードを使えないことがあります。": "It takes a few minutes, and the keyboard may not work during that time.",
+ "保存していない変更は消えます。残すときは、先に「キーボードに保存」を押してください。": "Changes you have not saved will be lost. To keep them, press “Save to keyboard” first.",
+ "選んだ FW を書き込みますか？": "Write the chosen firmware?",
+ "FW を最新にしますか？": "Update the firmware?",
+ "{0} をもう一度書き込みますか？": "Write {0} again?",
+ "FW を {0} に更新しますか？": "Update the firmware to {0}?",
+ "書き込む": "Write",
+ "更新する": "Update"
 }

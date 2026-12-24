@@ -293,6 +293,8 @@ export function DevicePage(p: Common & {info: SettingsClient | null; activity: S
   runtime: Runtime;
   /** The firmware can be updated over USB (zmk-config-LisMPro's lism_fw): its custom settings. */
   fw?: {client: SettingsClient; index: number} | null;
+  /** There are changes not saved yet: the update restarts the keyboard, which loses them. */
+  unsaved?: boolean;
   onUpdate?: (o: UpdateRequest) => void;
   /** The keymap screen's drawing (keys, modules), for the halves' pictures. */
   drawing?: KeyboardDrawing;
@@ -371,8 +373,16 @@ export function DevicePage(p: Common & {info: SettingsClient | null; activity: S
         {(() => {
           const usb = !!((p.fw || (fwDemo && halves)) && p.onUpdate && pages);
           const update = async (o: UpdateRequest) => {
-            if (o.wipe && !(await ask.confirm({title: t('設定を消して最新にしますか？'), danger: true, ok: t('消して最新にする'),
-              body: <>{t('両手の設定をすべて消してから、最新の FW を書き込みます。')}{'\n'}{t('キーマップ・コンボ・マクロ・Bluetooth の登録なども消えます。')}{'\n'}{t('残したい設定は、先にバックアップしてください。')}</>}))) return;
+            // Always asked first: once it has started, the cable must stay in until it ends.
+            const self = fwDemo ? demoSelfUpdate : !!p.fwRead?.features.includes(SELF_FEATURE);
+            const care = <Warn>{self && !o.wipe ? t('「完了」が出るまで、両手とも電源を切らず、USB ケーブルを抜かないでください。') : t('画面に案内が出るまで、USB ケーブルを抜かず、電源も切らないでください。')}</Warn>;
+            const ok = await ask.confirm(o.wipe
+              ? {title: t('設定を消して最新にしますか？'), danger: true, ok: t('消して最新にする'),
+                body: <div className="flex flex-col gap-3"><p>{t('両手の設定をすべて消してから、最新の FW を書き込みます。')}<br />{t('キーマップ・コンボ・マクロ・Bluetooth の登録なども消えます。')}<br />{t('残したい設定は、先にバックアップしてください。')}</p>{care}</div>}
+              : {title: o.files ? t('選んだ FW を書き込みますか？') : !latest ? t('FW を最新にしますか？') : halves && upToDate(halves, latest.tag, true) ? t`${latest.tag} をもう一度書き込みますか？` : t`FW を ${latest.tag} に更新しますか？`,
+                ok: o.files || (halves && upToDate(halves, latest?.tag, true)) ? t('書き込む') : t('更新する'),
+                body: <div className="flex flex-col gap-3">{care}{p.unsaved && <Warn>{t('保存していない変更は消えます。残すときは、先に「キーボードに保存」を押してください。')}</Warn>}<p>{t('終わるまで数分かかります。その間、キーボードを使えないことがあります。')}<br />{t('設定（キーマップ・コンボなど）は残ります。')}</p></div>});
+            if (!ok) return;
             p.onUpdate!({...o, drawing: p.drawing, folder: o.files ? null : pages ?? null, product: fwSource.product || undefined, ...(fwDemo ? {demoTag: release?.tag ?? 'v1.0.0'} : {})});
           };
           // The connected half's info is enough to update: the other half is written over its own USB port, so a

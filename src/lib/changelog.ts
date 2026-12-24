@@ -9,6 +9,11 @@ export type ChangeKind = 'add' | 'change' | 'fix';
 export type Release = {version: string; date: string; changes: {kind: ChangeKind; items: string[]}[]};
 
 export const releases: Release[] = [
+  {version: '1.8.2', date: '2026-12-24', changes: [
+    {kind: 'change', items: [
+      t('「最新にする」や FW のファイルの書き込みを押したとき、始める前に確認を出すようにしました。抜いてはいけないことと、保存していない変更が消えることを知らせます。'),
+    ]},
+  ]},
   {version: '1.8.1', date: '2026-12-24', changes: [
     {kind: 'change', items: [
       t('「AI とつなぐ」で「このパソコンの中継」を選んだとき、使う AI（Claude Code・Claude Desktop・そのほか）ごとに、登録する内容をコピーできるようにしました。'),
