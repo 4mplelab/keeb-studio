@@ -33,6 +33,7 @@ import {BLE_RADIO, demoLinks, readLinks} from './lib/ble-radio';
 import {FULL_FORGET, FULL_NOW, LISM_PRO, demoPro, fullKey} from './lib/lism-pro';
 import type {Radio} from './components/RadioCard';
 import {appEndOf, fwSelfCall, fwSettings, fwUpdateIndex, localDate, readKeyboard, requestBootloader, SELF_FEATURE, SOURCE_LOCAL, type KeyboardFw} from './lib/lism-fw';
+import {readVersionsOverUsb} from './lib/fw-verify';
 import {AppearancePage} from './components/AppearancePage';
 import {BackupPage} from './components/BackupPage';
 import {PresetMenu} from './components/PresetMenu';
@@ -121,6 +122,9 @@ export function App() {
   const wasLive = useRef(false), leaving = useRef(false);
   /** Updating the firmware over USB: the halves reboot, which is not a lost connection. */
   const [update, setUpdate] = useState<UpdatePlan | null>(null);
+  // The first one stays until it is closed: the button behind the update keeps the focus, and pressing it again (Enter,
+  // Space) put another plan under the open screen — which stayed at 準備中 while the update went on unseen.
+  const openUpdate = (plan: UpdatePlan) => setUpdate(open => open ?? plan);
   const updating = useRef(false); updating.current = !!update;
   const ask = useAsk();
   /** The trackpad half clicked on the keymap, shown first on the trackpad page. */
@@ -603,10 +607,10 @@ export function App() {
         <main className="flex min-w-0 flex-[999_1_640px] flex-col gap-5 px-4 pt-5 pb-8 sm:px-8 sm:pt-7">
           <DevicePage info={clientOf('deviceInfo')} activity={clientOf('activity')} watchdog={clientOf('watchdog')} definition={definition} onBackup={() => setPage('backup')} demo={!!snapshot.demo} locked={status?.state === 'locked'} runtime={runtime}
             fw={live && !snapshot.demo ? (() => { const index = fwUpdateIndex(keyboard.current?.studio()), client = clientOf('customSettings'); return index !== undefined && client ? {client, index} : null; })() : null}
-            fwRead={fwKb} fwDemo={transport === 'mock'} drawing={halfDrawing} pro={pro}
+            fwRead={fwKb} fwDemo={transport === 'mock'} fwBle={transport === 'ble'} drawing={halfDrawing} pro={pro}
             onUpdate={o => {
               if (snapshot.demo || transport === 'mock') {
-                setUpdate({keyboard: definition?.name ?? snapshot.deviceName, drawing: o.drawing, folder: null, wipe: o.wipe, central: o.central, rebootCentral: async () => {}, demo: {tag: o.demoTag ?? '', self: demoSelfUpdate}});
+                openUpdate({keyboard: definition?.name ?? snapshot.deviceName, drawing: o.drawing, folder: null, wipe: o.wipe, central: o.central, rebootCentral: async () => {}, demo: {tag: o.demoTag ?? '', self: demoSelfUpdate}});
                 return;
               }
               const index = fwUpdateIndex(keyboard.current?.studio()), client = clientOf('customSettings');
@@ -614,7 +618,9 @@ export function App() {
               const session = keyboard.current?.studio();
               // The firmware updates itself (no bootloader, no port to pick): over this connection, the other half through it.
               const self = session && fwKb?.features.includes(SELF_FEATURE) ? {call: fwSelfCall(session), relay: !!fwKb.central?.relay} : undefined;
-              setUpdate({keyboard: definition?.name ?? snapshot.deviceName, drawing: o.drawing, folder: o.folder ?? null, product: o.product, files: o.files, wipe: o.wipe, central: o.central, appEnd: appEndOf(definition), self,
+              openUpdate({keyboard: definition?.name ?? snapshot.deviceName, drawing: o.drawing, folder: o.folder ?? null, product: o.product, files: o.files, wipe: o.wipe, central: o.central, appEnd: appEndOf(definition), self,
+                // After a self-update: the versions over the port the connected half came back on.
+                verify: port => (port ? readVersionsOverUsb(port) : Promise.reject(Error('no port'))),
                 rebootCentral: wipe => requestBootloader(fwSettings(client, index), SOURCE_LOCAL, wipe)});
             }} />
         </main>

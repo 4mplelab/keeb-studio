@@ -300,6 +300,8 @@ export function DevicePage(p: Common & {info: SettingsClient | null; activity: S
   fwRead?: KeyboardFw | null;
   /** キーボードなしで試す (the mock connection): the USB update runs as a demo. */
   fwDemo?: boolean;
+  /** Connected over Bluetooth: the firmware is updated over USB only (its restart is seen on the USB port). */
+  fwBle?: boolean;
   /** LisM Pro's own settings (the case magnet, side touch keys, AAAA battery), when the firmware has them. */
   pro?: CustomStore | null}) {
   const [build, setBuild] = useState<BuildInfo | null>(null);
@@ -388,7 +390,7 @@ export function DevicePage(p: Common & {info: SettingsClient | null; activity: S
           : c === 'one' ? (name => <Warn>{t`${name}の版を読めませんでした。更新はそのままできます（届かないときは、${name}を USB でつないで書き込みます）。`}</Warn>)(central.side === 'right' ? t('左手') : t('右手')) : null)(compareHalves(halves))}
             {usb && <>
               <SectionLabel text="UPDATE" />
-              <UpdatePanel release={latest} demo={fwDemo} locked={!!p.locked} central={central.side} appEnd={appEndOf(p.definition)} onUpdate={update} latestAll={upToDate(halves, latest?.tag, true)} self={fwDemo ? demoSelfUpdate : !!p.fwRead?.features.includes(SELF_FEATURE)} />
+              <UpdatePanel release={latest} demo={fwDemo} locked={!!p.locked} ble={!!p.fwBle} central={central.side} appEnd={appEndOf(p.definition)} onUpdate={update} latestAll={upToDate(halves, latest?.tag, true)} self={fwDemo ? demoSelfUpdate : !!p.fwRead?.features.includes(SELF_FEATURE)} />
             </>}
           </>;
           return <>
@@ -498,9 +500,10 @@ function SectionLabel({text}: {text: string}) {
 }
 
 /** The newest release, large, beside the two ways to update; the files of a test build under it. */
-function UpdatePanel({release, demo, locked, central, appEnd, onUpdate, latestAll, self}: {release: Release | null | undefined; demo: boolean; locked: boolean; central: Side; appEnd?: number; onUpdate: (o: UpdateRequest) => void; latestAll?: boolean; /** The keyboard runs a self-update version. */ self?: boolean}) {
+function UpdatePanel({release, demo, locked, ble, central, appEnd, onUpdate, latestAll, self}: {release: Release | null | undefined; demo: boolean; locked: boolean; /** Connected over Bluetooth. */ ble?: boolean; central: Side; appEnd?: number; onUpdate: (o: UpdateRequest) => void; latestAll?: boolean; /** The keyboard runs a self-update version. */ self?: boolean}) {
   const name = (s: Side) => (s === 'right' ? t('右手') : t('左手')), other: Side = central === 'right' ? 'left' : 'right';
   const blocked = !demo && !('serial' in navigator) ? t('Chrome か Edge で開くと、USB でつないで更新できます。')
+    : !demo && ble ? t`FW の更新は、USB でつないでいるときだけできます。${name(central)}を USB でつなぎ直してください。`
     : !demo && locked ? t('Studio のロックを解除すると、USB でつないで更新できます。') : '';
   return <>
     <div className="grid gap-5 rounded-lg border border-line bg-ground px-5 py-5 sm:grid-cols-[1fr_auto] sm:items-center sm:gap-8 sm:px-7 sm:py-6">

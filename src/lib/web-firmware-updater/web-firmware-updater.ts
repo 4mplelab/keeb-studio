@@ -1,4 +1,4 @@
-// Copied from zmk-feature-web-firmware-updater web/src/core/web-firmware-updater.ts (84ca8ea) by scripts/sync-web-firmware-updater.sh. Edit it there.
+// Copied from zmk-feature-web-firmware-updater web/src/core/web-firmware-updater.ts (f95636c) by scripts/sync-web-firmware-updater.sh. Edit it there.
 /**
  * zmk-feature-web-firmware-updater, the parts without a screen: what a keyboard with the module reports, where its newest
  * firmware is, the checks before writing, and the USB serial ports. Used by this module's page and by keeb-studio

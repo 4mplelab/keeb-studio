@@ -35,6 +35,8 @@ export interface UpdatePlan {
   rebootCentral: (wipe: boolean) => Promise<void>;
   /** The demo: the same steps with nothing written (`tag`: the version it pretends to write). */
   demo?: {tag: string; self?: boolean};
+  /** After a self-update: the halves' versions, read over the port the connected half came back on. */
+  verify?: (port: SerialPort | null) => Promise<Partial<Record<Side, string>>>;
 }
 
 const halfName = (s: Side) => (s === 'right' ? t('右手') : s === 'left' ? t('左手') : t('キーボード'));
@@ -49,13 +51,15 @@ export function FirmwareUpdate({plan, onClose}: {plan: UpdatePlan; onClose: () =
   const {step, error} = updater;
   const peripheral = updater.peripheral ?? plan.central;
   // A stage that failed has stopped: 「やめる」 and 「もう一度」 show again (a failed write kept them hidden).
-  const busy = !error && (step.at === 'prepare' || step.at === 'reboot' || step.at === 'write');
+  const busy = !error && (step.at === 'prepare' || step.at === 'reboot' || step.at === 'write' || step.at === 'apply' || step.at === 'verify');
   const tag = updater.firmware.right?.tag ?? updater.firmware.left?.tag ?? updater.firmware.unibody?.tag;
   const sd = updater.firmware[plan.central]?.image.start;
   const percent = step.at === 'write' && step.progress ? Math.round((step.progress.sent / step.progress.total) * 100) : 0;
 
   /** Where each half is: waiting, its turn (with what is happening), or done. */
   const stateOf = (side: Side): {state: 'wait' | 'now' | 'done'; label: string} => {
+    if (step.at === 'apply' && step.side === side) return {state: 'now', label: t('書き換え中')};
+    if (step.at === 'verify') return {state: 'now', label: t('確認中')};
     if (step.at === 'done' || updater.done.includes(side)) return {state: 'done', label: t('完了')};
     // Before a half is named (preparing), the connected one is the one at work.
     const now = 'side' in step ? step.side === side : side === plan.central;
@@ -97,7 +101,7 @@ export function FirmwareUpdate({plan, onClose}: {plan: UpdatePlan; onClose: () =
                   {side === plan.central && <span className="text-help text-muted">{t('いまつないでいる側')}</span>}
                 </div>
                 <div className="h-1 overflow-hidden rounded-full bg-line">
-                  <div className="h-full rounded-full bg-state-on transition-[width] duration-200" style={{width: state === 'done' ? '100%' : state === 'now' && step.at === 'write' ? `${percent}%` : '0%'}} />
+                  <div className="h-full rounded-full bg-state-on transition-[width] duration-200" style={{width: state === 'done' || (state === 'now' && step.at === 'apply') ? '100%' : state === 'now' && step.at === 'write' ? `${percent}%` : '0%'}} />
                 </div>
               </div>
             );
@@ -115,8 +119,10 @@ export function FirmwareUpdate({plan, onClose}: {plan: UpdatePlan; onClose: () =
           {step.at === 'write' && !step.via && (step.progress?.phase === 'erase' ? t`${halfName(step.side)}の前の FW を消しています。ケーブルを抜かないでください。` : t`${halfName(step.side)}に書き込んでいます。ケーブルを抜かないでください。`)}
           {'side' in step && step.side === plan.central && (step.at === 'reboot' || step.at === 'pick' || (step.at === 'write' && !step.via)) && <>{'\n'}<span className="text-help text-muted">{t`書き込みモードにすると、${halfName(plan.central)}との接続が切れて、後ろの画面はトップに戻ります。この画面はそのまま続きます。`}</span></>}
           {!plan.demo && isMac() && (step.at === 'reboot' || (step.at === 'write' && !step.via)) && <>{'\n'}<span className="text-help text-muted">{t('Mac で「ディスクの不正な取り出し」と出ることがありますが、問題ありません。')}</span></>}
+          {step.at === 'apply' && <>{t`${halfName(step.side)}が新しい FW に書き換えています。終わるまで、ケーブルを抜かず、電源も切らないでください（あと約 ${step.left} 秒）。`}{'\n'}<span className="text-help text-muted">{t`途中で電源が切れると、${halfName(step.side)}は書き込みモードになります。そのときは、出てきたドライブに${halfName(step.side)}用の .uf2 をコピーすると戻せます。`}</span></>}
+          {step.at === 'verify' && t`${halfName(plan.central)}につなぎ直して、版を確かめています…`}
           {step.at === 'plug' && <>{t`${halfName(plan.central)}は終わりました。`}{'\n'}{t`${halfName(plan.central)}のケーブルを外して、${halfName(step.side)}を USB でつないでください。つなぐと自動で始まります（始まらないときは「${halfName(step.side)}をつないだ」を押してください）。`}{'\n'}<span className="text-help text-muted">{t`${halfName(plan.central)}を外しても、この画面はそのまま続きます（後ろの画面はトップのままです）。`}</span></>}
-          {step.at === 'done' && <>{t`両手とも ${tag ?? ''} にしました。`}{'\n'}{t`${halfName(plan.central)}をつなぎ直すと、左右の版を確かめられます。`}{plan.wipe && <>{'\n'}{t('設定を消したので、パソコンとの Bluetooth の登録もやり直してください。')}</>}</>}
+          {step.at === 'done' && <>{t`両手とも ${tag ?? ''} にしました。`}{'\n'}{updater.verified ? t('左右の版も確かめました。') : t`${halfName(plan.central)}をつなぎ直すと、左右の版を確かめられます。`}{plan.wipe && <>{'\n'}{t('設定を消したので、パソコンとの Bluetooth の登録もやり直してください。')}</>}</>}
         </div>
         {plan.demo && <p className="-mt-3 text-help text-muted">{t('デモです。キーボードには何も書き込みません。')}</p>}
         {error && <p className="-mt-2 text-[13px] leading-relaxed text-accent-text" role="alert">{error}</p>}
