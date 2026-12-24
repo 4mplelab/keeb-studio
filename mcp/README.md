@@ -27,7 +27,7 @@ AI は保存できません。
 Claude Code：
 
 ```sh
-claude mcp add keeb-studio -- npx -y @4mplelab/keeb-studio-mcp --stdio
+claude mcp add --scope user keeb-studio -- npx -y @4mplelab/keeb-studio-mcp --stdio
 ```
 
 Claude Desktop（設定ファイル `claude_desktop_config.json`）：

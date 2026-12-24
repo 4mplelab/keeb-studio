@@ -21,7 +21,9 @@ export type AiStatus =
   /** Another tab or browser took over the same key / relay. */
   | {state: 'replaced'};
 
-const STORE = 'aiLink', LOCAL_PORT = 47322, PING_MS = 90_000;
+const STORE = 'aiLink', PING_MS = 90_000;
+/** The port of the relay on this computer, unless told otherwise (mcp/local/server.ts). */
+export const LOCAL_PORT = 47322;
 const BACKOFF = [1, 2, 5, 10, 30, 60];
 export const remoteAvailable = !!app.mcpRelay;
 

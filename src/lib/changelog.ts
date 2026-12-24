@@ -9,6 +9,11 @@ export type ChangeKind = 'add' | 'change' | 'fix';
 export type Release = {version: string; date: string; changes: {kind: ChangeKind; items: string[]}[]};
 
 export const releases: Release[] = [
+  {version: '1.8.1', date: '2026-12-24', changes: [
+    {kind: 'change', items: [
+      t('「AI とつなぐ」で「このパソコンの中継」を選んだとき、使う AI（Claude Code・Claude Desktop・そのほか）ごとに、登録する内容をコピーできるようにしました。'),
+    ]},
+  ]},
   {version: '1.8.0', date: '2026-12-24', changes: [
     {kind: 'add', items: [
       t('「設定」に「AI とつなぐ」を追加しました。Claude などの AI に頼んで、キーマップ・レイヤー・コンボ・マクロなどの設定を読んだり変えたりできます。AI の変更は「保存していない変更」に入り、「キーボードに保存」を押すまで保存されません。'),
