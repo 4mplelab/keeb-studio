@@ -14,7 +14,7 @@ export interface FwRelease {version: string; /** Released on (none: the next ver
 
 export const fwReleases: Record<string, {name: string; releases: FwRelease[]}> = {
   lism: {name: 'LisM', releases: [
-    {version: 'v2.4.0', items: [t('縦の動きをまっすぐにする（トラックボール）')], features: ['ball-straighten']},
+    {version: 'v2.4.0', date: '2026-12-27', items: [t('縦の動きをまっすぐにする（トラックボール）')], features: ['ball-straighten']},
     {version: 'v2.3.0', date: '2026-12-20', items: [t('電波（届き具合・送信出力・Bluetooth の名前）'), t('エンコーダーの回したときの感度'), t('動く向きの調整（トラックボール）'), t('縦と横の速さ（トラックボール）')],
       features: ['radio', 'encoder-sensitivity', 'ball-direction', 'ball-ratio']},
     {version: 'v2.2.2', date: '2026-12-18', items: [t('FW の自己更新（ケーブルを差し替えずに、左手 → 右手の順に更新）')], features: ['self-update']},
