@@ -317,7 +317,7 @@ test('tools: an encoder turn not set on a layer is null; pointer settings that o
   const bad = await runTool('apply_settings', {pointer: [{name, inertiaEnabled: true}]}, c);
   assert.match(bad.content[0].text, /inertiaEnabled cannot be changed here/);
   assert.equal((await runTool('apply_settings', {pointer: [{name, xInvert: true}]}, c)).isError, undefined);
-  assert.match((await runTool('apply_settings', {pointer: [{name, rotationDegrees: 45}]}, c)).content[0].text, /one of 0, 90, 180, 270/);
+  assert.match((await runTool('apply_settings', {pointer: [{name, rotationDegrees: 200}]}, c)).content[0].text, /a whole number from -180 to 180/);
 });
 
 const mocked = () => {
@@ -501,7 +501,7 @@ test('tools: apply_settings refuses a part that is not one (it would be left out
   const client = mocked(), {c} = editing();
   c.sources = {...sources(), combo: client('combo'), macro: client('macro'), tapdance: client('tapdance')} as never;
   const asked: string[] = []; c.edit!.apply.mark = (k: string) => { asked.push(k); };
-  await refusal(c)('apply_settings', {timing: {comboMs: 51}, modules: {pointer: []}}, /no part named modules \(the parts are combos, macros, tapdances, timing, holdTaps, pointer, encoders, ballRatio, sockets, connection, device\)/);
+  await refusal(c)('apply_settings', {timing: {comboMs: 51}, modules: {pointer: []}}, /no part named modules \(the parts are combos, macros, tapdances, timing, holdTaps, pointer, encoders, ballRatio, ballStraighten, sockets, connection, device\)/);
   assert.deepEqual(asked, []);
   // notes is what get_settings adds: sent back with the rest, it is left out.
   assert.equal((await runTool('apply_settings', {timing: {comboMs: 51}, notes: {timing: '…'}}, c)).isError, undefined);
@@ -596,8 +596,8 @@ function whole(stores = false, lacking: string[] = []) {
   const pro = memoryStore([{key: 'battery_type', source: 0, value: 0}, {key: 'hall_delay_ms', source: 0, value: 1000}, {key: 'hall_fade_ms', source: 0, value: 500}, {key: 'hall_color', source: 0, value: 0xff0000}]);
   const all: Record<string, unknown> = {combo: client('combo'), macro: client('macro'), tapdance: client('tapdance'), holdTap: client('holdTap'), pointer: client('pointer'), encoder: client('encoder'),
     defaultLayer: client('defaultLayer'), layoutShift: client('layoutShift'), osDetection: client('osDetection'), ble: client('ble'), activity: client('activity'), statusLed: client('statusLed'), pro,
-    paw: memoryStore([{key: 'y_percent', source: 0, value: 100}]), radio: memoryStore([{key: 'tx_power_dbm', source: 0, value: 8}, {key: 'name', source: 0, value: ''}]), sockets: [{slot: 'left-socket', savedType: 'trackball'}]};
-  for (const k of [...lacking, ...(stores ? [] : ['pro', 'paw', 'radio'])]) all[k] = null;
+    paw: memoryStore([{key: 'y_percent', source: 0, value: 100}]), straighten: memoryStore([{key: 'central', source: 0, value: 0}]), radio: memoryStore([{key: 'tx_power_dbm', source: 0, value: 8}, {key: 'name', source: 0, value: ''}]), sockets: [{slot: 'left-socket', savedType: 'trackball'}]};
+  for (const k of [...lacking, ...(stores ? [] : ['pro', 'paw', 'straighten', 'radio'])]) all[k] = null;
   c.sources = {...sources(), behaviors: [...behaviors, {id: 8, name: 'Runtime Macro', alias: '', metadata: []}], sensors: [0, 1], ...all} as never;
   c.snapshot = {...snapshot, keys: Array.from({length: 60}, () => ({}))} as never;
   const written: unknown[] = [];
@@ -628,6 +628,7 @@ test('tools: every number has its limits — the value just outside is refused, 
     ['pointer "central".tempLayerActivationDelayMs', v => pointer({tempLayerActivationDelayMs: v}), 0, 2000], ['pointer "central".tempLayerDeactivationDelayMs', v => pointer({tempLayerDeactivationDelayMs: v}), 50, 5000],
     ['encoder 0.clicks', v => ({encoders: [{sensor: 0, clicks: v}]}), 1, 8],
     ['encoder 0.tapMs', v => turn({cw: {...KEY, tapMs: v}}), 0, 1000], ['encoder 0.tapMs', v => turn({ccw: {...KEY, tapMs: v}}), 0, 1000],
+    ['ballStraighten.value', v => ({ballStraighten: [{name: 'central', value: v}]}), 0, 100], ['pointer "central".rotationDegrees', v => pointer({rotationDegrees: v}), -180, 180, [270]],
     ['ballRatio.value', v => ({ballRatio: [{source: 0, value: v}]}), 17, 600],
     ['connection.osLayers: os', v => ({connection: {osLayers: [{os: v, value: -1}]}}), 0, 5], ['connection.osLayers: value (a layer index)', v => ({connection: {osLayers: [{os: 1, value: v}]}}), 0, 1, [-1]],
     ['connection.overrides: os', v => ({connection: {overrides: [{profile: 0, os: v}]}}), 0, 6], ['connection.endpoints: layer (an index)', v => ({connection: {endpoints: [{usb: true, layer: v}]}}), 0, 1, [-1, -2]],
@@ -648,7 +649,7 @@ test('tools: every number has its limits — the value just outside is refused, 
   const ledNow = body(await runTool('get_settings', {parts: ['device']}, first)).device.led as Record<string, unknown>;
   assert.deepEqual(Object.keys(ledNow).filter(k => typeof ledNow[k] === 'number').sort(), limits.flatMap(l => (l[0].startsWith('device.led.') ? [l[0].slice(11)] : [])).sort());
   for (const [name, change, least, most, also = [], ends = true] of limits) {
-    const stores = /^(device\.pro|ballRatio)/.test(name);
+    const stores = /^(device\.pro|ball)/.test(name);
     let below = least - 1; while (also.includes(below)) below--;
     for (const v of [below, most + 1, least + 0.5]) {
       const {c, calls, written} = whole(stores), r = await runTool('apply_settings', change(v), c), what = `${name} = ${v}: ${r.content[0].text}`;
@@ -680,11 +681,13 @@ test('tools: apply_settings refuses what is not a setting, what is missing and w
     [{device: {foo: {}}}, /device: no setting named foo/], [{device: {power: {idleMs: 5000, foo: 1}}}, /device\.power: no setting named foo/], [led({foo: 1}), /device\.led\.foo: no such setting/],
     [pro('nope', 1), /device\.pro: no setting "nope" on source 0/, true], [{device: {pro: [{key: 'hall_fade_ms', source: 1, value: 1}]}}, /no setting "hall_fade_ms" on source 1/, true],
     // What an entry must say.
+    [{ballStraighten: [{name: 'central', value: 60, foo: 1}]}, /ballStraighten: no setting named foo/, true], [{ballStraighten: [{value: 60}]}, /ballStraighten: name: missing/, true], [{ballStraighten: [{name: 'central'}]}, /ballStraighten: value: missing/, true],
+    [{ballStraighten: [{name: 'periph', value: 60}]}, /ballStraighten: name: one of central, not "?periph/, true],
     [{ballRatio: [{value: 100}]}, /ballRatio: source: missing/, true], [{ballRatio: [{source: 0}]}, /ballRatio: value: missing/, true],
     [{sockets: [{type: 'trackball'}]}, /sockets: slot: missing/], [{sockets: [{slot: 'left-socket'}]}, /sockets: type: missing/],
     [{combos: [{keys: [0, 1]}]}, /Each combo needs keys \(2 or more positions\) and binding/], [{combos: [{keys: [0], binding: KEY}]}, /Each combo needs keys/],
     // One of the choices.
-    [pointer({tempLayerLayer: 2}), /tempLayerLayer \(a layer id\): one of 0, 3, not 2/], [pointer({rotationDegrees: 45}), /rotationDegrees: one of 0, 90, 180, 270, not 45/],
+    [pointer({tempLayerLayer: 2}), /tempLayerLayer \(a layer id\): one of 0, 3, not 2/],
     [turn({layer: 1}), /encoder 0: layer \(a layer id\): one of 0, 3, not 1/], [{encoders: [{sensor: 7, clicks: 2}]}, /encoders: sensor: one of 0, 1, not 7/],
     [{ballRatio: [{source: 9, value: 100}]}, /ballRatio: source: one of 0, not 9/, true], [{sockets: [{slot: 'nope', type: 'trackball'}]}, /sockets: slot: one of left-socket, not "nope"/],
     [{sockets: [{slot: 'left-socket', type: 'nope'}]}, /socket left-socket: type: one of trackball, switch, not "nope"/], [{connection: {priority: 2}}, /connection\.priority: one of 0, 1, not 2/],
@@ -735,7 +738,7 @@ test('tools: a part this firmware does not have is refused by name, not skipped'
     [['tapdance'], {tapdances: [{name: 't', taps: [KEY]}]}, /tapdances: this firmware has no runtime tap dances/], [['holdTap'], hold({flavor: 1}), /holdTaps: this firmware cannot change hold-tap timing/],
     [['pointer'], pointer({xInvert: true}), /pointer: this firmware has no pointer settings/], [['activity'], {device: {power: {idleMs: 60000}}}, /device\.power: this firmware has no power saving settings/],
     [['combo'], {timing: {comboMs: 60}}, /timing\.comboMs: this keyboard's firmware does not have it/], [['tapdance'], {timing: {tapMs: 300}}, /timing\.tapMs: this keyboard's firmware does not have it/],
-    [['encoder'], {encoders: [{sensor: 0, clicks: 2}]}, /encoders: this keyboard's firmware does not have it/], [['paw'], {ballRatio: [{source: 0, value: 100}]}, /ballRatio: this keyboard's firmware does not have it/, true],
+    [['encoder'], {encoders: [{sensor: 0, clicks: 2}]}, /encoders: this keyboard's firmware does not have it/], [['straighten'], {ballStraighten: [{name: 'central', value: 60}]}, /ballStraighten: this keyboard's firmware does not have it/, true], [['paw'], {ballRatio: [{source: 0, value: 100}]}, /ballRatio: this keyboard's firmware does not have it/, true],
     [['sockets'], {sockets: [{slot: 'left-socket', type: 'switch'}]}, /sockets: this keyboard's firmware does not have it/], [['statusLed'], led({brightness: 50}), /device\.led: this keyboard's firmware does not have it/],
     [['pro'], pro('hall_fade_ms', 100), /device\.pro: this keyboard's firmware does not have it/, true], [['osDetection'], {connection: {endpoints: [{usb: true, layer: -2}]}}, /layer -2 \(the OS's layer\) needs OS detection/],
     [['defaultLayer'], {connection: {endpoints: [{usb: true, layer: 0}]}}, /connection\.endpoints: layer: this keyboard's firmware does not have it/],

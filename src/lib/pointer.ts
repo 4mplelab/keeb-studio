@@ -5,7 +5,7 @@ export interface Processor {
   id: number; name: string; scaleMultiplier: number; scaleDivisor: number;
   tempLayerEnabled: boolean; tempLayerLayer: number; tempLayerActivationDelayMs: number; tempLayerDeactivationDelayMs: number;
   activeLayers: number; axisSnapMode: number; xyToScrollEnabled: boolean; xInvert: boolean; yInvert: boolean;
-  /** The ball's turn (0, 90, 180, 270), and up/down swapped with left/right: for a module mounted the other way. */
+  /** The ball's turn (−180 to 180), and up/down swapped with left/right: for a module mounted the other way. */
   rotationDegrees?: number; xySwapEnabled?: boolean;
   /**
    * The active layers count only while the keys are on one of them (the highest layer on, skipping the auto mouse

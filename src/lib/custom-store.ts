@@ -23,6 +23,13 @@ export interface CustomStore {
   write(key: string, source: number, value: CustomValue, persist?: boolean): Promise<void>;
 }
 
+/**
+ * One value tried on the keyboard in memory and kept by the app for 「キーボードに保存」 (Runtime.stage): named, not held
+ * as a way to write it, so that the next connection to the same keyboard can save it or put the saved one back.
+ */
+export type StoreName = 'paw' | 'straighten';
+export interface Tried {store: StoreName; key: string; source: number}
+
 /** The namespace's subsystem index, when the firmware has it. */
 export function subsystemIndex(session: StudioSession | null | undefined, id: string): number | undefined {
   return (session?.find(id) as {index?: number} | undefined)?.index;

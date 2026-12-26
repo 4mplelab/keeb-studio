@@ -49,9 +49,9 @@ const SHOTS = {
   }},
   ball: {path: '/lism/demo/keymap', ready: `!!${moduleOn('右側')}`, async run(s) {
     await s.click(moduleOn('右側'));
-    // 動く向きの調整 is folded away: open it.
-    await s.until(`!![...document.querySelectorAll('main summary')].find(e => e.textContent.startsWith('動く向きの調整'))`);
-    await s.js(`(() => { const x = [...document.querySelectorAll('main summary')].find(e => e.textContent.startsWith('動く向きの調整')); x.parentElement.open = true; x.scrollIntoView({block: 'center'}); return true; })()`);
+    // 動く向きの調整, as it opens (自動).
+    await s.until(`!!${leaf('動く向きの調整')}`);
+    await s.js(`(${byText('button', 'ここを押して、ボールを転がすと')}).scrollIntoView({block: 'end'}); scrollBy(0, 40); true`);
   }},
   connection: {path: '/lism/demo/connection', ready: `!!${byText('h2', '電波')}`},
   radio: {path: '/lism/demo/connection', ready: `!!${byText('h2', '電波')}`, async run(s) {

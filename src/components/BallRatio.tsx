@@ -41,7 +41,7 @@ export function BallRatio({store, source, stage, pending, version}: {store: Cust
     const x = clamp(next);
     setV(x);
     void store.write(KEY, source, x, false); // tried at once
-    stage?.('device', `paw:${KEY}:${source}`, saved, x, () => store.write(KEY, source, x), was => store.write(KEY, source, was as number, false));
+    stage?.('device', `paw:${KEY}:${source}`, saved, x, {store: 'paw', key: KEY, source});
   };
   return (
     <Card>

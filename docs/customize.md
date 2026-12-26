@@ -139,7 +139,7 @@ LisM の `src/keyboards/lism/keyboard.json` が見本です。
 - `uses`：モジュールの種類ごとに使うキーと、その役割（例：`{"33": "押す"}`）。ここにないキーは、キーマップの図から隠します
 - `ballRemoves`（なくてもよい）：大きいボールで使えなくなるキー（例：`{"19": 32}` は 19 mm のとき 32 番のキーを隠す）
 - `sensor`（なくてもよい）：エンコーダーを付けたときの、FW のセンサーの番号（runtime-sensor-rotate）。回したときの動作をレイヤーごとに変えるのに使います
-- `pointer`（なくてもよい）：トラックボールを付けたときの、runtime-input-processor の `processor-label`。`processor` はポインター、`scroll` はスクロール用、`scrollDivisor` は出荷時のスクロールの `scale-divisor`（100% の基準）
+- `pointer`（なくてもよい）：トラックボールを付けたときの、runtime-input-processor の `processor-label`。`processor` はポインター、`scroll` はスクロール用、`scrollDivisor` は出荷時のスクロールの `scale-divisor`（100% の基準）。「縦の動きをまっすぐにする」（zmk-input-processor-straighten）を入れるときは、その `setting-key` を `processor` と同じ名前にします
 - `defaults`：モジュールを付け替えたときに戻す、FW の初期の割り当て。手で書かずに、次のコマンドで .keymap から作ります
 
 ```sh

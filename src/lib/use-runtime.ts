@@ -2,6 +2,8 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {SettingsClient, SettingsKind} from '@4mplelab/keebline-zmk';
 import {discardRequest, saveRequest} from './runtime-behaviors.ts';
 import {history} from './history.ts';
+import {t} from './i18n.ts';
+import type {CustomStore, CustomValue, StoreName, Tried} from './custom-store.ts';
 
 export type RuntimeKind = 'combo' | 'macro' | 'tapdance' | 'holdTap' | 'statusLed' | StagedKind;
 /**
@@ -94,19 +96,27 @@ export function useRuntime(settings: ((kind: SettingsKind) => SettingsClient | n
   }, [invalidate]); // eslint-disable-line react-hooks/exhaustive-deps
   // A new array only when the kinds change: pages re-read when it changes (effects depend on it).
   // Staged writes (StagedKind): key → the value to show and the write that saves it.
-  const staged = useRef(new Map<string, {kind: RuntimeKind; value: unknown; write: () => Promise<unknown>; revert?: (saved: unknown) => Promise<unknown>}>());
+  const staged = useRef(new Map<string, {kind: RuntimeKind; value: unknown; write: (() => Promise<unknown>) | Tried}>());
+  /** The stores of the values tried on the keyboard, of the connection now (App sets them). */
+  const stores = useRef<Partial<Record<StoreName, CustomStore | null>>>({});
+  const writeTried = async (x: Tried, value: unknown, persist: boolean) => {
+    const store = stores.current[x.store];
+    if (!store) throw new Error(t('キーボードにつながっていません'));
+    await store.write(x.key, x.source, value as CustomValue, persist);
+  };
   /**
    * Keep a change until 「キーボードに保存」 (a StagedKind; or a deletion the module can only do at once, like a
    * macro's): `before` is the value on the keyboard, `after` the
    * one to show and write. Changing it back drops the write.
-   * `revert`: for a change that is also tried on the keyboard at once (in memory) — 破棄 gives it the saved value to put back.
+   * `write`: how to save it — or, for a value that is also tried on the keyboard at once (in memory), which one it is:
+   * 破棄 puts the saved one back, and both still work on the next connection to the same keyboard.
    */
-  const stage = useCallback((kind: RuntimeKind, key: string, before: unknown, after: unknown, write: () => Promise<unknown>, revert?: (saved: unknown) => Promise<unknown>) => {
+  const stage = useCallback((kind: RuntimeKind, key: string, before: unknown, after: unknown, write: (() => Promise<unknown>) | Tried) => {
     // (While a save runs: the keyboard may have got another value of it meanwhile — the one the save wrote.)
-    if (later.current) { later.current.push(() => { const id = `${kind}:${key}`; stage(kind, key, written.current.has(id) ? written.current.get(id) : before, after, write, revert); }); return; }
+    if (later.current) { later.current.push(() => { const id = `${kind}:${key}`; stage(kind, key, written.current.has(id) ? written.current.get(id) : before, after, write); }); return; }
     const id = `${kind}:${key}`, was = values.current.get(id);
     values.current.set(id, {kind, saved: was?.saved ?? stable(before), now: stable(after)});
-    if (values.current.get(id)!.saved === stable(after)) staged.current.delete(id); else staged.current.set(id, {kind, value: after, write, revert});
+    if (values.current.get(id)!.saved === stable(after)) staged.current.delete(id); else staged.current.set(id, {kind, value: after, write});
     setTick(n => n + 1);
   }, []);
   /** Drop a staged change (the keyboard was changed another way, e.g. unpairing resets the profile). */
@@ -147,8 +157,11 @@ export function useRuntime(settings: ((kind: SettingsKind) => SettingsClient | n
   const triedOn = useRef<string | undefined>(undefined);
   useEffect(() => {
     const made = [...created.current.keys()].map(e => e.split(':')[0] as RuntimeKind);
-    for (const id of staged.current.keys()) values.current.delete(id);
-    staged.current.clear(); created.current.clear(); drafts.current.clear();
+    // (A value tried in memory whose key is known stays too. It is written by the save, not only kept where it is, so
+    // only a keyboard known to be the same one gets it.)
+    const same = !settings || (!!deviceId && deviceId === triedOn.current);
+    for (const [id, x] of [...staged.current]) if (!same || typeof x.write === 'function') { staged.current.delete(id); values.current.delete(id); }
+    created.current.clear(); drafts.current.clear();
     const other = !!settings && deviceId !== triedOn.current;
     if (settings) triedOn.current = deviceId;
     if (other) { force([]); values.current.clear(); } else if (made.length) force([...new Set([...forcedNow.current, ...made])]);
@@ -180,18 +193,22 @@ export function useRuntime(settings: ((kind: SettingsKind) => SettingsClient | n
     }
     // In the order they were made (a connection's OS before the layer that follows it). One that is written is what
     // the keyboard has from then on: if a later one fails, it is not listed any more, nor compared with the old value.
-    for (const [id, x] of [...staged.current]) { await x.write(); staged.current.delete(id); written.current.set(id, x.value); const v = values.current.get(id); if (v) v.saved = v.now; }
+    for (const [id, x] of [...staged.current]) { await (typeof x.write === 'function' ? x.write() : writeTried(x.write, x.value, true)); staged.current.delete(id); written.current.set(id, x.value); const v = values.current.get(id); if (v) v.saved = v.now; }
   }), [clients]); // eslint-disable-line react-hooks/exhaustive-deps
   const discard = useCallback(() => run(async () => {
     // One by one: if a later request fails, 破棄 pressed again does not remove these a second time.
     for (const [id, remove] of [...created.current]) { await remove(); created.current.delete(id); }
     // Staged kinds sent nothing to the keyboard: dropping them is enough — but one that was also tried there is put back.
     for (const kind of touched()) if (!STAGED.includes(kind)) await clients[kind as keyof typeof clients]?.call(discardRequest[kind as keyof typeof discardRequest]);
-    for (const [id, x] of [...staged.current]) { if (x.revert) await x.revert(JSON.parse(values.current.get(id)!.saved)); staged.current.delete(id); }
+    for (const [id, x] of [...staged.current]) {
+      const v = values.current.get(id)!;
+      if (typeof x.write !== 'function') await writeTried(x.write, JSON.parse(v.saved), false);
+      staged.current.delete(id); v.now = v.saved;
+    }
   }), [clients]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The pages read again (after 元に戻す・やり直す wrote a value back, maybe from another page). */
   const reload = useCallback(() => setVersion(v => v + 1), []);
-  return {clients, dirty, edits, mark, create, isNew, dropped, change, save, discard, settled, version, cached, invalidate, reload, draft, setDraft, stage, unstage, pending};
+  return {clients, dirty, edits, mark, create, isNew, dropped, change, save, discard, settled, version, cached, invalidate, reload, draft, setDraft, stage, unstage, pending, stores};
 }
 
 /** JSON with sorted keys, to compare values whatever order their fields were built in. */

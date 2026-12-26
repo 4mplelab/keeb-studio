@@ -29,6 +29,8 @@ const ROWS: Row[] = [
   // Tried on the keyboard at once (its working copy), written to its storage by the save.
   {name: 'the LED', change: {device: {led: {brightness: 60}}}, back: {device: {led: {brightness: 100}}}, read: s => s.device.led.brightness, to: 60, line: 'LEDの変更'},
   {name: 'the ball\'s ratio', change: {ballRatio: [{source: 0, value: 150}]}, back: {ballRatio: [{source: 0, value: 100}]}, read: s => s.ballRatio[0].value, to: 150, line: '本体の設定の変更'},
+  {name: 'the ball straightened', change: {ballStraighten: [{name: 'periph', value: 60}]}, back: {ballStraighten: [{name: 'periph', value: 0}]}, read: s => s.ballStraighten.find((x: any) => x.name === 'periph').value, to: 60, line: '本体の設定の変更'},
+  {name: 'the ball turned', change: {pointer: [{name: 'periph', rotationDegrees: 3}]}, back: {pointer: [{name: 'periph', rotationDegrees: 0}]}, read: s => s.pointer.find((x: any) => x.name === 'periph').rotationDegrees, to: 3, line: 'トラックボールの設定'},
   {name: 'the trackball', change: {pointer: [{name: 'central', scaleMultiplier: 2}]}, back: {pointer: [{name: 'central', scaleMultiplier: 1}]}, read: s => s.pointer[0].scaleMultiplier, to: 2, line: 'トラックボールの設定'},
   {name: 'a hold-tap', change: {holdTaps: [{name: 'mod_tap', params: {tappingTermMs: 250}}]}, back: {holdTaps: [{name: 'mod_tap', params: {tappingTermMs: 300}}]}, read: s => s.holdTaps[0].params.tappingTermMs, to: 250, line: '長押しの判定時間の変更'},
   {name: 'the combo time', change: {timing: {comboMs: 60}}, back: {timing: {comboMs: 50}}, read: s => s.timing.comboMs, to: 60, line: 'コンボの変更'},
@@ -101,7 +103,7 @@ test('unsaved: until the save nothing is kept over power-off — no request asks
   await s.tool('add_layer', {name: 'X'});
   assert.notDeepEqual(await settings(await screen(kb)), first);
   // The modules that keep every write at once (接続, 本体, the encoders, the sockets) get none; the others are asked to try, not to keep.
-  const tried = ['cormoran__runtime_combo', 'cormoran__runtime_macro', 'cormoran__runtime_tapdance', 'keeb__hold_tap', 'keeb__status_led', 'cormoran_rip', 'paw'];
+  const tried = ['cormoran__runtime_combo', 'cormoran__runtime_macro', 'cormoran__runtime_tapdance', 'keeb__hold_tap', 'keeb__status_led', 'cormoran_rip', 'paw', 'straighten'];
   const writes = kb.sent.filter(x => !READS.test(x.request));
   assert.ok(writes.length >= 10, `${writes.length} requests`);
   assert.deepEqual(writes.filter(x => x.keep || /^save/i.test(x.request) || !tried.includes(x.to)), []);
@@ -766,7 +768,7 @@ const PAGE: PageChange[] = [
   {name: 'the trackball', ready: async s => { await s.now.moduleSettings.loadPointer(); await s.settle(); return s.now.moduleSettings.processors!.find((x: any) => x.name === 'central'); },
     make: (s, was) => s.now.moduleSettings.setPointer(pointerSetters.scale(was.id, 2, 1), was), read: s => s.pointer[0].scaleMultiplier, to: 2, line: 'トラックボールの設定', waited: true},
   // 本体: the ball's ratio — tried on the keyboard at once (in memory), and kept for the save with the way back.
-  {name: 'the ball\'s ratio', ready: async () => 100, make: async (s, was) => { const kb = s.keyboard; await kb.paw.write('y_percent', 0, 150, false); s.now.runtime.stage('device', 'paw:y_percent:0', was, 150, () => kb.paw.write('y_percent', 0, 150), saved => kb.paw.write('y_percent', 0, saved as number, false)); },
+  {name: 'the ball\'s ratio', ready: async () => 100, make: async (s, was) => { const kb = s.keyboard; await kb.paw.write('y_percent', 0, 150, false); s.now.runtime.stage('device', 'paw:y_percent:0', was, 150, {store: 'paw', key: 'y_percent', source: 0}); },
     read: s => s.ballRatio[0].value, to: 150, line: '本体の設定の変更'},
   // 本体 and LED: the time before power saving, the LED's brightness — kept on the screen until the save.
   {name: 'power saving', held: true, ready: s => readActivity(s.now.clientOf('activity')!),
@@ -1153,7 +1155,7 @@ test('unsaved: a change that fails partway leaves what went through listed, and 
 
 test('unsaved: a request that arrived with its answer lost leaves the change listed — on the next connection too, a timeout closing this one — and 破棄 takes it back', async () => {
   // Each row: a change of one request, which reaches the keyboard and gets no answer.
-  const rows: {name: string; change: object; to?: string; fail: string; line: string; here?: boolean}[] = [
+  const rows: {name: string; change: object; to?: string; fail: string; line: string}[] = [
     {name: 'the combo time', change: {timing: {comboMs: 60}}, fail: 'setTimeoutMs', line: 'コンボの変更'},
     {name: 'the tap dance time', change: {timing: {tapMs: 250}}, fail: 'setInterval', line: 'タップダンスの変更'},
     {name: 'a combo', change: {combos: [{keys: [0, 1], binding: A}]}, fail: 'setCombo', line: 'コンボの変更'},
@@ -1162,11 +1164,10 @@ test('unsaved: a request that arrived with its answer lost leaves the change lis
     {name: 'a hold-tap', change: {holdTaps: [{name: 'mod_tap', params: {tappingTermMs: 250}}]}, to: 'keeb__hold_tap', fail: 'set', line: '長押しの判定時間の変更'},
     {name: 'the LED', change: {device: {led: {brightness: 60}}}, to: 'keeb__status_led', fail: 'set', line: 'LEDの変更'},
     {name: 'the trackball', change: {pointer: [{name: 'central', scaleMultiplier: 2}]}, fail: 'setScaleMultiplier', line: 'トラックボールの設定'},
-    // (What the app keeps goes with the connection, the way to put the saved ratio back with it: checked on this one only.)
-    {name: 'the ball\'s ratio', change: {ballRatio: [{source: 0, value: 150}]}, to: 'paw', fail: 'write y_percent (in memory)', line: '本体の設定の変更', here: true},
+    {name: 'the ball\'s ratio', change: {ballRatio: [{source: 0, value: 150}]}, to: 'paw', fail: 'write y_percent (in memory)', line: '本体の設定の変更'},
+    {name: 'the ball straightened', change: {ballStraighten: [{name: 'central', value: 60}]}, to: 'straighten', fail: 'write central (in memory)', line: '本体の設定の変更'},
   ];
   for (const again of [false, true]) for (const r of rows) {
-    if (again && r.here) continue;
     const name = `${r.name}${again ? ', on the next connection' : ''}`;
     const kb = keyboard(), s = await screen(kb), first = await settings(s);
     let n = 0;
@@ -1209,10 +1210,7 @@ test('unsaved: whichever request of 破棄 loses its answer (the connection clos
     await s.disconnect(); await s.connect();
     assert.equal(await s.discard(), true, request);
     assert.deepEqual(await s.tool('get_changes'), {unsaved: false, keys: [], other: []}, request);
-    // (The ball's ratio is tried in memory, with the way to put the saved one back kept for the connection: where 破棄
-    // stopped before it, it stays as tried until the power is cut.)
-    const now = await settings(await screen(kb));
-    assert.deepEqual({...now, ballRatio: first.ballRatio}, first, request);
+    assert.deepEqual(await settings(await screen(kb)), first, request);
   }
 });
 
@@ -1228,7 +1226,7 @@ test('unsaved: whichever request of the save loses its answer (the connection cl
     await kb.dropTried();
     const now = await settings(await screen(kb));
     // Tried on the keyboard at once: all of it is saved.
-    for (const part of ['combos', 'macros', 'tapdances', 'timing', 'holdTaps', 'pointer'] as const) assert.deepEqual(now[part], shown[part], `${request}: ${part}`);
+    for (const part of ['combos', 'macros', 'tapdances', 'timing', 'holdTaps', 'pointer', 'ballRatio', 'ballStraighten'] as const) assert.deepEqual(now[part], shown[part], `${request}: ${part}`);
     assert.deepEqual(now.device.led, shown.device.led, `${request}: the LED`);
     // Kept on the screen until the save: written up to the request that failed, the rest went with the connection.
     for (const r of ROWS.filter(x => x.kept)) assert.ok([r.read(first), r.read(shown)].some(v => JSON.stringify(v) === JSON.stringify(r.read(now))), `${request}: ${r.name} is ${JSON.stringify(r.read(now))}`);
@@ -1243,12 +1241,11 @@ test('unsaved: after the connection dropped with changes tried on the keyboard, 
   // The same keyboard, which kept its power: the tried values are still on it. What was only on the screen is gone.
   const listed = await changes(s);
   for (const line of ['コンボの変更', 'マクロの変更', 'タップダンスの変更', '長押しの判定時間の変更', 'LEDの変更', 'トラックボールの設定']) assert.ok(listed.includes(line), `${line} in ${JSON.stringify(listed)}`);
-  for (const line of KEPT_LINES) assert.ok(!listed.includes(line), line);
+  // (本体の設定の変更: the ball's ratio and straightening, tried in memory.)
+  for (const line of KEPT_LINES) assert.equal(listed.includes(line), line === '本体の設定の変更', line);
   assert.equal(await s.discard(), true);
   assert.deepEqual(await s.tool('get_changes'), {unsaved: false, keys: [], other: []});
-  const now = await settings(await screen(kb));
-  // (The ball's ratio is tried in memory too, with nothing on the keyboard to take it back: it stays until the power is cut.)
-  assert.deepEqual({...now, ballRatio: first.ballRatio}, first);
+  assert.deepEqual(await settings(await screen(kb)), first);
 });
 
 test('unsaved: after the connection dropped, a macro made on the screen is still listed, and the save keeps it and the trackball tried before', async () => {
@@ -1304,7 +1301,7 @@ test('unsaved: after the connection dropped, the trackball is read again (the tr
 test('unsaved: the ball\'s ratio moved on the screen is tried at once, and 破棄 puts the saved one back on the keyboard', async () => {
   const kb = keyboard(), s = await screen(kb);
   // As the slider: written in memory, and kept for the save with the way back.
-  const slide = async (x: number) => { await kb.paw.write('y_percent', 0, x, false); s.now.runtime.stage('device', 'paw:y_percent:0', 100, x, () => kb.paw.write('y_percent', 0, x), was => kb.paw.write('y_percent', 0, was as number, false)); };
+  const slide = async (x: number) => { await kb.paw.write('y_percent', 0, x, false); s.now.runtime.stage('device', 'paw:y_percent:0', 100, x, {store: 'paw', key: 'y_percent', source: 0}); };
   await slide(150); await slide(180);
   assert.equal((await settings(s)).ballRatio[0].value, 180);
   assert.equal(await s.discard(), true);
@@ -1315,6 +1312,18 @@ test('unsaved: the ball\'s ratio moved on the screen is tried at once, and 破�
   assert.equal((await kb.paw.list())[0].value, 150);
   assert.equal((await s.text('discard_changes')).failed, false);
   assert.equal((await kb.paw.list())[0].value, 100);
+});
+
+test('unsaved: the ball settings tried before the connection dropped: saved on the next one with the same keyboard, with only what was kept on the screen gone', async () => {
+  const kb = keyboard(), s = await screen(kb);
+  await apply(s, {ballRatio: [{source: 0, value: 150}], ballStraighten: [{name: 'central', value: 60}], connection: {radio: {txPowerDbm: 0}}});
+  await s.disconnect(); await s.connect();
+  assert.deepEqual(await changes(s), ['本体の設定の変更']);
+  assert.equal(await s.save(), null);
+  assert.deepEqual(await s.tool('get_changes'), {unsaved: false, keys: [], other: []});
+  await kb.dropTried();
+  const now = await settings(await screen(kb));
+  assert.deepEqual([now.ballRatio[0].value, now.ballStraighten[0].value, now.connection.radio.txPowerDbm], [150, 60, 8]);
 });
 
 test('unsaved: the ball\'s ratio whose try got lost is still the one read and saved — and given the keyboard\'s value again, it is no change', async () => {
@@ -1735,7 +1744,7 @@ test('an argument a tool does not take is refused, not skipped — "discard only
   assert.deepEqual(await s.text('get_settings', {part: 'timing'}), {text: 'Not run: get_settings does not take "part" (it takes: parts).', failed: true});
   const part = await s.text('get_settings', {parts: ['timing', 'pointer']});
   assert.equal(part.failed, true);
-  assert.equal(part.text, 'parts: "pointer" is not a part. The parts are combos, macros, tapdances, timing (with holdTaps), modules (pointer, encoders, ballRatio, sockets), connection, device (power, led, pro).');
+  assert.equal(part.text, 'parts: "pointer" is not a part. The parts are combos, macros, tapdances, timing (with holdTaps), modules (pointer, encoders, ballRatio, ballStraighten, sockets), connection, device (power, led, pro).');
   assert.equal((await s.text('get_settings', {parts: 'timing'})).failed, true);
   assert.equal((await s.text('add_layer', {title: 'Nav'})).failed, true);
   assert.deepEqual(await s.text('get_keymap', {layers: [0]}), {text: 'Not run: get_keymap does not take "layers" (it takes: layer).', failed: true});

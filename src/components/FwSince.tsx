@@ -1,4 +1,4 @@
-import {fwSince, keyboardName, openFirmware, type FwFeature} from '../lib/fw-since';
+import {fwNotOut, fwSince, keyboardName, openFirmware, type FwFeature} from '../lib/fw-since';
 import {t} from '../lib/i18n';
 import {Tip} from './ui/tooltip';
 
@@ -10,7 +10,7 @@ import {Tip} from './ui/tooltip';
 export function FwChip({feature}: {feature: FwFeature}) {
   const v = fwSince(feature);
   if (!v) return null;
-  const note = t`${keyboardName()} の FW ${v} から使えます。押すと FW の更新へ`;
+  const note = fwNotOut(feature) ? t`${keyboardName()} の FW ${v}（次の版）から使えます` : t`${keyboardName()} の FW ${v} から使えます。押すと FW の更新へ`;
   return (
     <Tip label={note}>
       <button onClick={openFirmware} aria-label={note}

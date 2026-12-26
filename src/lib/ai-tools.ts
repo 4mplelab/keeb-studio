@@ -221,7 +221,8 @@ async function checkSettings(b: Backup, given: Args, s: Sources, c: ToolContext)
     int(`${at}.scaleMultiplier`, p.scaleMultiplier, 1, 10000); int(`${at}.scaleDivisor`, p.scaleDivisor, 1, 10000); int(`${at}.axisSnapMode`, p.axisSnapMode, 0, 2);
     int(`${at}.activeLayers`, p.activeLayers, 0, 0xffffffff); oneOf(`${at}.tempLayerLayer (a layer id)`, p.tempLayerLayer, layerIds);
     int(`${at}.tempLayerActivationDelayMs`, p.tempLayerActivationDelayMs, 0, 2000); int(`${at}.tempLayerDeactivationDelayMs`, p.tempLayerDeactivationDelayMs, 50, 5000);
-    oneOf(`${at}.rotationDegrees`, p.rotationDegrees, [0, 90, 180, 270]);
+    // As the screen's slider; 270 is what an older version wrote for −90.
+    int(`${at}.rotationDegrees`, p.rotationDegrees, -180, 180, [270]);
   }
   for (const e of b.encoders ?? []) {
     // The firmware takes 1 to 8 (ZMK_RUNTIME_SENSOR_ROTATE_MAX_CLICKS); it is written on 「キーボードに保存」, so a larger one would fail there.
@@ -232,7 +233,7 @@ async function checkSettings(b: Backup, given: Args, s: Sources, c: ToolContext)
     for (const l of e.layers ?? []) only(`encoder ${e.sensor}: a layer's turn`, l, ['layer', 'cw', 'ccw']);
   }
   // What the keyboard has now: an entry for something it does not have would be skipped without a word.
-  const need = new Set<Part>([...(b.connection ? ['connection' as const] : []), ...(b.device ? ['device' as const] : []), ...(b.ballRatio || b.encoders ? ['modules' as const] : [])]);
+  const need = new Set<Part>([...(b.connection ? ['connection' as const] : []), ...(b.device ? ['device' as const] : []), ...(b.ballRatio || b.ballStraighten || b.encoders ? ['modules' as const] : [])]);
   const now = need.size ? await collect(s, need) : null;
   const has = (what: string, there: unknown) => { if (!there) errors.push(`${what}: this keyboard's firmware does not have it.`); return !!there; };
   if (b.timing?.comboMs !== undefined) has('timing.comboMs', s.combo);
@@ -242,8 +243,10 @@ async function checkSettings(b: Backup, given: Args, s: Sources, c: ToolContext)
     if (e.clicks !== undefined && now?.encoders?.find(x => x.sensor === e.sensor)?.clicks === undefined) errors.push(`encoder ${e.sensor}.clicks: this firmware cannot change it.`);
   }
   if (b.ballRatio && has('ballRatio', s.paw)) for (const r of b.ballRatio) oneOf('ballRatio: source', r.source, (now?.ballRatio ?? []).map(x => x.source));
+  if (b.ballStraighten && has('ballStraighten', s.straighten)) for (const r of b.ballStraighten) oneOf('ballStraighten: name', r.name, (now?.ballStraighten ?? []).map(x => x.name));
   if (b.sockets) has('sockets', c.edit?.apply.pickModule && s.sockets?.length);
   for (const r of b.ballRatio ?? []) { only('ballRatio', r, ['source', 'value']); must('ballRatio: source', r.source); must('ballRatio: value', r.value); int('ballRatio.value', r.value, 17, 600); }
+  for (const r of b.ballStraighten ?? []) { only('ballStraighten', r, ['name', 'value']); must('ballStraighten: name', r.name); must('ballStraighten: value', r.value); int('ballStraighten.value', r.value, 0, 100); }
   for (const x of b.sockets ?? []) {
     only('sockets', x, ['slot', 'type']); must('sockets: slot', x.slot); must('sockets: type', x.type);
     oneOf('sockets: slot', x.slot, (s.sockets ?? []).map(y => y.slot));
@@ -333,7 +336,7 @@ async function checkSettings(b: Backup, given: Args, s: Sources, c: ToolContext)
  * as 0 or false. A name the keyboard does not have is an error (the restore would skip it without a word).
  */
 async function fillIn(parts: Args, s: Sources) {
-  for (const k of ['combos', 'macros', 'tapdances', 'holdTaps', 'pointer', 'encoders', 'ballRatio', 'sockets']) {
+  for (const k of ['combos', 'macros', 'tapdances', 'holdTaps', 'pointer', 'encoders', 'ballRatio', 'ballStraighten', 'sockets']) {
     if (parts[k] !== undefined && !(Array.isArray(parts[k]) && (parts[k] as unknown[]).every(x => x && typeof x === 'object'))) throw new Refused(`${k}: a list of entries, as get_settings gives it.`);
   }
   for (const k of ['timing', 'connection', 'device']) if (parts[k] !== undefined && (!parts[k] || typeof parts[k] !== 'object' || Array.isArray(parts[k]))) throw new Refused(`${k}: an object, as get_settings gives it.`);
@@ -410,9 +413,10 @@ const NOTES: Record<string, string> = {
   tapdances: 'taps: what 1, 2 and 3 taps do (null: nothing). Written by name: a tap given as null is cleared, and a shorter list leaves the later taps as they are. A tap dance cannot be removed here. A key runs one as raw, {"type":"raw","zmk":"&<alias> <index>"} (list_behaviors gives the alias and each index).',
   timing: 'comboMs: how close together keys count as a combo (10 to 200). tapMs: the time between taps of a tap dance (50 to 600).',
   holdTaps: 'One per hold-tap behavior, for every key that uses it (mod_tap is &mt, layer_tap is &lt); a hold-tap not listed here cannot be changed. tappingTermMs: held this long is a hold. flavor: 0 hold-preferred, 1 balanced, 2 tap-preferred, 3 tap-unless-interrupted. quickTapMs and requirePriorIdleMs: -1 or 0 is off. apply_settings takes only the params to change. hold-trigger-key-positions cannot be changed.',
-  pointer: 'The trackball\'s processors, by name. Speed is scaleMultiplier / scaleDivisor. activeLayers: the layers the processor works on — bit i is the layer at index i (its place in list_layers, not its id); 0 is every layer, bit 31 alone is none. activeLayersTop true: it works while the highest layer on is one of them; otherwise while any of them is on. tempLayerLayer: a layer id (the auto mouse layer, with tempLayerEnabled; tempLayerActivationDelayMs 0 to 2000, tempLayerDeactivationDelayMs 50 to 5000). axisSnapMode: 0 off, 1 X only, 2 Y only. rotationDegrees: 0, 90, 180 or 270. apply_settings takes only the fields to change, and only these can be changed: ' + POINTER_FIELDS.join(', ') + ' (the others are only shown).',
+  pointer: 'The trackball\'s processors, by name. Speed is scaleMultiplier / scaleDivisor. activeLayers: the layers the processor works on — bit i is the layer at index i (its place in list_layers, not its id); 0 is every layer, bit 31 alone is none. activeLayersTop true: it works while the highest layer on is one of them; otherwise while any of them is on. tempLayerLayer: a layer id (the auto mouse layer, with tempLayerEnabled; tempLayerActivationDelayMs 0 to 2000, tempLayerDeactivationDelayMs 50 to 5000). axisSnapMode: 0 off, 1 X only, 2 Y only. rotationDegrees: -180 to 180, by 1 (clockwise on the screen); the screen gives the same half\'s scroll processor the same angle. apply_settings takes only the fields to change, and only these can be changed: ' + POINTER_FIELDS.join(', ') + ' (the others are only shown).',
   encoders: 'sensor: the encoder. layers: what a turn does on a layer, layer being a layer id; cw and ccw are bindings with tapMs (0: the behavior\'s own), or null: not set on that layer (the layer below\'s is used). Give both cw and ccw. clicks: detents per action (1 to 8; 1: every detent).',
   ballRatio: 'The trackball\'s vertical speed against horizontal, in percent (17 to 600; 100 is equal), for each half (source 0: the half connected to the computer).',
+  ballStraighten: 'How much sideways wobble is taken out of near-vertical movements of a trackball, in percent (0 to 100; 0 is off; the screen offers 0, 40, 60 and 80), by the name of its pointer processor. The stronger, the harder it is to move at a slight angle from vertical.',
   sockets: 'The module in each socket (slot). Changing it is for after the user swaps the module; that half then restarts. The socket\'s keys are not changed with it: set them with set_keys.',
   connection: CONNECTION_HELP,
   device: 'power: idleMs before power saving (5000 to 3600000), sleepMs before sleep (0: never; else longer than idleMs). led: colours are 0xRRGGBB numbers (0: off), brightness in percent; battery and charge levels in percent, Critical < Low < High; chargeMode 0 off, 1 colour by battery level, 2 one colour; layerMode 0 off, 1 on while on the layer, 2 shown for a moment, 3 blinks the layer number; layerColors: one colour for each layer by index (its place in list_layers), the whole list. '
@@ -480,7 +484,7 @@ const PART: Record<Setting, Part> = {combos: 'runtime', macros: 'runtime', tapda
 /** The backup's fields each setting is kept in. */
 const FIELDS: Record<Setting, (keyof Backup)[]> = {
   combos: ['combos'], macros: ['macros'], tapdances: ['tapdances'], timing: ['timing', 'holdTaps'],
-  modules: ['pointer', 'encoders', 'ballRatio', 'sockets'], connection: ['connection'], device: ['device'],
+  modules: ['pointer', 'encoders', 'ballRatio', 'ballStraighten', 'sockets'], connection: ['connection'], device: ['device'],
 };
 const ALL_FIELDS = Object.values(FIELDS).flat();
 
@@ -578,13 +582,13 @@ const TOOLS: Tool[] = [
   {
     name: 'get_settings',
     title: 'Settings',
-    description: 'The keyboard\'s other settings, in the form apply_settings takes: combos, macros, tapdances, timing (combo and tap dance time; holdTaps: each hold-tap\'s timing), modules (pointer: the trackball; encoders; ballRatio; sockets: the module in each socket), connection (per connection: the layer it starts on, the OS, layout shift; BLE names; USB or BLE first; radio — e.g. a layer for the Mac and another for the iPad) and device (power saving, LED, LisM Pro\'s settings). notes: what the fields of each part mean, their units and limits — read them before changing a part, as numbering differs between parts (layers by id or by index). Bindings are KeyboardHub bindings. Ask only for the parts needed: it is shorter. It gives what Keeb Studio\'s screens show: changes not saved yet are in it (get_changes lists them), also those kept on the screen until the user saves. Needs the keyboard unlocked.',
+    description: 'The keyboard\'s other settings, in the form apply_settings takes: combos, macros, tapdances, timing (combo and tap dance time; holdTaps: each hold-tap\'s timing), modules (pointer: the trackball; encoders; ballRatio; ballStraighten; sockets: the module in each socket), connection (per connection: the layer it starts on, the OS, layout shift; BLE names; USB or BLE first; radio — e.g. a layer for the Mac and another for the iPad) and device (power saving, LED, LisM Pro\'s settings). notes: what the fields of each part mean, their units and limits — read them before changing a part, as numbering differs between parts (layers by id or by index). Bindings are KeyboardHub bindings. Ask only for the parts needed: it is shorter. It gives what Keeb Studio\'s screens show: changes not saved yet are in it (get_changes lists them), also those kept on the screen until the user saves. Needs the keyboard unlocked.',
     inputSchema: {type: 'object', properties: {parts: {type: 'array', items: {type: 'string', enum: [...SETTINGS]}, description: 'Which settings (all when left out).'}}, additionalProperties: false},
     annotations: READ,
     async run(c, a) {
       const why = blocked(c); if (why) return fail(why);
       // A name that is not a part is told, not left out: the answer would read as if the keyboard had no such setting.
-      const asked = a.parts ?? [], parts = `combos, macros, tapdances, timing (with holdTaps), modules (pointer, encoders, ballRatio, sockets), connection, device (power, led, pro)`;
+      const asked = a.parts ?? [], parts = `combos, macros, tapdances, timing (with holdTaps), modules (pointer, encoders, ballRatio, ballStraighten, sockets), connection, device (power, led, pro)`;
       if (!Array.isArray(asked)) return fail(`parts: a list of names, not ${JSON.stringify(asked)}. The parts are ${parts}.`);
       const unknown = asked.filter(p => !(SETTINGS as readonly unknown[]).includes(p));
       if (unknown.length) return fail(`parts: ${unknown.map(p => JSON.stringify(p)).join(', ')} ${unknown.length > 1 ? 'are' : 'is'} not a part. The parts are ${parts}.`);
@@ -726,7 +730,7 @@ const TOOLS: Tool[] = [
     description: 'Changes settings, in the form get_settings gives: read them first (with their notes), then send what should change. '
       + 'combos replaces the whole combo list (send every combo to keep; [] removes them all; each needs keys and binding). '
       + 'macros and tapdances are written by name (made when new; others stay; removing one is left to the user, see get_keyboard\'s cannot). '
-      + 'timing, holdTaps (by name), pointer (by name), encoders, ballRatio, sockets, connection and device change what they give; an entry may give only the fields to change. '
+      + 'timing, holdTaps (by name), pointer (by name), encoders, ballRatio, ballStraighten, sockets, connection and device change what they give; an entry may give only the fields to change. '
       + 'Values are checked as the screens check them: when one is refused, nothing is changed. '
       + `Parts not given stay as they are. Nothing is saved: ${NOT_SAVED} ${KEPT_HELP} Needs the keyboard unlocked.`,
     inputSchema: {type: 'object', additionalProperties: false, properties: Object.fromEntries(ALL_FIELDS.map(f => [f, {}]))},

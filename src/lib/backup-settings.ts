@@ -3,7 +3,7 @@ import {nameProfile, readActivity, readPriority, readProfiles, writeActivity, wr
 import {layoutShiftChanged, readLayoutShift, setEndpointLayoutShift} from './layout-shift.ts';
 import {readLed, setLed, type LedConfig} from './status-led.ts';
 import {readHoldTaps, setHoldTap, type HoldTapParams} from './runtime-behaviors.ts';
-import {SOURCE_THIS, type CustomItem, type CustomStore} from './custom-store.ts';
+import {SOURCE_THIS, type CustomItem, type CustomStore, type Tried} from './custom-store.ts';
 import type {Runtime} from './use-runtime.ts';
 
 /*
@@ -35,6 +35,8 @@ export interface SettingsSources {
   radio?: CustomStore | null; pro?: CustomStore | null;
   /** The trackball sensor's settings (the PAW3222 driver's custom setting). */
   paw?: CustomStore | null;
+  /** How much each trackball's near-vertical movements are straightened (zmk-input-processor-straighten), by processor name. */
+  straighten?: CustomStore | null;
   /**
    * What the app keeps until 「キーボードに保存」 (Runtime.pending, by the pages' kinds and keys). The pages show it
    * over the keyboard's value, and so does everything read here: a value read and sent back changes nothing, and a
@@ -47,7 +49,7 @@ export interface SettingsSources {
 /** The LED as its page shows it: the values changed there and not sent yet, else the keyboard's. */
 const ledDraft = (s: SettingsSources) => (s.draft?.('statusLed') as {set?: {config?: LedConfig}} | null)?.set?.config;
 /** Keeps a change until 「キーボードに保存」 (Runtime.stage), with the same keys the 接続 / 本体 pages use. */
-export type Stage = (kind: 'connection' | 'power' | 'device', key: string, before: unknown, after: unknown, write: () => Promise<unknown>, revert?: (saved: unknown) => Promise<unknown>) => void;
+export type Stage = (kind: 'connection' | 'power' | 'device', key: string, before: unknown, after: unknown, write: (() => Promise<unknown>) | Tried) => void;
 export interface SettingsApply {
   stage?: Stage;
   /** A kind changed with persist: false (saved by the save bar). */

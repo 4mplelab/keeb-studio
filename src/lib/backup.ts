@@ -34,6 +34,8 @@ export interface Backup {
   encoders?: {sensor: number; clicks?: number; layers: {layer: number; cw: Portable & {tapMs: number}; ccw: Portable & {tapMs: number}}[]}[];
   /** The trackball sensor's Y speed against X, each half's (the PAW3222 driver's custom setting). */
   ballRatio?: {source: number; value: number}[];
+  /** How much sideways wobble is taken out of near-vertical movements (percent), by the trackball's processor. */
+  ballStraighten?: {name: string; value: number}[];
   /** The module saved in each socket (keyboard.json slot id → module type). */
   sockets?: {slot: string; type: string}[];
   connection?: ConnectionBackup;
@@ -98,6 +100,7 @@ export async function collect(s: Sources, parts: Set<Part>): Promise<Backup> {
     // The ball's ratio as its slider shows it: the one kept for 「キーボードに保存」, else the keyboard's. (It is tried on
     // the keyboard at once, so they are the same — unless the try got lost: the save still writes the kept one.)
     if (s.paw) { const r = (await s.paw.list().catch(() => [])).flatMap(i => (i.key === 'y_percent' && typeof i.value === 'number' ? [{source: i.source, value: (s.pending?.('device', `paw:y_percent:${i.source}`) as number | undefined) ?? i.value}] : [])); if (r.length) b.ballRatio = r; }
+    if (s.straighten) { const r = (await s.straighten.list().catch(() => [])).flatMap(i => (i.source === 0 && typeof i.value === 'number' ? [{name: i.key, value: (s.pending?.('device', `straighten:${i.key}`) as number | undefined) ?? i.value}] : [])); if (r.length) b.ballStraighten = r; }
     if (s.sockets) b.sockets = s.sockets.flatMap(x => { const type = x.picked ?? x.savedType; return type ? [{slot: x.slot, type}] : []; });
   }
   if (parts.has('connection')) b.connection = await readConnection(s);
@@ -139,7 +142,7 @@ export function preview(b: Backup, s: Sources): {lines: string[]; missing: strin
   if (b.macros) lines.push(t`マクロ：${b.macros.length} 個（同じ名前のものは上書き）`);
   if (b.tapdances) lines.push(t`タップダンス：${b.tapdances.length} 個（同じ名前のものは上書き）`);
   if (b.timing || b.holdTaps) lines.push(t('判定時間'));
-  if (b.pointer || b.encoders || b.sockets || b.ballRatio) lines.push(t('モジュールとポインターの設定'));
+  if (b.pointer || b.encoders || b.sockets || b.ballRatio || b.ballStraighten) lines.push(t('モジュールとポインターの設定'));
   if (b.connection) lines.push(t('接続の設定（BLE の登録は戻りません）'));
   if (b.connection?.radio) lines.push(t('電波（送信出力・Bluetooth の名前）'));
   if (b.device?.power) lines.push(t('省電力'));
@@ -335,6 +338,16 @@ export async function restore(file: Backup, s: Sources, a: Apply) {
       if (a.turn) await a.turn(e.sensor, l.layer, dir, y, l[dir].tapMs); else await writeRotation(s.encoder, e.sensor, l.layer, dir, y, l[dir].tapMs);
     }
   }
+  if (b.ballStraighten && s.straighten && a.stage) {
+    const store = s.straighten, now = await store.list().catch(() => []);
+    for (const x of b.ballStraighten) {
+      const cur = now.find(i => i.key === x.name && i.source === 0)?.value;
+      if (cur === undefined) continue;
+      // As the ball's ratio below.
+      a.stage('device', `straighten:${x.name}`, cur, x.value, {store: 'straighten', key: x.name, source: 0});
+      if (cur !== x.value) await store.write(x.name, 0, x.value, false);
+    }
+  }
   if (b.ballRatio && s.paw && a.stage) {
     const store = s.paw, now = await store.list().catch(() => []);
     for (const x of b.ballRatio) {
@@ -342,7 +355,7 @@ export async function restore(file: Backup, s: Sources, a: Apply) {
       if (cur === undefined) continue;
       // As the slider: tried on the keyboard at once (in memory) and kept for 「キーボードに保存」; 破棄 puts the saved one back.
       // (Kept before it is tried, as the kinds above are marked: a try with no answer may have arrived.)
-      a.stage('device', `paw:y_percent:${x.source}`, cur, x.value, () => store.write('y_percent', x.source, x.value), saved => store.write('y_percent', x.source, saved as number, false));
+      a.stage('device', `paw:y_percent:${x.source}`, cur, x.value, {store: 'paw', key: 'y_percent', source: x.source});
       if (cur !== x.value) await store.write('y_percent', x.source, x.value, false);
     }
   }

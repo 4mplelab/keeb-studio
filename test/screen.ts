@@ -142,12 +142,15 @@ export function keyboard() {
     each: (f: (() => void) | null) => { each = f; },
     /** A new connection is opened. */
     opened: () => { closed = false; },
+    /** The connection was closed for a request with no answer. */
+    closed: () => closed,
     lock: () => lock?.(false), unlock: () => lock?.(true),
     /** From here on a module saved starts when its half restarts (`restartHalf`), as on a real keyboard. */
     async startOnRestart() { running = [await savedIn(0), await savedIn(1)]; },
     async restartHalf(half: 'left' | 'right') { const side = half === 'right' ? 1 : 0; if (running) running[side] = await savedIn(side); },
     radio: items('radio', [{key: 'tx_power_dbm', source: 0, value: 8}, {key: 'name', source: 0, value: ''}]),
     pro: items('pro', [{key: 'hall_delay_ms', source: 0, value: 1000}, {key: 'hall_fade_ms', source: 0, value: 500}]),
+    straighten: items('straighten', [{key: 'central', source: 0, value: 0}, {key: 'periph', source: 0, value: 0}]),
     paw: items('paw', [{key: 'y_percent', source: 0, value: 100}, {key: 'y_percent', source: 1, value: 100}]),
   };
 }
@@ -155,8 +158,13 @@ export type Keyboard = ReturnType<typeof keyboard>;
 
 /** Opens the app on `first` and waits until its keymap is read. */
 export async function screen(first: Keyboard = keyboard()) {
-  let kb = first;
-  const source = createZmkSource({open: async () => { kb.opened(); return kb.session; }, input: false});
+  let kb = first, connections = 0;
+  const source = createZmkSource({open: async () => { kb.opened(); connections++; return kb.session; }, input: false});
+  /** A store as the app gets it: over this screen's connection now, and of no use once that is gone. */
+  const over = (store: CustomStore): CustomStore => {
+    const at = kb, mine = connections, here = () => { if (at.closed() || mine !== connections) throw Error('接続が切れました'); };
+    return {list: async () => { here(); return store.list(); }, write: async (...x) => { here(); await store.write(...x); }};
+  };
   const view = render(() => {
     // --- as App.tsx ---
     const [snapshot, setSnapshot] = useState<ToolContext['snapshot']>(null);
@@ -188,12 +196,14 @@ export async function screen(first: Keyboard = keyboard()) {
     const clientOf = useCallback((kind: Parameters<typeof source.settings>[0]) => settingsOf?.(kind) ?? null, [settingsOf]);
     const pointerClient = useMemo(() => (live ? source.settings('pointer') : null), [live]);
     const moduleSettings = useModuleSettings(pointerClient, encoderClient, snapshot?.deviceId);
+    const paw = useMemo(() => (live ? over(kb.paw) : null), [live]), straighten = useMemo(() => (live ? over(kb.straighten) : null), [live]);
+    runtime.stores.current = {paw, straighten};
     const state = {edit, runtime, moduleSettings, moduleChanges};
     const sources = live && status?.state === 'ready' && edit.ready ? {deviceName: snapshot!.deviceName, definitionId: definition.id, layers: edit.layers, behaviors: edit.behaviors,
       combo: runtime.clients.combo, macro: runtime.clients.macro, tapdance: runtime.clients.tapdance, pointer: pointerClient, encoder: encoderClient,
       sensors: [...new Set(definition.slots.flatMap(x => (x.sensor === undefined ? [] : [x.sensor])))],
       holdTap: runtime.clients.holdTap, statusLed: runtime.clients.statusLed, ble: clientOf('ble'), defaultLayer: clientOf('defaultLayer'), osDetection: clientOf('osDetection'),
-      layoutShift: clientOf('layoutShift'), activity: clientOf('activity'), radio: kb.radio, pro: kb.pro, paw: kb.paw, ...heldBy(state, mods.sockets)} : null;
+      layoutShift: clientOf('layoutShift'), activity: clientOf('activity'), radio: kb.radio, pro: kb.pro, paw, straighten, ...heldBy(state, mods.sockets)} : null;
     const apply = applyBy(state, {pointer: !!pointerClient, encoder: !!encoderClient});
     const other = otherChanges(state);
     const ctx: ToolContext = {snapshot, state: (connected ? status?.state ?? null : null) as ToolContext['state'], transport: 'ble', model: definition.name, sources: sources as ToolContext['sources'], layout: 'us', demo: false,

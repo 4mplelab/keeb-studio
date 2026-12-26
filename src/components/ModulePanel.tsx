@@ -14,6 +14,7 @@ import {fwSince} from '../lib/fw-since';
 import {demoOldFw} from '../lib/demo-fw';
 import {Switch} from './ui/switch';
 import {BallRatio} from './BallRatio';
+import {BallStraighten} from './BallStraighten';
 import type {CustomStore} from '../lib/custom-store';
 import type {SettingsSources, Stage} from '../lib/backup-settings';
 
@@ -30,6 +31,8 @@ interface Props {
   ballSizes: number[]; ballMm: number; onBallSize: (mm: number) => void;
   /** The trackball sensor's settings (the driver's custom settings: the Y speed), and which half's (0: the one the app is on). */
   paw?: CustomStore | null; pawSource?: number;
+  /** How much near-vertical movements are straightened (zmk-input-processor-straighten), when the firmware has it. */
+  straighten?: CustomStore | null;
   /** Keeps a setting change until 「キーボードに保存」 (Runtime.stage), and reads the kept one (Runtime.pending); `version` counts 保存 and 破棄 (Runtime.version). */
   stage?: Stage; pending?: SettingsSources['pending']; version?: number;
   /** What the firmware can do (zmk-feature-web-firmware-updater's features): rip-alt, scroll layers follow the active layer. */
@@ -193,9 +196,6 @@ function PointerSettings(p: Props) {
   const [error, setError] = useState('');
   const names = p.slot.pointer;
   const {processors: list, loadPointer} = p.ms;
-  const moveNow = list?.find(x => x.name === names?.processor);
-  const [sensorOpen, setSensorOpen] = useState<boolean | undefined>(undefined);
-  const opened = sensorOpen ?? (!!moveNow?.rotationDegrees || !!moveNow?.xySwapEnabled);
   useEffect(() => {
     if (!p.pointer || p.locked || list) return;
     loadPointer().then(() => setError(''), e => setError((e as Error).message));
@@ -213,6 +213,7 @@ function PointerSettings(p: Props) {
   };
   const percent = (x: {scaleMultiplier: number; scaleDivisor: number}) => Math.round(x.scaleMultiplier * 100 / Math.max(1, x.scaleDivisor));
   const base = names.scrollDivisor ?? 60;
+  const rotate = (d: number) => { void send(pointerSetters.rotation(move.id, d)); if (scroll) void send(pointerSetters.rotation(scroll.id, d)); };
   return (
     <div className="flex flex-wrap items-start gap-5">
       <Group title={t('ポインター')} sub={t('画面の矢印の動き')}>
@@ -221,6 +222,13 @@ function PointerSettings(p: Props) {
         </Row>
         {/* Up/down against sideways: also how the pointer moves, so in this card. */}
         <BallRatio store={p.paw ?? null} source={p.pawSource ?? 0} stage={p.stage} pending={p.pending} version={p.version} />
+        <BallStraighten store={p.straighten ?? null} name={move.name} stage={p.stage} pending={p.pending} version={p.version}
+          rotation={move.rotationDegrees} mirrored={move.xInvert !== move.yInvert} onRotate={rotate} unsaved={p.ms.pointerUnsaved}>
+          <Row title={t('回す角度')} sub={t('ボールの動きを、この角度だけ回します')}><AngleSlider value={move.rotationDegrees ?? 0} onCommit={rotate} /></Row>
+          <Row title={t('上下と左右を入れ替える')} sub={t('縦に転がすと横に動きます')}>
+            <Switch checked={!!move.xySwapEnabled} onCheckedChange={on => { void send(pointerSetters.swap(move.id, on)); if (scroll) void send(pointerSetters.swap(scroll.id, on)); }} />
+          </Row>
+        </BallStraighten>
       </Group>
       {scroll && (
         <Group title={t('スクロール')} sub={t('ボールでページを動かすとき')}>
@@ -252,23 +260,14 @@ function PointerSettings(p: Props) {
           <p className="py-2 text-[11px] text-muted">{t('キーを押すとすぐ元に戻ります（Shift などの修飾キーでは戻りません）。')}</p>
         </>}
       </Group>
-      {/* 動く向きの調整: the official modules have the sensor fixed, so it is folded away; open when it is not the usual
-          (and kept open once opened, also when it is set back). */}
-      {(move.rotationDegrees !== undefined || fwSince('ball-direction')) && (
-        <details open={opened} onToggle={e => setSensorOpen((e.target as HTMLDetailsElement).open)} className="group/sensor basis-full text-sm">
+      {/* 動く向きの調整 in an older firmware: folded away, with the version that brings it. */}
+      {move.rotationDegrees === undefined && fwSince('ball-direction') && (
+        <details className="basis-full text-sm">
           <summary className="cursor-pointer text-help text-muted hover:text-text">{t('動く向きの調整（センサーの付け方に合わせる）')}</summary>
           <div className="mt-2 max-w-[540px] rounded-lg border border-line bg-panel px-[18px] py-1 [&>div:first-child]:border-t-0">
-            {move.rotationDegrees !== undefined ? <>
-              <Row title={t('回す角度')} sub={t('ボールの動きを、この角度だけ回します')}>
-                <AngleSlider value={move.rotationDegrees ?? 0} onCommit={d => { void send(pointerSetters.rotation(move.id, d)); if (scroll) void send(pointerSetters.rotation(scroll.id, d)); }} />
-              </Row>
-              <Row title={t('上下と左右を入れ替える')} sub={t('縦に転がすと横に動きます')}>
-                <Switch checked={!!move.xySwapEnabled} onCheckedChange={on => { void send(pointerSetters.swap(move.id, on)); if (scroll) void send(pointerSetters.swap(scroll.id, on)); }} />
-              </Row>
-            </> : <>
-              <Row title={t('回す角度')} sub={t('ボールの動きを、この角度だけ回します')} dim><FwChip feature="ball-direction" /></Row>
-              <Row title={t('上下と左右を入れ替える')} sub={t('縦に転がすと横に動きます')} dim><FwChip feature="ball-direction" /></Row>
-            </>}
+            <Row title={t('回す角度')} sub={t('ボールの動きを、この角度だけ回します')} dim><FwChip feature="ball-direction" /></Row>
+            <Row title={t('上下と左右を入れ替える')} sub={t('縦に転がすと横に動きます')} dim><FwChip feature="ball-direction" /></Row>
+            {!p.straighten && fwSince('ball-straighten') && <Row title={t('縦の動きをまっすぐにする')} sub={t('上下に転がしたときの横のぶれを小さくします。')} dim><FwChip feature="ball-straighten" /></Row>}
           </div>
         </details>
       )}
