@@ -43,12 +43,24 @@ const wire = (value: CustomValue) =>
   typeof value === 'boolean' ? {boolValue: value} : typeof value === 'string' ? {stringValue: value} : {int32Value: value};
 
 /**
+ * One list at a time on a connection: the firmware remembers a single list request (list_settings_scope in
+ * custom_settings_handler.c), so one sent while another is being answered makes it drop the rest of the first, whichever
+ * module's it is. Every list request goes through here.
+ */
+const lists = new WeakMap<object, Promise<unknown>>();
+export function listInTurn<T>(client: SettingsClient, list: () => Promise<T>): Promise<T> {
+  const mine = (lists.get(client) ?? Promise.resolve()).then(list, list);
+  lists.set(client, mine.catch(() => {}));
+  return mine;
+}
+
+/**
  * Over the app's Studio connection. A list is answered at once by the central; the other half's items come later
  * through the relay, so the list is complete once no item arrived for a while.
  */
 export function customStore(client: SettingsClient, index: number, quietMs = 600, maxMs = 8000): CustomStore {
   return {
-    async list() {
+    list: () => listInTurn(client, async () => {
       const found = new Map<string, CustomItem>();
       let finish = () => {};
       const done = new Promise<void>(r => (finish = r));
@@ -71,7 +83,7 @@ export function customStore(client: SettingsClient, index: number, quietMs = 600
         await done;
       } finally { off(); clearTimeout(quiet); clearTimeout(max); }
       return [...found.values()];
-    },
+    }),
     async write(key, source, value, persist = true) {
       await client.call({writeSetting: {setting: {customSubsystemIndex: index, key, source}, value: wire(value), mode: persist ? WRITE_PERSIST : WRITE_MEMORY}});
     },

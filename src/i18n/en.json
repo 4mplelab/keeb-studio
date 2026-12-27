@@ -2030,5 +2030,6 @@
  "縦の動きをまっすぐにする（トラックボール）": "Straighten up/down movement (trackball)",
  "{0} の FW {1}（次の版）から使えます": "Available from {0} FW {1} (the next version)",
  "上下に転がしたときの横のぶれを小さくします。": "Reduces sideways wobble when rolling up and down.",
- "「縦の動きをまっすぐにする」が使える FW にすると、上下の曲がりをさらに小さくできます。": "With firmware that has Straighten up/down movement, the up/down bend can be made smaller still."
+ "「縦の動きをまっすぐにする」が使える FW にすると、上下の曲がりをさらに小さくできます。": "With firmware that has Straighten up/down movement, the up/down bend can be made smaller still.",
+ "トラックボールの「縦と横の速さ」が、設定を開いたときに出ないことがあったのを直しました。": "Fixed: the trackball's Up/down and sideways speed sometimes did not appear when its settings were opened."
 }

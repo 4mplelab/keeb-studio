@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {nameBytes, parseLinks, strength} from '../src/lib/ble-radio.ts';
 import {customStore, memoryStore, valueIn} from '../src/lib/custom-store.ts';
+import {fwSettings} from '../src/lib/lism-fw.ts';
 
 test('links: kind, signed rssi and tx, profile; 127 is unread', () => {
   // version 1, two links: a host on profile 2 at -61 dBm (tx +8), the other half unread (tx -4)
@@ -54,6 +55,33 @@ test('custom settings: a list collects both halves from the notifications', asyn
     {writeSetting: {setting: {customSubsystemIndex: 4, key: 'touch_wake', source: 1}, value: {boolValue: true}, mode: 1}},
     {writeSetting: {setting: {customSubsystemIndex: 4, key: 'full_request', source: 0}, value: {int32Value: 1}, mode: 0}},
   ]);
+});
+
+test('custom settings: lists asked for at the same time are all read, though the firmware remembers one request', async () => {
+  // As schedule_list_settings does: a new request replaces the one still waiting to be answered.
+  const listeners = new Set<(n: {type: string; value: unknown}) => void>();
+  let waiting: ReturnType<typeof setTimeout> | undefined, fail = false;
+  const client = {
+    kind: 'customSettings',
+    subscribe: (l: (n: {type: string; value: unknown}) => void) => { listeners.add(l); return () => listeners.delete(l); },
+    call: async (r: {listSettings: {scope: {customSubsystemIndex: number}}}) => {
+      if (fail) { fail = false; throw Error('refused'); }
+      const index = r.listSettings.scope.customSubsystemIndex;
+      clearTimeout(waiting);
+      waiting = setTimeout(() => { for (const l of [...listeners]) l({type: 'setting', value: {kind: 0, setting: {customSubsystemIndex: index, key: `key${index}`, source: 0, value: {valueType: 'int32Value', int32Value: index, stringValue: `v${index}`}}}}); }, 10);
+      return {type: 'status', value: {}};
+    },
+  };
+  const paw = customStore(client as never, 4, 30), straighten = customStore(client as never, 5, 30), fw = fwSettings(client as never, 6, 30);
+  const [a, b, c] = await Promise.all([paw.list(), straighten.list(), fw.list()]);
+  assert.equal(valueIn(a, 'key4'), 4);
+  assert.equal(valueIn(b, 'key5'), 5);
+  assert.deepEqual(c, [{key: 'key6', source: 0, text: 'v6'}]);
+  // One that fails does not stop the next.
+  fail = true;
+  const [x, y] = await Promise.allSettled([paw.list(), straighten.list()]);
+  assert.equal(x.status, 'rejected');
+  assert.equal(y.status === 'fulfilled' && valueIn(y.value, 'key5'), 5);
 });
 
 test('demo store: remembers writes, and a request can change other values', async () => {

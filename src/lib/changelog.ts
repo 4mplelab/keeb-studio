@@ -9,6 +9,11 @@ export type ChangeKind = 'add' | 'change' | 'fix';
 export type Release = {version: string; date: string; changes: {kind: ChangeKind; items: string[]}[]};
 
 export const releases: Release[] = [
+  {version: '1.9.1', date: '2026-12-28', changes: [
+    {kind: 'fix', items: [
+      t('トラックボールの「縦と横の速さ」が、設定を開いたときに出ないことがあったのを直しました。'),
+    ]},
+  ]},
   {version: '1.9.0', date: '2026-12-27', changes: [
     {kind: 'add', items: [
       t('トラックボールの「動く向きの調整」に「自動」を追加しました。ボールを上下と左右に転がすと、動きの傾きと曲がりを測って、設定を合わせます。続けて「転がして確かめる」で、実際の動きを測れます。'),

@@ -6,6 +6,7 @@
 import type {SettingsClient, StudioSession} from '@4mplelab/keebline-zmk';
 import {WEB_FIRMWARE_UPDATER_SUBSYSTEM, SOURCE_ALL, type FwSettings} from './web-firmware-updater/web-firmware-updater.ts';
 
+import {listInTurn} from './custom-store.ts';
 import type {SelfCall} from './web-firmware-updater/self-update.ts';
 
 export * from './web-firmware-updater/web-firmware-updater.ts';
@@ -31,7 +32,7 @@ export function fwSelfCall(session: StudioSession): SelfCall {
  */
 export function fwSettings(client: SettingsClient, index: number, quietMs = 600, maxMs = 8000): FwSettings {
   return {
-    async list(key) {
+    list: key => listInTurn(client, async () => {
       const found = new Map<string, {key: string; source: number; text: string}>();
       let finish = () => {};
       const done = new Promise<void>(r => (finish = r));
@@ -52,7 +53,7 @@ export function fwSettings(client: SettingsClient, index: number, quietMs = 600,
         await done;
       } finally { off(); clearTimeout(quiet); clearTimeout(max); }
       return [...found.values()];
-    },
+    }),
     async write(key, source, value) {
       // In memory only: the bootloader request must never stay in flash.
       await client.call({writeSetting: {setting: {customSubsystemIndex: index, key, source}, value: {int32Value: value}, mode: WRITE_MODE_MEMORY}});
