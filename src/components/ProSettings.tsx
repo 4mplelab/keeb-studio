@@ -1,4 +1,5 @@
 import {Fragment, useEffect, useState, type ReactNode} from 'react';
+import {Loading} from './ui/loading';
 import {t} from '../lib/i18n';
 import {useAsk} from './Dialog';
 import {Btn, Card, Muted, Seg} from './SettingsPages';
@@ -26,7 +27,7 @@ export function ProSettings({store, runtime, locked, halves}: {
   const load = () => store.list().then(i => { setItems(i); setError(''); }, e => setError((e as Error).message));
   useEffect(() => { if (!locked) void load(); }, [store, locked, runtime.version]); // eslint-disable-line react-hooks/exhaustive-deps
   if (locked) return <Card title={t('LisM Pro の設定')}><Muted>{t('変えるには、キーボード側で Studio のロックを解除してください。')}</Muted></Card>;
-  if (!items) return <Card title={t('LisM Pro の設定')}><Muted>{error || t('読み込んでいます…')}</Muted></Card>;
+  if (!items) return <Card title={t('LisM Pro の設定')}>{error ? <Muted>{error}</Muted> : <Loading>{t('読み込んでいます…')}</Loading>}</Card>;
 
   const sources = [SOURCE_THIS, ...(items.some(i => i.source === SOURCE_OTHER) ? [SOURCE_OTHER] : [])];
   const nameOf = (source: number) => (source === SOURCE_THIS ? halves.central : halves.peripheral);

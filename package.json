@@ -1,7 +1,7 @@
 {
   "name": "4mple-keeb-studio",
   "private": true,
-  "version": "1.9.1",
+  "version": "1.9.2",
   "type": "module",
   "license": "MIT",
   "workspaces": [

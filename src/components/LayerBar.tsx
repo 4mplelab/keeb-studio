@@ -12,11 +12,10 @@ interface Props {
     uses: (layerId: number) => number;
     onAdd: () => void; onRename: (id: number, name: string) => void; onMove: (from: number, to: number) => void; onRemove: (index: number) => void;
   };
-  loading?: boolean;
 }
 
 /** Layer pills (screen design) with add, and for the current layer: rename, move and delete. */
-export function LayerBar({layers, current, onSelect, edit, loading}: Props) {
+export function LayerBar({layers, current, onSelect, edit}: Props) {
   const [menu, setMenu] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -90,7 +89,6 @@ export function LayerBar({layers, current, onSelect, edit, loading}: Props) {
         </div>
       ))}
       {add}
-      {loading && <span className="text-help text-muted">{t('ほかのレイヤーを読み込み中…')}</span>}
     </div>
     </>
   );

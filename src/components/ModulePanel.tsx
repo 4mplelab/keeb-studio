@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState, type ReactNode} from 'react';
+import {Loading} from './ui/loading';
 import {Pick} from './ui/select';
 import type {SettingsClient, ZmkBehavior, ZmkBinding} from '@4mplelab/keebline-zmk';
 import type {Slot} from '../lib/definitions';
@@ -91,7 +92,7 @@ export function ModulePanel(p: Props) {
 
 function SocketKey(p: Props & {position: number; title: string}) {
   const b = p.bindingAt(p.position);
-  if (!b) return <Muted>{p.demo ? t('デモでは割り当てを変更できません。') : t('割り当てを読み込んでいます…')}</Muted>;
+  if (!b) return p.demo ? <Muted>{t('デモでは割り当てを変更できません。')}</Muted> : <Loading>{t('割り当てを読み込んでいます…')}</Loading>;
   return <KeyEditor title={p.title} place="" code={p.codeOf(b)} binding={b} behaviors={p.behaviors} layers={p.layers} layer={p.layer.id} notation={p.notation} compact
     onChange={next => p.applyKey(p.position, next)} />;
 }
@@ -109,7 +110,7 @@ function Turn(p: Props & {direction: 'cw' | 'ccw'; title: string}) {
   if (!p.encoder || sensor === undefined) return <NeedsFw feature="encoder" what={t('この FW では、回したときの動作を変えられません。')} fallback={t('この FW では、回したときの動作を変えられません（runtime-sensor-rotate が必要です）。')} />;
   if (p.locked) return <Muted>{t('変えるには、キーボード側で Studio のロックを解除してください。')}</Muted>;
   if (error) return <Muted>{error}</Muted>;
-  if (!rotations.has(sensor)) return <Muted>{t('読み込んでいます…')}</Muted>;
+  if (!rotations.has(sensor)) return <Loading>{t('読み込んでいます…')}</Loading>;
   const own = p.ms.turnOf(sensor, p.layer.id, p.direction);
   const inherited = !own || own.behaviorId === 0;
   const write = (b: ZmkBinding, tapMs = own?.tapMs ?? 0) => p.ms.setTurn(sensor, p.layer.id, p.direction, b, tapMs);
@@ -204,7 +205,7 @@ function PointerSettings(p: Props) {
   if (!p.pointer || !names) return <NeedsFw feature="trackball" what={t('この FW では、トラックボールの設定を変えられません。')} fallback={t('この FW では、トラックボールの設定を変えられません（runtime-input-processor が必要です）。')} />;
   if (p.locked) return <Muted>{t('変えるには、キーボード側で Studio のロックを解除してください。')}</Muted>;
   if (error) return <Muted>{error}</Muted>;
-  if (!list) return <Muted>{t('読み込んでいます…')}</Muted>;
+  if (!list) return <Loading>{t('読み込んでいます…')}</Loading>;
   const move = list.find(x => x.name === names.processor), scroll = names.scroll ? list.find(x => x.name === names.scroll) : undefined;
   if (!move) return <Muted>{t`FW にこのモジュールのポインター（${names.processor}）が見つかりません。`}</Muted>;
   const send = (requests: Record<string, unknown>[]) => {

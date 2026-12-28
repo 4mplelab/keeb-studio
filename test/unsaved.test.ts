@@ -501,6 +501,26 @@ test('unsaved: after a module was saved, the socket\'s keys are fitted from that
   assert.deepEqual([(await settings(fresh)).sockets[1].type, (await fresh.tool('get_keymap', {layer: 0})).bindings[38]], ['encoder-v', A]);
 });
 
+test('unsaved: a module is not saved while the keymap is being read (after an unlock): its keys could not be fitted — once it is read, the same save goes through', async () => {
+  const kb = keyboard(), s = await screen(kb);
+  s.now.moduleChanges.pick('right-socket', 'switch'); await s.settle();
+  const count = s.now.moduleChanges.keyCount;
+  assert.ok(count > 0);
+  await s.lock();
+  kb.slow(60); kb.unlock();
+  for (let i = 0; i < 2000 && !(s.now.status?.state === 'ready' && !s.now.edit.ready); i++) await new Promise(done => setTimeout(done, 5));
+  assert.deepEqual([s.now.status?.state, s.now.edit.ready, s.now.moduleChanges.pending.length], ['ready', false, 1]);
+  const from = kb.sent.length;
+  assert.equal(await s.now.moduleChanges.save(), '割り当てを読み込めていないので、保存できません。');
+  assert.deepEqual(kb.since(from, 'write'), []);
+  kb.slow(0);
+  for (let i = 0; i < 2000 && !s.now.ctx.edit; i++) await new Promise(done => setTimeout(done, 5));
+  await s.settle();
+  assert.equal(s.now.moduleChanges.keyCount, count);
+  assert.equal(await s.save(), null);
+  assert.equal((await settings(await screen(kb))).sockets[1].type, 'switch');
+});
+
 test('unsaved: a module save for a half that does not answer changes nothing: the socket\'s keys are not written for it', async () => {
   const kb = keyboard(), s = await screen(kb);
   await kb.startOnRestart();

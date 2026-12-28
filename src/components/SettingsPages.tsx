@@ -1,4 +1,5 @@
 import {Fragment, useCallback, useEffect, useState, type ReactNode} from 'react';
+import {Loading} from './ui/loading';
 import {Pick} from './ui/select';
 import type {SettingsClient} from '@4mplelab/keebline-zmk';
 import type {KeyboardDefinition} from '../lib/definitions';
@@ -217,7 +218,7 @@ export function ConnectionPage(p: Common & {ble: SettingsClient | null; halves: 
   const hasExtras = !!(layers || oses || shifts);
   return (
     <Page title={t('接続')} lead={<>{t('つなぐ相手（USB・BLE）ごとの設定と、左右のつながりを確認します。')}<br />{t('設定と名前は「キーボードに保存」で保存します。登録と解除は、すぐキーボードに反映されます。')}</>}>
-      {blocked ? <Muted>{blocked}</Muted> : !p.ble ? <NeedsFw feature="connection" what={t('この FW では接続の設定を変えられません。')} fallback={t('この FW では接続の設定を変えられません（ble-management が必要です）。')} /> : !state ? <Muted>{error || t('読み込んでいます…')}</Muted> : <>
+      {blocked ? <Muted>{blocked}</Muted> : !p.ble ? <NeedsFw feature="connection" what={t('この FW では接続の設定を変えられません。')} fallback={t('この FW では接続の設定を変えられません（ble-management が必要です）。')} /> : !state ? error ? <Muted>{error}</Muted> : <Loading>{t('読み込んでいます…')}</Loading> : <>
         {(error || extras.error) && <p className="text-sm text-accent-text">{error || extras.error}</p>}
         <Card title={t('接続先')} aside={t('名前もキーボードに保存されます')} info={(layers || oses) && <div className="flex flex-col gap-2">
           {layers && <p>{t('レイヤー：その接続先に切り替えたときに有効にするレイヤーです（例：会社の PC は Windows 用のレイヤー）。「OS に合わせる」は、下の「OS ごとのレイヤー」を使います。')}<br />{t('レイヤーは番号で覚えます。レイヤーの順番を変えたら、ここも選び直してください。')}</p>}
@@ -389,7 +390,7 @@ export function DevicePage(p: Common & {info: SettingsClient | null; activity: S
           // relay that failed to bring its info back only hides its version.
           const central = halves?.find(h => h.source === 0);
           // While App reads the firmware's information: a line, not the older firmware's layout that would come first.
-          if (!fwDemo && fwClient && fwIndex !== undefined && p.fwRead === undefined) return <p className="text-[13px] text-muted">{t('FW の情報を読み込んでいます…')}</p>;
+          if (!fwDemo && fwClient && fwIndex !== undefined && p.fwRead === undefined) return <Loading>{t('FW の情報を読み込んでいます…')}</Loading>;
           if (halves && central) return <>
             <SectionLabel text="CURRENT" />
             <HalvesFw halves={halves} drawing={p.drawing} release={latest} built={build?.buildTimestamp} />
@@ -428,7 +429,7 @@ export function DevicePage(p: Common & {info: SettingsClient | null; activity: S
         )}
       </Card>
       <Card title={t('省電力')}>
-        {blockedText(p) ? <Muted>{blockedText(p)}</Muted> : !p.activity ? <NeedsFw feature="power" what={t('この FW では変えられません。')} fallback={t('この FW では変えられません（settings-rpc が必要です）。')} /> : !activity ? <Muted>{t('読み込んでいます…')}</Muted> : <>
+        {blockedText(p) ? <Muted>{blockedText(p)}</Muted> : !p.activity ? <NeedsFw feature="power" what={t('この FW では変えられません。')} fallback={t('この FW では変えられません（settings-rpc が必要です）。')} /> : !activity ? !error && <Loading>{t('読み込んでいます…')}</Loading> : <>
           <label className="flex flex-wrap items-center gap-2.5 text-sm">{t('操作しないで')} <Num value={Math.round(activity.idleMs / 1000)} min={5} max={3600} onCommit={v => void save({...activity, idleMs: v * 1000})} /> {t('秒たつと、省電力にする')}
             <span className="text-help text-muted">{t('光る部品やトラックボールを止めます')}</span></label>
           <label className="flex flex-wrap items-center gap-2.5 text-sm">{t('操作しないで')} <Num value={Math.round(activity.sleepMs / 60000)} min={0} max={1440} onCommit={v => void save({...activity, sleepMs: v * 60000})} /> {t('分たつと、眠る')}

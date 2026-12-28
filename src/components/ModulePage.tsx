@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {Waiting} from './ui/loading';
 import type {KeyboardDefinition} from '../lib/definitions';
 import {ballModule, ballSize, encoderPush, hasPushChoice, moduleName as nameOf, setBallSize, setEncoderPush, type SocketState} from '../lib/modules-view';
 import {Switch} from './ui/switch';
@@ -12,6 +13,8 @@ import {ExternalIcon} from './ExternalIcon';
 interface Props {
   definition: KeyboardDefinition; device: string; sockets: SocketState[]; known: boolean; moduleError: string;
   locked: boolean;
+  /** The keymap or the modules are still being read (what, to show): a module changes keys too, so none can be picked yet. */
+  waiting: string | null;
   /** The picked modules (saved, discarded and counted by the header's 「保存」). */
   mc: ModuleChanges;
   onBallChange: () => void; onOpenKeymap: () => void;
@@ -33,6 +36,7 @@ export function ModulePage(p: Props) {
   return (
     <Page mc={p.mc} guide={p.definition.links.moduleSwap}>
       {(message || p.moduleError) && <p className="rounded-md border border-line bg-panel px-4 py-2.5 text-[13px]">{message || p.moduleError}</p>}
+      <Waiting text={p.waiting}>
       <div className="flex flex-wrap items-start gap-6">
         {p.sockets.map(s => {
           const fw = descriptor?.sides.find(x => x.side === s.slot.half)?.slots[s.slot.zeroshift.slot];
@@ -45,7 +49,7 @@ export function ModulePage(p: Props) {
             <section key={s.slot.id} className="flex min-w-0 flex-[1_1_480px] flex-col gap-5 surface rounded-lg border border-line bg-panel px-4 py-5 sm:px-7 sm:py-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-[17px] font-bold">{halfName[s.slot.half]}</h2>
-                {!p.known ? <Badge tone="muted">{t('読み込み中…')}</Badge> : failed ? <Badge tone="error">{t('起動していません')}</Badge>
+                {!p.known ? null : failed ? <Badge tone="error">{t('起動していません')}</Badge>
                   : restart ? <Badge tone="warn">{t('保存済み ・ 再起動すると有効')}</Badge> : <Badge tone="ok">{t('起動中')}</Badge>}
               </div>
               {failed && (
@@ -111,6 +115,7 @@ export function ModulePage(p: Props) {
           );
         })}
       </div>
+      </Waiting>
     </Page>
   );
 }

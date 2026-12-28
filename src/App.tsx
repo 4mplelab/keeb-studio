@@ -21,6 +21,7 @@ import {helpTopic} from './help/pages';
 import {SiteFooter} from './components/SiteFooter';
 import {Header, UnlockMap, type Notice} from './components/Header';
 import {Info} from './components/ui/info';
+import {Loading, Waiting} from './components/ui/loading';
 import {ModulePanel} from './components/ModulePanel';
 import {ComboPage} from './components/ComboPage';
 import {TimingPage} from './components/TimingPage';
@@ -82,6 +83,8 @@ export function App() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [generation, setGeneration] = useState(0);
   const [loadingRest, setLoadingRest] = useState(false);
+  /** The keymap is being read now (told by the connection's diagnostics: also again after unlocking). */
+  const [reading, setReading] = useState(false);
   const [status, setStatus] = useState<Status | null>(null);
   const [error, setError] = useState('');
   const [layer, setLayer] = useState(0);
@@ -156,6 +159,8 @@ export function App() {
   useEffect(() => { if (!hasKeyboard) setAiNote(0); }, [hasKeyboard]); // the AI's last change, of the keyboard that left
   useEffect(() => { if (!hasKeyboard) setTrackpadOpen(false); else if (page === 'trackpad') setTrackpadOpen(true); }, [page, hasKeyboard]); // closed with the keyboard
   const [comboList, setComboList] = useState<Combo[]>([]);
+  /** The clients whose combos / names were read (or could not be): the first reading of a connection is waited for, later ones are not. */
+  const [combosOf, setCombosOf] = useState<unknown>(null), [namesOf, setNamesOf] = useState<unknown>(null);
   /** Names of the runtime tap dances / macros by index, so a key bound to &rtd 0 shows "Q / 2回 Esc", not "rtd". */
   const [entryNames, setEntryNames] = useState<{rtd: Map<number, string>; rmacro: Map<number, string>}>({rtd: new Map(), rmacro: new Map()});
   const keyboard = useRef<ReturnType<typeof createKeyboard> | null>(null);
@@ -188,9 +193,17 @@ export function App() {
       }
       if (event.type === 'status') {
         setStatus(event);
-        if (event.state === 'disconnected') { if (wasLive.current && !leaving.current && !updating.current) setLost(true); wasLive.current = false; setSnapshot(s => (s?.demo ? s : null)); setSelected(null); setLoadingRest(false); rejected.current = false; }
+        // Any state but this one ends the reading (one cut short by a lock or an error too).
+        if (event.state !== 'connecting') setLoadingRest(false);
+        // Connected but the keymap could not be read: said on the start screen, which would only stop waiting.
+        if (event.state === 'error' && !snapshotRef.current) setError(event.message ?? '');
+        if (event.state === 'disconnected') { if (wasLive.current && !leaving.current && !updating.current) setLost(true); wasLive.current = false; setSnapshot(s => (s?.demo ? s : null)); setSelected(null); setReading(false); rejected.current = false; }
       }
-    }, timing.log);
+    }, e => {
+      // Each reading begins with a 'keymap' step and ends with one that has its time, or its error.
+      if (e.phase === 'keymap') setReading(e.elapsedMs === undefined && e.state === undefined);
+      timing.log(e);
+    });
     keyboard.current = kb;
     return () => { void kb.dispose(); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -226,6 +239,8 @@ export function App() {
   setCustomBehaviors(definition?.behaviors); // read while drawing the keys below (labels, そのほかの動作)
   setScrollStep(definition?.demo?.scroll); // a newly chosen scroll moves as much as the firmware's
   const mods = useModules(openZeroShift, generation, definition);
+  // Modules to wait for: this keyboard has sockets, and its firmware can tell what is in them.
+  const hasSockets = useMemo(() => { try { return !!definition?.slots.length && !!openZeroShift?.(); } catch { return false; } }, [openZeroShift, definition]);
   const live = connected && (status?.state === 'ready' || status?.state === 'locked');
   const moduleChanges = useModuleChanges({definition, sockets: mods.sockets, zeroshift: openZeroShift, live, layers: edit.layers, behaviors: edit.behaviors,
     keymapUnsaved: edit.unsaved, applyMany: edit.applyMany, saveKeymap: edit.save, onWritten: mods.written, onSaved: mods.refresh});
@@ -332,7 +347,7 @@ export function App() {
     if (!c || status?.state !== 'ready') return;
     let live = true;
     runtime.cached('combo:all', async () => { const settings = await readComboSettings(c); return {settings, list: await readCombos(c, settings.maxCombo)}; })
-      .then(x => { if (live) setComboList(x.list); }).catch(() => { /* drawing only */ });
+      .then(x => { if (live) setComboList(x.list); }).catch(() => { /* drawing only */ }).finally(() => { if (live) setCombosOf(c); });
     return () => { live = false; };
   }, [runtime.clients.combo, runtime.version, runtime.dirty, runtime.edits, status?.state]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -343,7 +358,7 @@ export function App() {
       const tds = tapdance ? (await runtime.cached('tapdance:list', () => readTapDances(tapdance))).list.filter(x => !runtime.pending('tapdance', `delete:${x.index}`)).map(x => [x.index, x.name] as const) : [];
       const mcs = macro ? (await runtime.cached('macro:list', () => readMacros(macro))).macros.filter(x => !runtime.pending('macro', `delete:${x.slot}`)).map(x => [x.slot, x.name] as const) : [];
       if (live) setEntryNames({rtd: new Map(tds), rmacro: new Map(mcs)});
-    })().catch(() => { /* labels only */ });
+    })().catch(() => { /* labels only */ }).finally(() => { if (live) setNamesOf(runtime.clients); });
     return () => { live = false; };
   }, [runtime.clients, runtime.version, runtime.dirty, runtime.edits, status?.state]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -471,7 +486,7 @@ export function App() {
   wasLive.current = !!snapshot && !snapshot.demo;
   const updateOverlay = update && <FirmwareUpdate plan={update} onClose={() => setUpdate(null)} />;
   if (!snapshot || !shown) setAiContext(noAiContext);
-  if (!snapshot || !shown) return <>{updateOverlay}<Start onConnect={connect} onDemo={demo} error={error} lost={lost} connecting={status?.state === 'connecting'} transport={transport} theme={appearance.look.theme} onTheme={theme => appearance.update({theme})} />{timing.panel}</>;
+  if (!snapshot || !shown) return <>{updateOverlay}<Start onConnect={connect} onDemo={demo} error={error} lost={lost} connecting={status?.state === 'connecting' ? {id: entry?.id, reading} : null} transport={transport} theme={appearance.look.theme} onTheme={theme => appearance.update({theme})} />{timing.panel}</>;
 
   const matched = definition;
   const openSocket = moduleOpen ? mods.sockets.find(s => s.slot.id === moduleOpen && s.type && s.type !== 'none') : undefined;
@@ -517,8 +532,12 @@ export function App() {
   const backupApply = applyBy(screen, {pointer: !!pointerClient, encoder: !!encoderClient});
   const discardAll = () => discardEverything(screen, padChanges.count > 0 ? () => pad.current?.revert() : undefined);
   const otherChanges = otherChangesOf(screen, padChanges.count > 0 ? [t`トラックパッドの設定（${padChanges.count} 項目）`] : []);
+  // Connected and unlocked, but its keys are not read (yet, or it failed): the check for Studio Unlock below and the
+  // keys that follow a module cannot be told, so nothing is saved.
+  const keymapUnread = connected && status?.state === 'ready' && !edit.ready;
   pressed.current = {
     save: async () => { try {
+      if (keymapUnread) { setError(t('割り当てを読み込めていないので、保存できません。')); return; }
       // Studio Unlock that no key, combo or tap dance can reach after saving: the next connection could not be unlocked.
       if (edit.unsaved || runtime.dirty.some(k => k === 'combo' || k === 'tapdance')) {
         const extras: UnlockExtras = {};
@@ -557,7 +576,19 @@ export function App() {
   const pinned = page === 'keymap' && panelDock === 'bottom' && wide && tall;
   // The editor's own switch for where it opens; narrow screens always have it below the keyboard.
   const dockSwitch = {value: panelDock, options: wide ? undefined : ['bottom', 'dialog'] as typeof dock[], onPick: (d: typeof dock) => { setDock(d); store('panel', d); }};
-  const unsavedAny = edit.unsaved || runtime.dirty.length > 0 || padChanges.count > 0 || moduleChanges.pending.length > 0 || moduleSettings.unsaved, busyAny = saving || edit.busy || padChanges.busy || moduleChanges.busy || moduleSettings.busy;
+  // What is still being read, once the keymap is on the screen: until it ends, nothing that goes by the keymap (keys,
+  // combos, modules) can be changed, nor anything saved.
+  const waiting = !connected ? null
+    : loadingRest ? t('ほかのレイヤーを読み込んでいます…')
+    : reading ? t('キーマップを読み込んでいます…')
+    : keymapUnread && !edit.error ? t('割り当てを読み込んでいます…（終わると変更できます）') : null;
+  // Then what the drawing still lacks, in the order it is read: the drawing is not touched until it is as it stays.
+  const unlocked = connected && status?.state === 'ready', {combo: comboClient, macro: macroClient, tapdance: tapdanceClient} = runtime.clients;
+  const modulesWait = waiting ?? (hasSockets && !mods.known && !mods.error ? t('モジュールを読み込んでいます…') : null);
+  const drawingWait = modulesWait
+    ?? (unlocked && comboClient && combosOf !== comboClient ? t('コンボを読み込んでいます…')
+      : unlocked && (macroClient || tapdanceClient) && namesOf !== runtime.clients ? t('マクロ・タップダンスを読み込んでいます…') : null);
+  const unsavedAny = edit.unsaved || runtime.dirty.length > 0 || padChanges.count > 0 || moduleChanges.pending.length > 0 || moduleSettings.unsaved, busyAny = saving || !!waiting || keymapUnread || edit.busy || padChanges.busy || moduleChanges.busy || moduleSettings.busy;
   // Out of the way while there is nothing to save: only while something is unsaved, saving, or just saved.
   // In the header on every page, always (enabled only while something is unsaved).
   const saveBar = connected;
@@ -643,7 +674,7 @@ export function App() {
       ) : page === 'combo' ? (
         // Tall and wide enough: one window high, and only what is under the tabs scrolls (as on キーマップ).
         <main className={`flex min-w-0 flex-[999_1_640px] flex-col gap-5 px-4 pt-5 sm:px-8 sm:pt-7 ${wide && tall ? 'h-[calc(100dvh-4rem)] overflow-hidden pb-0' : 'pb-8'}`}>
-          <ComboPage pinned={wide && tall} snapshot={shown} hidden={sockets?.hidden ?? noKeys} layers={edit.layers} behaviors={edit.behaviors} notation={notation}
+          <ComboPage waiting={waiting} pinned={wide && tall} snapshot={shown} hidden={sockets?.hidden ?? noKeys} layers={edit.layers} behaviors={edit.behaviors} notation={notation}
             runtime={runtime} demo={!!snapshot.demo} locked={status?.state === 'locked'} label={label} code={b => zmkCode(b, edit.behaviors, layerNo)} entries={entries} view={{tiles, colors: appearance.colors, outside, decorations: sockets?.decorations}}
             bindingAt={(l, p) => (edit.ready ? edit.bindingAt(l, p) : undefined)} applyKey={(l, p, b) => void edit.apply(l, p, b)} applyKeys={w => void edit.applyMany(w)} savedAt={(l, p) => edit.changes.find(c => c.layerId === l && c.position === p)?.before}
             open={comboOpen} onOpened={() => setComboOpen(null)} onTiming={() => setPage('timing')} />
@@ -652,7 +683,7 @@ export function App() {
         null // below: kept open while other pages are shown
       ) : page === 'module' && definition ? (
         <main className="flex min-w-0 flex-[999_1_640px] flex-col gap-6 px-4 pt-5 pb-8 sm:px-8 sm:pt-7">
-          <ModulePage definition={definition} device={snapshot.deviceName} sockets={[...mods.sockets].sort((a, b) => (a.slot.half === b.slot.half ? 0 : a.slot.half === 'left' ? -1 : 1))} known={mods.known} moduleError={mods.error}
+          <ModulePage waiting={modulesWait} definition={definition} device={snapshot.deviceName} sockets={[...mods.sockets].sort((a, b) => (a.slot.half === b.slot.half ? 0 : a.slot.half === 'left' ? -1 : 1))} known={mods.known} moduleError={mods.error}
             locked={status?.state === 'locked'} mc={moduleChanges} onBallChange={() => setBallVersion(v => v + 1)} onOpenKeymap={() => setPage('keymap')} />
         </main>
       ) : (
@@ -665,7 +696,7 @@ export function App() {
         </div>
         <section className="flex shrink-0 flex-col gap-5 surface rounded-lg border border-line bg-panel px-4 py-5 sm:px-7 sm:py-6">
           <div className="flex min-h-[34px] flex-wrap items-center gap-3">
-            <LayerBar layers={snapshot.layers} current={layer} onSelect={i => { setLayer(i); setSelected(null); }} loading={loadingRest}
+            <LayerBar layers={snapshot.layers} current={layer} onSelect={i => { setLayer(i); setSelected(null); }}
               edit={edit.ready && status?.state === 'ready' ? {
                 canAdd: edit.layers.length < edit.limits.maxLayers, maxName: edit.limits.maxLayerNameBytes, busy: edit.busy,
                 uses: id => edit.layers.reduce((n, l) => n + l.bindings.filter(b => ['mo', 'tog', 'to', 'sl', 'lt'].includes(edit.behaviors.find(x => x.id === b.behaviorId)?.alias ?? '') && b.param1 === id).length, 0),
@@ -674,9 +705,11 @@ export function App() {
               } : undefined} />
           </div>
           <div className={EDIT_KEYBOARD_AREA}>
+            <Waiting text={drawingWait}>
             <KeymapView snapshot={shown} layer={layer} hidden={sockets?.hidden ?? noKeys} decorations={sockets?.decorations} selected={selected} onSelect={select}
               tiles={tiles} selectedTile={moduleOpen} onTile={openModule} colors={appearance.colors} outside={outside}
               kinds={kinds} combos={comboList.filter(c => c.enabled && (!c.layerMask || (c.layerMask >>> layerId) & 1)).map(c => ({keys: c.keys, label: keyLabelOf(c.binding), full: `${c.keys.map(keyText).join(' ＋ ')} → ${label(c.binding)}`}))} />
+            </Waiting>
           </div>
           {/* A firmware that converts US -> JIS: the drawing stays US (it is what comes out); say so, and warn when this
               computer's layout does not match what the keyboard converts for. */}
@@ -749,7 +782,6 @@ export function App() {
       )}
 
       {timing.panel}
-      {/* A floating bar, centred at the bottom of the page. */}
     </div></>
   );
 }
@@ -912,7 +944,9 @@ const lastKeyboard = () => { try { return localStorage.getItem(lastKey); } catch
 
 /** 入り口 (screen design): one card per keyboard in src/keyboards/ with its connection buttons, then the demo and links. */
 function Start({onConnect, onDemo, error, lost, connecting, transport, theme, onTheme}: {
-  onConnect: (entry: Entry, kind: Transport | 'mock') => void; onDemo: (entry: Entry) => void; error: string; lost: boolean; connecting: boolean;
+  onConnect: (entry: Entry, kind: Transport | 'mock') => void; onDemo: (entry: Entry) => void; error: string; lost: boolean;
+  /** Connecting: the card it was started from, and whether the keymap is being read already. */
+  connecting: {id?: string; reading: boolean} | null;
   /** How the last connection was tried (for the USB hint under an error). */
   transport: Transport | 'mock' | null;
   theme: Appearance['theme']; onTheme: (theme: Appearance['theme']) => void;
@@ -958,13 +992,21 @@ function Start({onConnect, onDemo, error, lost, connecting, transport, theme, on
                 {d.card?.catch && <p className="text-sm font-medium">{t(d.card.catch)}</p>}
                 <p className="text-help text-muted">{t(d.card?.note ?? '')}</p>
               </div>
-              <div className="flex flex-wrap gap-2.5">
-                <button disabled={!support.ble || connecting} onClick={() => onConnect(d, 'ble')} className={button(true)}>{t('BLE でつなぐ')}</button>
-                <button disabled={!support.usb || connecting} onClick={() => onConnect(d, 'usb')} className={button(false)}>{t('USB でつなぐ')}</button>
+              {/* While connecting, what is going on takes the buttons' place (they keep their room, so nothing moves). */}
+              <div className="relative">
+              {connecting?.id === d.id && (
+                <div className="absolute inset-0 flex items-center justify-center rounded-md border border-line bg-ground px-3">
+                  <Loading className="text-sm">{connecting.reading ? t('キーマップを読み込んでいます…') : t('キーボードに接続しています…')}</Loading>
+                </div>
+              )}
+              <div className={`flex flex-wrap gap-2.5 ${connecting?.id === d.id ? 'invisible' : ''}`}>
+                <button disabled={!support.ble || !!connecting} onClick={() => onConnect(d, 'ble')} className={button(true)}>{t('BLE でつなぐ')}</button>
+                <button disabled={!support.usb || !!connecting} onClick={() => onConnect(d, 'usb')} className={button(false)}>{t('USB でつなぐ')}</button>
+              </div>
               </div>
               <div className="-mx-3 flex flex-col gap-1 border-t border-line pt-3">
                 {/* Each keyboard's own demo (its keymap and modules), without a keyboard. */}
-                <button disabled={connecting} onClick={() => onDemo(d)}
+                <button disabled={!!connecting} onClick={() => onDemo(d)}
                   className="group flex items-center justify-between gap-3 rounded-md px-3 py-2.5 text-left hover:bg-ground disabled:opacity-40">
                   <span className="flex flex-col gap-0.5">
                     <span className="text-[13px] font-medium">{t('キーボードなしで試す')}</span>
@@ -990,7 +1032,6 @@ function Start({onConnect, onDemo, error, lost, connecting, transport, theme, on
           ))}
         </div>
         </div>
-        {connecting && <p className="text-sm text-muted">{t('接続しています…')}</p>}
         {(error || lost) && (
           <div className="flex flex-col gap-1">
             <p className="text-sm text-accent-text">{error ? <>{t('接続できませんでした：')}{error}</> : t('キーボードとの接続が切れました。')}</p>

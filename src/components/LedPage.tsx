@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode} from 'react';
+import {Loading} from './ui/loading';
 import type {Runtime} from '../lib/use-runtime';
 import {BASIC_COLORS, fromCss, mergeLed, onOff, previewLed, readLed, setLed, toCss, type LedConfig, type LedPreview, type LedState} from '../lib/status-led';
 import {t} from '../lib/i18n';
@@ -54,7 +55,7 @@ export function LedPage({runtime, locked, layerNames}: {runtime: Runtime; locked
   if (locked || !client || !led) return (
     <div className="flex max-w-[1200px] flex-col gap-5">{head}
       <Card title="LED">{!locked && !client ? <NeedsFw feature="led" what={t('この FW では変えられません。')} fallback={t('この FW では変えられません。LED を変えられる FW（zmk-vfx-status-led を入れたもの）で使えるようになります。')} />
-        : <Muted>{locked ? t('変えるには、キーボード側で Studio のロックを解除してください。') : error || t('読み込んでいます…')}</Muted>}</Card>
+        : locked || error ? <Muted>{locked ? t('変えるには、キーボード側で Studio のロックを解除してください。') : error}</Muted> : <Loading>{t('読み込んでいます…')}</Loading>}</Card>
     </div>
   );
 

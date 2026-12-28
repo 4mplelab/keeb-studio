@@ -1,4 +1,5 @@
 import {useEffect, useState, type ReactNode} from 'react';
+import {Loading} from './ui/loading';
 import {t} from '../lib/i18n';
 import {useAsk} from './Dialog';
 import {Card, Muted} from './SettingsPages';
@@ -83,7 +84,7 @@ export function RadioCard({radio, runtime, locked, profiles, halves, defaultName
         <Wire link={host} />
         <Device kind="host" name={host ? hostName : t('つないでいる相手')} />
       </div>
-      {!items ? <Muted>{t('読み込んでいます…')}</Muted> : <>
+      {!items ? !error && <Loading>{t('読み込んでいます…')}</Loading> : <>
         {tx !== undefined && (
           <Section title={t('送信出力')} aside={hasOther ? t('左右とも同じ') : undefined}>
             <div className="mx-auto flex w-full max-w-[520px] items-center gap-5 py-3">

@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useState} from 'react';
+import {Loading} from './ui/loading';
 import type {SettingsClient} from '@4mplelab/keebline-zmk';
 import type {KeyboardDefinition} from '../lib/definitions';
 import {deleteIncidents, describe, readIncidents, type Incident} from '../lib/watchdog';
@@ -50,7 +51,7 @@ export function WatchdogCard({client, halves, locked}: {client: SettingsClient |
                   {Array.isArray(list) && <span className="text-help text-muted">{list.length ? t`${list.length} 件` : t('記録はありません')}</span>}
                   {Array.isArray(list) && list.length > 0 && <span className="ml-auto"><Btn onClick={() => void clear(s.source, s.label)}>{t('記録を消す')}</Btn></span>}
                 </div>
-                {list === undefined || list === null ? <Muted>{t('読み込んでいます…')}</Muted>
+                {list === undefined || list === null ? <Loading>{t('読み込んでいます…')}</Loading>
                   : typeof list === 'string' ? <span className="text-help text-accent-text">{list}</span>
                   : list.length > 0 && (
                     <ul className="flex flex-col divide-y divide-line rounded-lg border border-line">

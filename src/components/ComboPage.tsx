@@ -1,4 +1,5 @@
 import {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
+import {Loading, Waiting} from './ui/loading';
 import {GlyphText} from './GlyphText';
 import {createPortal} from 'react-dom';
 import type {Snapshot} from '@4mplelab/keebline';
@@ -29,6 +30,8 @@ import {history, undoable} from '../lib/history';
 interface Props {
   snapshot: Snapshot; hidden: Set<number>; layers: {id: number; name: string}[]; behaviors: ZmkBehavior[]; notation: Notation;
   runtime: Runtime; demo: boolean; locked: boolean;
+  /** The keymap is still being read (what, to show): nothing here can be changed yet. */
+  waiting?: string | null;
   /** The window is tall enough: only what is under the tabs scrolls. */
   pinned?: boolean;
   label: (b: ZmkBinding) => string; code: (b: ZmkBinding) => string;
@@ -77,7 +80,8 @@ export function ComboPage(p: Props) {
           </button>
         ))}
       </div>
-      <div className={`flex flex-col gap-5 ${p.pinned ? '-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-8' : ''}`}>
+      {/* (While the keymap is read the text is over the keyboard; what is under the tabs is only faint.) */}
+      <div inert={!!p.waiting && !blocked} className={`flex flex-col gap-5 transition-opacity duration-200 ${p.waiting && !blocked ? 'opacity-40' : ''} ${p.pinned ? '-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-8' : ''}`}>
         {blocked ? <><Stage {...p} hint={blocked} /><p className="text-sm text-muted">{blocked}</p></>
           : tab === 'combo' ? <Combos {...p} onCount={n => count('combo', n)} />
           : tab === 'macro' ? <Macros {...p} onCount={n => count('macro', n)} want={want} onWanted={wanted} />
@@ -110,7 +114,7 @@ function Combos(p: Props & {onCount: (n: number) => void}) {
   useEffect(() => { void load(); }, [load, p.runtime.version]);
   useEffect(() => { if (state) p.onCount(state.list.length); }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!client) return <><Stage {...p} /><Unsupported what={t('コンボ')} module="runtime-combo" feature="combo" /></>;
-  if (!state) return <><Stage {...p} /><p className="text-sm text-muted">{error || t('読み込んでいます…')}</p></>;
+  if (!state) return error ? <><Stage {...p} /><p className="text-sm text-muted">{error}</p></> : <Stage {...p} waiting={p.waiting ?? t('コンボを読み込んでいます…')} hint={'\u00a0'} />;
   const current = state.list.find(c => c.index === pick) ?? null;
   const free = state.settings.maxCombo - state.list.length;
   const tap = (pos: number) => p.snapshot.layers[0]?.legends?.[pos]?.tap ?? p.snapshot.layers[0]?.labels[pos] ?? String(pos);
@@ -253,7 +257,7 @@ function Macros(p: Props & {onCount: (n: number) => void} & Want) {
     p.onWanted();
   }, [state, p.want]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!client) return <><Stage {...p} /><Unsupported what={t('マクロ')} module="runtime-macro" feature="macro" /></>;
-  if (!state) return <><Stage {...p} /><p className="text-sm text-muted">{error || t('読み込んでいます…')}</p></>;
+  if (!state) return error ? <><Stage {...p} /><p className="text-sm text-muted">{error}</p></> : <Stage {...p} waiting={p.waiting ?? t('マクロを読み込んでいます…')} hint={'\u00a0'} />;
   const current = state.macros.find(m => m.slot === pick) ?? null;
   const size = steps ? macroBytes(steps) : 0, actions = steps ? macroActions(steps) : 0;
   const held = steps ? heldAtEnd(steps) : [];
@@ -313,7 +317,7 @@ function Macros(p: Props & {onCount: (n: number) => void} & Want) {
           </div>
         </List>
         <Detail>
-          {!current ? <p className="text-sm text-muted">{t('一覧からマクロを選んでください。')}</p> : !steps ? <p className="text-sm text-muted">{t('読み込んでいます…')}</p> : <>
+          {!current ? <p className="text-sm text-muted">{t('一覧からマクロを選んでください。')}</p> : !steps ? <Loading>{t('読み込んでいます…')}</Loading> : <>
             <Head actions={<TrashBtn onClick={async () => {
                   const {name, slot} = current, made = p.runtime.isNew('macro', slot);
                   if (!(await ask.confirm({title: t`マクロ「${name}」を削除しますか？`, body: made ? t('キーボードからすぐ消え、破棄では戻せません。割り当てたキーからも外します。') : t('「キーボードに保存」でキーボードから消えます（それまでは「破棄」で戻せます）。割り当てたキーからも外します。'), ok: t('削除する'), danger: true}))) return;
@@ -426,7 +430,7 @@ function TapDances(p: Props & {onCount: (n: number) => void} & Want) {
     p.onWanted();
   }, [state, p.want]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!client) return <><Stage {...p} /><Unsupported what={t('タップダンス')} module="runtime-tapdance" feature="tapdance" /></>;
-  if (!state) return <><Stage {...p} /><p className="text-sm text-muted">{error || t('読み込んでいます…')}</p></>;
+  if (!state) return error ? <><Stage {...p} /><p className="text-sm text-muted">{error}</p></> : <Stage {...p} waiting={p.waiting ?? t('タップダンスを読み込んでいます…')} hint={'\u00a0'} />;
   const current = state.list.find(t => t.index === pick) ?? null;
   const used = current ? current.taps.filter(Boolean).length : 0;
   const kp = p.behaviors.find(b => b.alias === 'kp');
@@ -608,7 +612,7 @@ function Stage(p: Props & {layer?: number; onLayer?: (i: number) => void; marked
         <LayerBar layers={p.snapshot.layers} current={layer} onSelect={i => p.onLayer?.(i)} />
       </div>
       <div className={EDIT_KEYBOARD_AREA}>
-        <KeymapView snapshot={p.snapshot} layer={layer} hidden={p.hidden} decorations={p.view?.decorations} marked={p.marked} onSelect={p.onSelect} combos={p.combos} tiles={p.view?.tiles} colors={p.view?.colors} outside={p.view?.outside} />
+        <Waiting text={p.waiting ?? null}><KeymapView snapshot={p.snapshot} layer={layer} hidden={p.hidden} decorations={p.view?.decorations} marked={p.marked} onSelect={p.onSelect} combos={p.combos} tiles={p.view?.tiles} colors={p.view?.colors} outside={p.view?.outside} /></Waiting>
       </div>
       {/* Under the keyboard, where キーマップ has its legend, so the keyboard sits at the same place. */}
       {p.hint && <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2.5 text-help text-muted">{p.hint}</div>}

@@ -9,6 +9,15 @@ export type ChangeKind = 'add' | 'change' | 'fix';
 export type Release = {version: string; date: string; changes: {kind: ChangeKind; items: string[]}[]};
 
 export const releases: Release[] = [
+  {version: '1.9.2', date: '2026-12-28', changes: [
+    {kind: 'change', items: [
+      t('接続中・読み込み中に、いま何をしているかを表示するようにしました。つないだあとは、モジュールやコンボなどを読み終わるまで、キーボードの図の上に出ます。'),
+      t('割り当てを読み込んでいる間は、コンボ・マクロ・モジュールの変更と、キーボードへの保存をできないようにしました。'),
+    ]},
+    {kind: 'fix', items: [
+      t('つないだあとにキーマップを読み込めなかったとき、何も出ずに終わっていたのを、理由を出すように直しました。'),
+    ]},
+  ]},
   {version: '1.9.1', date: '2026-12-28', changes: [
     {kind: 'fix', items: [
       t('トラックボールの「縦と横の速さ」が、設定を開いたときに出ないことがあったのを直しました。'),

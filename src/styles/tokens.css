@@ -157,3 +157,10 @@ input[type="range"]:hover::-webkit-slider-thumb, input[type="range"]:active::-we
 :root:root .combo-mark.combo-hot text { fill: var(--panel); }
 .combo-ring { fill: none; stroke: var(--combo-text); stroke-width: 3.5; opacity: 0; transition: opacity .15s; }
 .combo-ring.combo-hot { opacity: 1; }
+
+/* Something being read (ui/loading): a turning ring. With less motion it still turns, only slower: standing still, it
+ * looks as if the app had stopped. (Two .spinner: over the rules above that end every animation at once.) */
+@keyframes spin-ring { to { transform: rotate(360deg); } }
+.spinner { animation: spin-ring 0.9s linear infinite; }
+@media (prefers-reduced-motion: reduce) { :root:not([data-motion="full"]) .spinner.spinner { animation-duration: 1.6s !important; } }
+:root[data-motion="reduce"] .spinner.spinner { animation-duration: 1.6s !important; }

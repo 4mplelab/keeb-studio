@@ -85,6 +85,8 @@ export function useModuleChanges(p: {
   /** Resolves to why it could not save, or undefined when it saved (or had nothing to save). */
   const save = async (): Promise<string | undefined> => {
     if (!pending.length) return undefined;
+    // The keys that follow the modules are worked out from the keymap: not read yet, there would be none to write.
+    if (!p.layers.length) return t('割り当てを読み込めていないので、保存できません。');
     let z: ZeroShift | null = null;
     try { z = p.zeroshift?.() ?? null; } catch { z = null; }
     if (!z || !descriptor) return t('キーボードにつながっていません');
