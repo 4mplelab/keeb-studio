@@ -2,7 +2,8 @@ import type {Key} from '@4mplelab/keebline';
 import type {KeyboardDefinition, ModuleType, Slot} from './definitions';
 import {t} from './i18n.ts';
 
-export interface SocketState {slot: Slot; type: string | null; savedType: string | null}
+/** `missing`: its half does not answer the central (switched off, or not connected); the types are the last ones read, if any. */
+export interface SocketState {slot: Slot; type: string | null; savedType: string | null; missing?: boolean}
 export interface Decoration {kind: 'ball' | 'encoder-v' | 'encoder-h'; cx: number; cy: number; w: number; h: number; label: string}
 
 /** Ball sizes are not known to the firmware: each viewer picks one per socket (browser only). */

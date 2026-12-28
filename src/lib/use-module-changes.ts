@@ -3,6 +3,7 @@ import type {ZeroShift, ZeroShiftDescriptor, ZmkBehavior} from '@4mplelab/keebli
 import type {KeyboardDefinition} from './definitions';
 import type {SocketState} from './modules-view';
 import {moduleName} from './modules-view';
+import {noAnswer} from './use-modules';
 import {socketKeyWrites, type KeyWrite} from './socket-keymap';
 import type {RawLayer} from './use-editor';
 import {t} from './i18n';
@@ -93,10 +94,11 @@ export function useModuleChanges(p: {
     setBusy(true); setMessage('');
     // The sockets whose half took the save: saved from then on (also when a later half's fails), and to restart.
     const written: SocketState[] = [];
+    let asked: 'left' | 'right' | undefined;
     try {
       // Each half to write is asked first: one that does not answer (switched off for the swap) fails here, with
       // nothing changed. (Past this the keymap is written, and stays so when a module is not.)
-      for (const half of new Set(pending.map(s => s.slot.half))) await z.read(half);
+      for (const half of new Set(pending.map(s => s.slot.half))) { asked = half; await z.read(half); }
       // Keymap first: if it fails, the module stays as it was and nothing is half done.
       const writes = pending.flatMap(writesFor);
       if (writes.length && !(await p.applyMany(writes))) throw Error(t('キーマップを書き換えられませんでした'));
@@ -110,12 +112,16 @@ export function useModuleChanges(p: {
         // first's answer).
         const savedMode = (i: number) => modules.find(m => m.type === p.sockets.find(o => o.slot.half === s.slot.half && o.slot.zeroshift.slot === i)?.savedType)?.zeroshiftMode ?? 0;
         const ids = side.slots.map((_, i) => (i === s.slot.zeroshift.slot ? mode : savedMode(i)));
+        asked = s.slot.half;
         p.onWritten(s.slot.half, await z.write(s.slot.half, ids));
         written.push(s);
       }
       setMessage(t`保存しました。${pending.map(s => halfName[s.slot.half]).join(t('・'))}の電源を切ってモジュールを付け替え、電源を入れると切り替わります。`);
       return undefined;
-    } catch (e) { setMessage((e as Error).message); return (e as Error).message; }
+    } catch (e) {
+      const why = noAnswer(e) && asked ? t`${halfName[asked]}から返事がありません。電源が入っているか確かめてください。` : (e as Error).message;
+      setMessage(why); return why;
+    }
     finally {
       if (written.length) { setRestartPending(r => new Map([...r, ...written.map(s => [s.slot.id, choice[s.slot.id]] as const)])); setWatchUntil(Date.now() + WATCH_MS); }
       setBusy(false);
@@ -127,7 +133,7 @@ export function useModuleChanges(p: {
    * did not answer (the firmware then lets the socket pins go): most likely another module is fitted.
    * (Not told while a save runs: a half that took it is noted as to restart when the save ends.)
    */
-  const failed = busy ? [] : p.sockets.filter(s => s.savedType && s.savedType !== 'none' && s.type === 'none' && !restartPending.has(s.slot.id));
+  const failed = busy ? [] : p.sockets.filter(s => !s.missing && s.savedType && s.savedType !== 'none' && s.type === 'none' && !restartPending.has(s.slot.id));
 
   return {
     available: !!p.zeroshift, failed, restartPending, watching: watchUntil > 0 && restartPending.size > 0,

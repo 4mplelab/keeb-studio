@@ -49,9 +49,15 @@ export function ModulePage(p: Props) {
             <section key={s.slot.id} className="flex min-w-0 flex-[1_1_480px] flex-col gap-5 surface rounded-lg border border-line bg-panel px-4 py-5 sm:px-7 sm:py-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-[17px] font-bold">{halfName[s.slot.half]}</h2>
-                {!p.known ? null : failed ? <Badge tone="error">{t('起動していません')}</Badge>
+                {!p.known ? null : s.missing ? <Badge tone="muted">{t('つながっていません')}</Badge> : failed ? <Badge tone="error">{t('起動していません')}</Badge>
                   : restart ? <Badge tone="warn">{t('保存済み ・ 再起動すると有効')}</Badge> : <Badge tone="ok">{t('起動中')}</Badge>}
               </div>
+              {s.missing && (
+                <p className="text-help leading-relaxed text-muted">
+                  {t`${halfName[s.slot.half]}がつながっていないので、モジュールを変えられません。`}<br />
+                  {t('電源を入れてつながると、自動で読み直します。')}
+                </p>
+              )}
               {failed && (
                 <p className="glow glow-accent rounded-md px-4 py-3 text-[13px] leading-relaxed">
                   <strong className="text-accent-text">{t`保存されている「${moduleName(s.savedType)}」を起動できませんでした。`}</strong><br />
@@ -60,7 +66,7 @@ export function ModulePage(p: Props) {
                 </p>
               )}
               <RadioGroup className="grid grid-cols-3 gap-2" aria-label={t`${halfName[s.slot.half]}のモジュール`} value={picked === undefined ? '' : String(picked)}
-                disabled={!p.known || busy} onValueChange={v => { const m = offered.find(x => String(x.type) === v); if (m) p.mc.pick(s.slot.id, m.type); }}>
+                disabled={!p.known || s.missing || busy} onValueChange={v => { const m = offered.find(x => String(x.type) === v); if (m) p.mc.pick(s.slot.id, m.type); }}>
                 {offered.map(m => {
                   const on = picked === m.type;
                   return (
@@ -107,10 +113,10 @@ export function ModulePage(p: Props) {
                   {t`保存すると、${moduleName(choice[s.slot.id])}で使わないキーは「何もしない」に、`}<br />{t`使うようになるキーは FW の初期の割り当てに戻します（${writesFor(s).length} か所）。`}
                 </p>
               )}
-              <p className="text-[13px] leading-relaxed">
+              {picked && <p className="text-[13px] leading-relaxed">
                 {picked === 'trackball' ? t('ポインターの速さ・スクロール・オートマウスレイヤーなどの設定は、') : t('回したとき・押したときなどの動作は、')}<br />
                 <button className="link" onClick={p.onOpenKeymap}>{t('キーマップ')}</button>{t('の図でこのモジュールを押して、「選んだキーの役割」の欄で変えます。')}
-              </p>
+              </p>}
             </section>
           );
         })}

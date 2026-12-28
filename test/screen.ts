@@ -40,6 +40,8 @@ export function keyboard() {
   const ZEROSHIFT = 'zeroshift__v1', bytesOf = {encode: (b: number[]) => Uint8Array.from(b), decode: (b: Uint8Array) => new Uint8Array(b)};
   const savedIn = async (side: number) => { const b = await custom(ZEROSHIFT, bytesOf as never, [1, side] as never) as unknown as Uint8Array; return [...b.slice(4, 4 + (b.length - 4) / 2)]; };
   let running: number[][] | null = null;
+  // The half that is off: the central waits for it and answers with ETIMEDOUT in its place (relay.c).
+  let away: 'left' | 'right' | null = null;
   // The macros made since the last save, by name: the module's own discard leaves them in place, empty — a power cut
   // removes them (dropTried).
   const MACROS = 'cormoran__runtime_macro', madeMacros = new Set<string>();
@@ -60,6 +62,7 @@ export function keyboard() {
       if (slow) await new Promise(done => setTimeout(done, slow));
       const failed = !!fail?.(s);
       if (failed && !arrives) throw Error('通信がタイムアウトしました');
+      if (id === ZEROSHIFT && away && Array.isArray(request) && request[0] !== 0 && request[1] === (away === 'right' ? 1 : 0)) { const b = new Uint8Array(4); new DataView(b.buffer).setInt32(0, -116, true); return b; }
       const answer = await custom(id, codec as never, request as never) as {type?: string};
       if (id === ZEROSHIFT && running && Array.isArray(request) && request[0] !== 0) { const b = answer as unknown as Uint8Array; b.set(running[request[1] ?? 0], 4 + (b.length - 4) / 2); }
       if (id === MACROS && answer?.type !== 'error') {
@@ -147,6 +150,8 @@ export function keyboard() {
     lock: () => lock?.(false), unlock: () => lock?.(true),
     /** From here on a module saved starts when its half restarts (`restartHalf`), as on a real keyboard. */
     async startOnRestart() { running = [await savedIn(0), await savedIn(1)]; },
+    /** That half is switched off (null: on again). */
+    away: (half: 'left' | 'right' | null) => { away = half; },
     async restartHalf(half: 'left' | 'right') { const side = half === 'right' ? 1 : 0; if (running) running[side] = await savedIn(side); },
     radio: items('radio', [{key: 'tx_power_dbm', source: 0, value: 8}, {key: 'name', source: 0, value: ''}]),
     pro: items('pro', [{key: 'hall_delay_ms', source: 0, value: 1000}, {key: 'hall_fade_ms', source: 0, value: 500}]),

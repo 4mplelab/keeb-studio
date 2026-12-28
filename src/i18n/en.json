@@ -2042,5 +2042,10 @@
  "マクロを読み込んでいます…": "Loading the macros…",
  "タップダンスを読み込んでいます…": "Loading the tap dances…",
  "マクロ・タップダンスを読み込んでいます…": "Loading the macros and tap dances…",
- "接続中・読み込み中に、いま何をしているかを表示するようにしました。つないだあとは、モジュールやコンボなどを読み終わるまで、キーボードの図の上に出ます。": "While connecting and loading, the app now shows what it is doing. After connecting, it is shown over the keyboard until the modules, combos and the rest are loaded."
+ "接続中・読み込み中に、いま何をしているかを表示するようにしました。つないだあとは、モジュールやコンボなどを読み終わるまで、キーボードの図の上に出ます。": "While connecting and loading, the app now shows what it is doing. After connecting, it is shown over the keyboard until the modules, combos and the rest are loaded.",
+ "{0}がつながっていないので、モジュールを変えられません。": "{0} half is not connected, so its module cannot be changed.",
+ "電源を入れてつながると、自動で読み直します。": "Switch it on: once it is connected, it is read again by itself.",
+ "{0}から返事がありません。電源が入っているか確かめてください。": "{0} half: no answer. Check that it is switched on.",
+ "つながっていない側があるので、その側のモジュールの種類は戻しません。": "One half is not connected, so the module type of that half is not restored.",
+ "片側だけでつないだとき、つながっている側のモジュールを、普段どおり表示・変更できるようにしました。つながっていない側は「つながっていません」と出し、モジュールのページを開いている間は、つながると自動で読み直します。": "With only one half connected, the modules of the connected half can now be viewed and changed as usual. The other half is shown as “Not connected” and, while the Modules page is open, is read again by itself once it is connected."
 }

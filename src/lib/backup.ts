@@ -61,7 +61,7 @@ export interface Sources extends SettingsSources {
   combo: SettingsClient | null; macro: SettingsClient | null; tapdance: SettingsClient | null;
   pointer: SettingsClient | null; encoder: SettingsClient | null; sensors: number[]; appearance?: unknown;
   /** The module saved in each socket (ZeroShift), and the one picked on the screen and not saved yet. */
-  sockets?: {slot: string; savedType: string | null; picked?: string}[];
+  sockets?: {slot: string; savedType: string | null; picked?: string; /** Its half is not connected: nothing can be saved to it. */ missing?: boolean}[];
   /** An encoder's turn / detents changed on the screen and not written yet (useModuleSettings): shown over the keyboard's, like `pending`. */
   turn?: (sensor: number, layer: number, direction: 'cw' | 'ccw') => (ZmkBinding & {tapMs: number}) | undefined;
   clicks?: (sensor: number) => number | undefined;
@@ -308,7 +308,7 @@ export async function restore(file: Backup, s: Sources, a: Apply) {
   }
   if (b.holdTaps && s.holdTap) await restoreHoldTaps(b.holdTaps, s.holdTap, a);
   // (Picking the saved module again takes the pick back: useModuleChanges counts only what differs from it.)
-  if (b.sockets && a.pickModule) for (const x of b.sockets) { const cur = s.sockets?.find(y => y.slot === x.slot); if (cur && (cur.picked ?? cur.savedType) !== x.type) a.pickModule(x.slot, x.type); }
+  if (b.sockets && a.pickModule) for (const x of b.sockets) { const cur = s.sockets?.find(y => y.slot === x.slot); if (cur && !cur.missing && (cur.picked ?? cur.savedType) !== x.type) a.pickModule(x.slot, x.type); }
   if (b.pointer && s.pointer) {
     const live = await listProcessors(s.pointer);
     for (const p of b.pointer) {

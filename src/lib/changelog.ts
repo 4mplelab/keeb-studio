@@ -9,6 +9,11 @@ export type ChangeKind = 'add' | 'change' | 'fix';
 export type Release = {version: string; date: string; changes: {kind: ChangeKind; items: string[]}[]};
 
 export const releases: Release[] = [
+  {version: '1.9.3', date: '2026-12-28', changes: [
+    {kind: 'change', items: [
+      t('片側だけでつないだとき、つながっている側のモジュールを、普段どおり表示・変更できるようにしました。つながっていない側は「つながっていません」と出し、モジュールのページを開いている間は、つながると自動で読み直します。'),
+    ]},
+  ]},
   {version: '1.9.2', date: '2026-12-28', changes: [
     {kind: 'change', items: [
       t('接続中・読み込み中に、いま何をしているかを表示するようにしました。つないだあとは、モジュールやコンボなどを読み終わるまで、キーボードの図の上に出ます。'),

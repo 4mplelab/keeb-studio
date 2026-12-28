@@ -238,7 +238,7 @@ export function App() {
   const definition = useMemo(() => (snapshot ? (snapshot.demo ? entry : matchDefinition(snapshot.deviceName)) : undefined), [snapshot?.deviceName, snapshot?.demo, entry]); // eslint-disable-line react-hooks/exhaustive-deps
   setCustomBehaviors(definition?.behaviors); // read while drawing the keys below (labels, そのほかの動作)
   setScrollStep(definition?.demo?.scroll); // a newly chosen scroll moves as much as the firmware's
-  const mods = useModules(openZeroShift, generation, definition);
+  const mods = useModules(openZeroShift, generation, definition, page === 'module');
   // Modules to wait for: this keyboard has sockets, and its firmware can tell what is in them.
   const hasSockets = useMemo(() => { try { return !!definition?.slots.length && !!openZeroShift?.(); } catch { return false; } }, [openZeroShift, definition]);
   const live = connected && (status?.state === 'ready' || status?.state === 'locked');

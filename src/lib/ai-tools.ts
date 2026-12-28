@@ -250,6 +250,7 @@ async function checkSettings(b: Backup, given: Args, s: Sources, c: ToolContext)
   for (const x of b.sockets ?? []) {
     only('sockets', x, ['slot', 'type']); must('sockets: slot', x.slot); must('sockets: type', x.type);
     oneOf('sockets: slot', x.slot, (s.sockets ?? []).map(y => y.slot));
+    if (s.sockets?.find(y => y.slot === x.slot)?.missing) errors.push(`socket ${x.slot}: its half of the keyboard is not connected: ask the user to switch it on.`);
     if (c.edit?.moduleTypes) oneOf(`socket ${x.slot}: type`, x.type, c.edit.moduleTypes);
   }
   if (b.connection && has('connection', now?.connection)) {
@@ -417,7 +418,7 @@ const NOTES: Record<string, string> = {
   encoders: 'sensor: the encoder. layers: what a turn does on a layer, layer being a layer id; cw and ccw are bindings with tapMs (0: the behavior\'s own), or null: not set on that layer (the layer below\'s is used). Give both cw and ccw. clicks: detents per action (1 to 8; 1: every detent).',
   ballRatio: 'The trackball\'s vertical speed against horizontal, in percent (17 to 600; 100 is equal), for each half (source 0: the half connected to the computer).',
   ballStraighten: 'How much sideways wobble is taken out of near-vertical movements of a trackball, in percent (0 to 100; 0 is off; the screen offers 0, 40, 60 and 80), by the name of its pointer processor. The stronger, the harder it is to move at a slight angle from vertical.',
-  sockets: 'The module in each socket (slot). Changing it is for after the user swaps the module; that half then restarts. The socket\'s keys are not changed with it: set them with set_keys.',
+  sockets: 'The module in each socket (slot). A socket not listed: its half of the keyboard is not connected. Changing it is for after the user swaps the module; that half then restarts. The socket\'s keys are not changed with it: set them with set_keys.',
   connection: CONNECTION_HELP,
   device: 'power: idleMs before power saving (5000 to 3600000), sleepMs before sleep (0: never; else longer than idleMs). led: colours are 0xRRGGBB numbers (0: off), brightness in percent; battery and charge levels in percent, Critical < Low < High; chargeMode 0 off, 1 colour by battery level, 2 one colour; layerMode 0 off, 1 on while on the layer, 2 shown for a moment, 3 blinks the layer number; layerColors: one colour for each layer by index (its place in list_layers), the whole list. '
     + 'pro: LisM Pro\'s own settings by key, for each half (source 0: the half connected to the computer, 1: the other) — hall_sleep (power off while the halves\' backs are held together), hall_delay_ms (200 to 10000), hall_fade_ms (the LED\'s fade before it, 0 to 3000; 0: none), hall_color, touch_wake (the side touch keys wake it): give both halves the same; touch_enabled (the side touch keys, source 0 only); battery_type (the AAAA cell: 0 alkaline, 1 NiMH, each half its own). '

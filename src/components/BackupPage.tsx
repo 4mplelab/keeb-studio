@@ -143,6 +143,7 @@ export function BackupPage(p: Props) {
           ); })()}
           <ul className="list-disc pl-5 text-sm leading-relaxed">{pending.lines.map(l => <li key={l}>{l}</li>)}</ul>
           {pending.missing.length > 0 && <Muted>{t('この FW にない動作は戻しません：')}{pending.missing.join('、')}</Muted>}
+          {p.sources?.sockets?.some(x => x.missing && pending.backup.sockets?.some(y => y.slot === x.slot)) && <Muted>{t('つながっていない側があるので、その側のモジュールの種類は戻しません。')}</Muted>}
           {pending.notes?.map(n => <Muted key={n}>{n}</Muted>)}
           <Muted>{t('戻すまではキーボードは変わりません。戻したあとも、キーマップ・コンボなどは「キーボードに保存」を押すまで確定しません。')}</Muted>
           <div className="flex gap-2.5"><Btn disabled={!!busy} onClick={() => void confirm()}>{t('戻す')}</Btn><Btn onClick={() => setPending(null)}>{t('やめる')}</Btn></div>

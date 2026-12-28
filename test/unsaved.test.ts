@@ -596,15 +596,15 @@ test('unsaved: a reading of the sockets begun before a module was saved is not t
   const {render, useState} = await import('./react.ts'), {useModules} = await import('../src/lib/use-modules.ts');
   // A keyboard that answers each reading when the test says.
   const asked: {answer: (side: unknown) => void; fail: (e: Error) => void}[] = [];
-  const open = () => ({read: () => new Promise((answer, fail) => asked.push({answer, fail}))}) as never;
+  const open = () => ({describe: async () => ({central: 'right'}), read: () => new Promise((answer, fail) => asked.push({answer, fail}))}) as never;
   const mode = (type: string) => definition.modules!.find(m => m.type === type)!.zeroshiftMode, was = {saved: [mode('encoder-v')], active: [mode('encoder-v')]};
   const answer = async (side: unknown) => { asked.shift()!.answer(side); for (let i = 0; i < 5; i++) await null; };
   // (`unlocked`: the sockets are read only while the keyboard is unlocked.)
   const view = render(() => { const [unlocked, setUnlocked] = useState(true); return {...useModules(unlocked ? open : null, 0, definition), setUnlocked}; });
   const left = () => view.current.sockets.find(x => x.slot.id === 'left-socket')!;
-  await answer(was); await answer(was); await view.settle();
+  await view.settle(); await answer(was); await answer(was); await view.settle();
   assert.equal(left().savedType, 'encoder-v');
-  // A reading is under way (the left half has answered) when the left half answers a save.
+  // A reading is under way (one half has answered) when the left half answers a save.
   view.current.refresh(); await view.settle();
   await answer(was);
   view.current.written('left', {saved: [mode('stick4')], active: [mode('encoder-v')]});
@@ -623,6 +623,52 @@ test('unsaved: a reading of the sockets begun before a module was saved is not t
   view.current.setUnlocked(false); await view.settle();
   asked.shift()!.fail(Error('接続が切れました')); await view.settle();
   assert.deepEqual([view.current.known, view.current.error, asked.length], [false, '', 0]);
+});
+
+test('unsaved: with the peripheral off, the central\'s module is shown and saved as ever, and the other half\'s is read once it is on', async () => {
+  const kb = keyboard(); kb.away('left');
+  const s = await screen(kb), of = (slot: string) => s.now.mods.sockets.find((x: any) => x.slot.id === slot);
+  const again = async (missing: boolean) => { s.now.mods.refresh(); for (let i = 0; i < 400 && of('left-socket').missing !== missing; i++) await new Promise(done => setTimeout(done, 5)); await s.settle(); };
+  await kb.startOnRestart();
+  assert.deepEqual([s.now.mods.known, s.now.mods.error, of('left-socket').missing, of('left-socket').savedType, of('right-socket').missing, of('right-socket').savedType], [true, '', true, null, false, 'trackball']);
+  // The AI is told which half is not there, and cannot pick its module (nor can a backup: the save would fail).
+  assert.deepEqual((await settings(s)).sockets.map((x: any) => x.slot), ['right-socket']);
+  const refused = await s.text('apply_settings', {sockets: [{slot: 'left-socket', type: 'stick4'}]});
+  assert.equal(refused.failed, true); assert.match(refused.text, /left-socket: its half of the keyboard is not connected/);
+  const {restore} = await import('../src/lib/backup.ts'), picked: string[] = [];
+  await restore({sockets: [{slot: 'left-socket', type: 'stick4'}, {slot: 'right-socket', type: 'switch'}]} as never, s.now.ctx.sources as never, {pickModule: (slot: string) => picked.push(slot)} as never);
+  assert.deepEqual(picked, ['right-socket']);
+  s.now.moduleChanges.pick('right-socket', 'switch'); await s.settle();
+  assert.equal(await s.save(), null);
+  assert.equal(of('right-socket').savedType, 'switch');
+  // On again: read, and it can be changed. Off once more: what it last told stays, it is not told as failed to start, and a save says why.
+  kb.away(null); await again(false);
+  assert.deepEqual([of('left-socket').missing, of('left-socket').savedType], [false, 'encoder-v']);
+  s.now.moduleChanges.pick('left-socket', 'stick4'); await s.settle();
+  kb.away('left'); await again(true);
+  assert.deepEqual([of('left-socket').missing, of('left-socket').savedType, s.now.moduleChanges.failed], [true, 'encoder-v', []]);
+  assert.deepEqual(await s.save(), {what: 'module', why: '左側から返事がありません。電源が入っているか確かめてください。'});
+});
+
+test('unsaved: which half is the central is the firmware\'s to say; the sockets are read again by themselves only while watched and one is missing', async () => {
+  const {render, useState} = await import('./react.ts'), {useModules, RETRY_MS} = await import('../src/lib/use-modules.ts');
+  const mode = definition.modules!.find(m => m.type === 'trackball')!.zeroshiftMode, asked: string[] = [];
+  let off = true;
+  const open = () => ({describe: async () => ({central: 'left'}), read: async (side: string) => { asked.push(side); if (off && side === 'right') throw Error('ZeroShift の操作に失敗しました（-116）'); return {saved: [mode], active: [mode]}; }}) as never;
+  const timers: (() => void)[] = [], was = [globalThis.setInterval, globalThis.clearInterval, (globalThis as any).document];
+  globalThis.setInterval = ((f: () => void, ms: number) => { assert.equal(ms, RETRY_MS); timers.push(f); return f; }) as never;
+  globalThis.clearInterval = ((f: () => void) => { if (timers.includes(f)) timers.splice(timers.indexOf(f), 1); }) as never;
+  (globalThis as any).document = {visibilityState: 'visible'};
+  try {
+    const view = render(() => { const [watch, setWatch] = useState(false); return {...useModules(open, 0, definition, watch), setWatch}; });
+    await view.settle();
+    assert.deepEqual([asked, view.current.sockets.map(x => [x.slot.half, x.missing, x.savedType])], [['left', 'right'], [['left', false, 'trackball'], ['right', true, null]]]);
+    assert.equal(timers.length, 0);
+    view.current.setWatch(true); await view.settle();
+    for (const n of [4, 6]) { assert.equal(timers.length, 1); timers[0](); await view.settle(); assert.equal(asked.length, n); }
+    off = false; timers[0](); await view.settle();
+    assert.deepEqual([view.current.sockets.map(x => [x.missing, x.savedType]), timers.length], [[[false, 'trackball'], [false, 'trackball']], 0]);
+  } finally { [globalThis.setInterval, globalThis.clearInterval] = was as never; (globalThis as any).document = was[2]; }
 });
 
 test('unsaved: 破棄 after the layers changed (the keymap is read again) still takes the rest back', async () => {

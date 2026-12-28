@@ -19,7 +19,7 @@ type Screen = {edit: Editor; runtime: Runtime; moduleSettings: ModuleSettings; m
 /** The part of `Sources` that is on the screens and not on the keyboard yet. */
 export const heldBy = ({runtime, moduleSettings, moduleChanges}: Omit<Screen, 'edit'>, sockets: SocketState[]): Pick<Sources, 'pending' | 'draft' | 'turn' | 'clicks' | 'sockets'> => ({
   pending: runtime.pending, draft: runtime.draft, turn: moduleSettings.pendingTurn, clicks: moduleSettings.pendingClicks,
-  sockets: sockets.map(x => ({slot: x.slot.id, savedType: x.savedType, picked: moduleChanges.choice[x.slot.id]})),
+  sockets: sockets.map(x => ({slot: x.slot.id, savedType: x.savedType, picked: moduleChanges.choice[x.slot.id], missing: x.missing})),
 });
 
 /** `has`: whether the firmware has the trackball's / the encoders' settings (without them nothing is kept for them). */
